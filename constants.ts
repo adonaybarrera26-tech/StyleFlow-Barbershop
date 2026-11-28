@@ -45,6 +45,16 @@ export const PLATFORM = {
   url: 'https://balamlogic.com',
 };
 
+// Negocios de ejemplo que se enseñan en la portada general (la raíz del sitio, cuando no hay un negocio por defecto).
+// Cada uno es un negocio que ya existe en la base de datos (slug = lo que va en la dirección). Déjalo vacío ([]) para ocultarlos.
+export const DEMO_BUSINESSES: { slug: string; name: string; kind: string }[] = [
+  { slug: 'demo-barberia', name: 'StyleFlow Barbería', kind: 'Barbería' },
+  { slug: 'demo-spa', name: 'Sereno Spa', kind: 'Spa' },
+  { slug: 'demo-dentista', name: 'Dental Sonrisa', kind: 'Dentista' },
+  { slug: 'demo-nutriologo', name: 'Raíz Nutrición', kind: 'Nutriólogo' },
+  { slug: 'demo-pole', name: 'Pole Essence', kind: 'Estudio de pole' },
+];
+
 // Cómo se abre el sitio (se definen al publicar, con variables VITE_*):
 //  - VITE_DEFAULT_BUSINESS: si se abre la raíz del sitio sin nombre de negocio, se manda a este negocio.
 //    En blanco, se muestra una portada general.
