@@ -1,0 +1,11 @@
+{
+  // Publicación en Cloudflare (Workers con archivos estáticos). Cloudflare construye la app con
+  // "npm run build" y sube la carpeta dist. El nombre de abajo debe ser igual al nombre del proyecto en Cloudflare.
+  "name": "balamlogic-app",
+  "compatibility_date": "2026-11-28",
+  "assets": {
+    "directory": "./dist",
+    // Las direcciones que no son archivos (por ejemplo /demo-spa/booking) abren index.html y la app decide qué mostrar
+    "not_found_handling": "single-page-application"
+  }
+}

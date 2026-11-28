@@ -124,13 +124,17 @@ La sección 10 de `schema.sql` deja unas funciones de compatibilidad (`is_admin(
 
 El flujo define `VITE_ROUTER=hash` (GitHub Pages no sabe abrir direcciones como `/negocio/booking`, así que usa `#`) y `VITE_DEFAULT_BUSINESS=demo-barberia` (la dirección raíz abre la demo).
 
-## 🌐 Publicarla con tu propio dominio (Cloudflare Pages)
+## 🌐 Publicarla con tu propio dominio (Cloudflare)
 
-1. En [Cloudflare](https://dash.cloudflare.com) entra a **Workers & Pages → Create → Pages → Connect to Git** y elige este repositorio.
-2. Comando de construcción: `npm run build`. Carpeta de salida: `dist`.
-3. No definas `VITE_BASE` ni `VITE_ROUTER`: así la página vive en la raíz (`/`) y usa direcciones limpias (`tudominio.com/nombre-del-negocio`). Cloudflare Pages abre `index.html` en las direcciones que no existen siempre que el proyecto no tenga un `404.html` en la raíz; no agregues uno.
-4. Opcional: `VITE_DEFAULT_BUSINESS` con el nombre de un negocio para que la raíz lo abra. En blanco, la raíz muestra una portada general.
-5. En el proyecto, pestaña **Custom domains**, agrega tu dominio.
+Cloudflare recomienda publicar las páginas nuevas con **Workers** (archivos estáticos); este repositorio ya trae el archivo [`wrangler.jsonc`](./wrangler.jsonc) con lo necesario.
+
+1. En [Cloudflare](https://dash.cloudflare.com) entra a **Workers & Pages → Create** y elige **Import a repository** (conectar con GitHub). Elige este repositorio.
+2. El nombre del proyecto debe ser igual al `name` de `wrangler.jsonc` (`balamlogic-app`). Rama de producción: `main`.
+3. Comando de construcción: `npm run build`. Comando de despliegue: `npx wrangler deploy`.
+4. No definas `VITE_BASE` ni `VITE_ROUTER`: así la página vive en la raíz (`/`) y usa direcciones limpias (`tudominio.com/nombre-del-negocio`). `wrangler.jsonc` hace que las direcciones que no son archivos abran `index.html`.
+5. Opcional: `VITE_DEFAULT_BUSINESS` (como variable de construcción) con el nombre de un negocio para que la raíz lo abra. En blanco, la raíz muestra una portada general con los negocios de ejemplo de `DEMO_BUSINESSES` (en `constants.ts`).
+6. En el proyecto, **Settings → Domains & Routes → Add → Custom domain**, escribe tu dominio (por ejemplo `app.tudominio.com`). Si el dominio está en Cloudflare, se configura solo.
+7. En Supabase, **Authentication → URL Configuration**: pon la dirección nueva como **Site URL** y agrégala (terminada en `/**`) a **Redirect URLs**, para que el enlace de "¿Olvidaste tu contraseña?" regrese a ella.
 
 ## ⏰ Aviso diario para que Supabase no se pause
 
