@@ -121,23 +121,21 @@ const AboutProject: React.FC = () => {
         </a>
       </motion.div>
 
-      <div className="text-center text-xs text-slate-600 space-y-1">
+      <p className="text-center text-xs text-slate-600">
         {PLATFORM.name && (
-          <p>
+          <>
             Web app de citas por{' '}
             <a href={PLATFORM.url} target="_blank" rel="noreferrer" className="underline hover:text-slate-400">
               {PLATFORM.name}
             </a>
-          </p>
+            {' · '}
+          </>
         )}
-        <p>
-          Basado en{' '}
-          <a href="https://github.com/erpycode/StyleFlow-Barbershop" target="_blank" rel="noreferrer" className="underline hover:text-slate-400">
-            StyleFlow Barbershop
-          </a>{' '}
-          de ErPyCode · Licencia MIT
-        </p>
-      </div>
+        {/* El texto completo de la licencia MIT (con el aviso de derechos de autor original) va en LICENSE.txt dentro de la app */}
+        <a href={`${import.meta.env.BASE_URL}LICENSE.txt`} target="_blank" rel="noreferrer" className="underline hover:text-slate-400">
+          Licencia MIT
+        </a>
+      </p>
     </div>
   );
 };
