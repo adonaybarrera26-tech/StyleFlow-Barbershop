@@ -13,6 +13,7 @@ import AdminProfessionals from './AdminProfessionals';
 import AdminAccount from './AdminAccount';
 import AdminCustomers from './AdminCustomers';
 import AdminReminders from './AdminReminders';
+import AdminTelegram from './AdminTelegram';
 import StatusChip from '../../components/StatusChip';
 import { buildBookingConfirmedMessage } from '../../services/ticket';
 
@@ -1288,6 +1289,13 @@ const AdminDashboard: React.FC = () => {
                   </button>
               </div>
           </div>
+          {isSupabaseEnabled() && (
+            <AdminTelegram
+              businessId={business.id}
+              onSuccess={message => setNotification({ type: 'success', message })}
+              onError={(error, message) => handleActionError(error, message)}
+            />
+          )}
           {isSupabaseEnabled() && <AdminAccount />}
         </>
       )}

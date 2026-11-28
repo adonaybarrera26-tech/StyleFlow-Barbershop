@@ -1035,6 +1035,305 @@ begin
 end;
 $$;
 
+-- 8b) CONECTAR TELEGRAM DESDE EL PANEL ---------------------------------------
+-- El dueño toca "Activar avisos de Telegram" (Configuración), se abre el bot con
+-- un código de un solo uso (vale 15 minutos), toca "Iniciar" y su chat queda
+-- conectado a su negocio. Telegram le avisa a la función de Supabase
+-- "telegram-webhook" (carpeta supabase/functions/telegram-webhook), que se la
+-- pasa a telegram_handle_update.
+--
+-- Una sola vez por proyecto de Supabase (después del paso 1 de la sección 8):
+--   1. Publica la función "telegram-webhook" SIN verificación JWT.
+--   2. Guarda en Vault un secreto para el webhook y el nombre del bot (sin @):
+--        select vault.create_secret(replace(gen_random_uuid()::text,'-','') || replace(gen_random_uuid()::text,'-',''), 'telegram_webhook_secret');
+--        select vault.create_secret('NOMBRE_DEL_BOT', 'telegram_bot_username');
+--   3. Dile a Telegram a dónde mandar los mensajes del bot:
+--        select public.set_telegram_webhook('https://TU-PROYECTO.supabase.co/functions/v1/telegram-webhook');
+--      Revisa la respuesta con:  select content from net._http_response order by id desc limit 1;
+
+-- Código vigente por negocio (nadie desde la app puede leerla)
+create table if not exists public.telegram_link_codes (
+  business_id uuid primary key references public.businesses(id) on delete cascade,
+  code text not null unique,
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now()
+);
+alter table public.telegram_link_codes enable row level security;
+revoke all on public.telegram_link_codes from anon, authenticated;
+
+-- Cada chat conectado tiene su identificador para poder quitarlo desde el panel
+alter table public.notify_chats add column if not exists id uuid not null default gen_random_uuid();
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'notify_chats_id_key' and conrelid = 'public.notify_chats'::regclass) then
+    alter table public.notify_chats add constraint notify_chats_id_key unique (id);
+  end if;
+end $$;
+
+-- Le dice a Telegram a dónde mandar los mensajes del bot (solo desde el editor SQL de Supabase)
+create or replace function public.set_telegram_webhook(p_url text)
+returns bigint
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_token text;
+  v_secret text;
+begin
+  select s.decrypted_secret into v_token from vault.decrypted_secrets s where s.name = 'telegram_bot_token' limit 1;
+  select s.decrypted_secret into v_secret from vault.decrypted_secrets s where s.name = 'telegram_webhook_secret' limit 1;
+  if coalesce(v_token, '') = '' or coalesce(v_secret, '') = '' then
+    raise exception 'Falta telegram_bot_token o telegram_webhook_secret en Vault';
+  end if;
+
+  return net.http_post(
+    url := 'https://api.telegram.org/bot' || v_token || '/setWebhook',
+    body := jsonb_build_object('url', p_url, 'secret_token', v_secret, 'allowed_updates', jsonb_build_array('message')),
+    headers := '{"Content-Type": "application/json"}'::jsonb
+  );
+end;
+$$;
+
+revoke all on function public.set_telegram_webhook(text) from public, anon, authenticated;
+
+-- Responde a un chat en particular (para contestarle al que escribe al bot). Nunca lanza errores.
+create or replace function public.telegram_send_chat(p_chat bigint, p_text text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_token text;
+begin
+  select s.decrypted_secret into v_token
+  from vault.decrypted_secrets s
+  where s.name = 'telegram_bot_token'
+  limit 1;
+
+  if v_token is null or v_token = '' then
+    return;
+  end if;
+
+  perform net.http_post(
+    url := 'https://api.telegram.org/bot' || v_token || '/sendMessage',
+    body := jsonb_build_object('chat_id', p_chat, 'text', p_text),
+    headers := '{"Content-Type": "application/json"}'::jsonb
+  );
+exception when others then
+  null;
+end;
+$$;
+
+revoke all on function public.telegram_send_chat(bigint, text) from public, anon, authenticated;
+
+-- Lo llama la función de Supabase "telegram-webhook" cada vez que alguien le escribe al bot.
+-- Solo hace caso si trae el secreto correcto (el que se le dio a Telegram al conectar el bot).
+create or replace function public.telegram_handle_update(p_secret text, p_update jsonb)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_secret text;
+  v_msg jsonb;
+  v_chat bigint;
+  v_text text;
+  v_code text;
+  v_biz uuid;
+  v_name text;
+  v_label text;
+  v_others int;
+begin
+  select s.decrypted_secret into v_secret
+  from vault.decrypted_secrets s
+  where s.name = 'telegram_webhook_secret'
+  limit 1;
+
+  if v_secret is null or v_secret = '' or p_secret is distinct from v_secret then
+    return;
+  end if;
+
+  v_msg := p_update -> 'message';
+  if v_msg is null or coalesce(v_msg -> 'chat' ->> 'type', '') <> 'private' then
+    return;
+  end if;
+
+  v_chat := (v_msg -> 'chat' ->> 'id')::bigint;
+  v_text := btrim(coalesce(v_msg ->> 'text', ''));
+
+  -- Solo se atiende "/start" o "/start CODIGO"
+  if v_text !~* '^/start(@[A-Za-z0-9_]+)?(\s|$)' then
+    return;
+  end if;
+
+  v_code := upper(substring(v_text from '^/start(?:@[A-Za-z0-9_]+)?\s+([A-Za-z0-9_-]{6,64})\s*$'));
+
+  if v_code is null then
+    perform public.telegram_send_chat(v_chat,
+      'Hola 👋 Para recibir los avisos de citas, entra al panel de tu negocio, ve a Configuración › Avisos de Telegram y toca "Activar avisos de Telegram".');
+    return;
+  end if;
+
+  -- El código se gasta al usarse (un solo uso) y solo vale mientras no venza
+  update public.telegram_link_codes
+     set expires_at = now()
+   where code = v_code and expires_at > now()
+  returning business_id into v_biz;
+
+  if v_biz is null then
+    perform public.telegram_send_chat(v_chat,
+      'Ese código ya no sirve (venció o ya se usó). Genera uno nuevo desde el panel: Configuración › Avisos de Telegram.');
+    return;
+  end if;
+
+  select b.name into v_name from public.businesses b where b.id = v_biz;
+
+  select count(*) into v_others from public.notify_chats n where n.business_id = v_biz and n.chat_id <> v_chat;
+  if v_others >= 10 then
+    perform public.telegram_send_chat(v_chat,
+      'Este negocio ya tiene 10 chats conectados. Quita alguno desde el panel y genera un código nuevo.');
+    return;
+  end if;
+
+  v_label := coalesce(nullif(btrim(coalesce(v_msg -> 'from' ->> 'first_name', '')), ''), 'Telegram');
+
+  insert into public.notify_chats (business_id, chat_id, label)
+  values (v_biz, v_chat, left(v_label, 60))
+  on conflict (business_id, chat_id) do update set label = excluded.label;
+
+  perform public.telegram_send_chat(v_chat,
+    '✅ Listo. Este chat recibirá los avisos de ' || coalesce(v_name, 'tu negocio') || ': citas nuevas, reagendadas y canceladas.');
+end;
+$$;
+
+revoke all on function public.telegram_handle_update(text, jsonb) from public, anon, authenticated;
+grant execute on function public.telegram_handle_update(text, jsonb) to anon;
+
+-- Estado de los avisos para el panel: ¿está disponible el bot?, ¿hay un código esperando? y chats conectados
+create or replace function public.get_telegram_status(p_business uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_bot text;
+  v_has_token boolean;
+  v_has_secret boolean;
+begin
+  if not public.is_business_admin(p_business) then
+    raise exception 'forbidden';
+  end if;
+
+  select exists (select 1 from vault.decrypted_secrets s where s.name = 'telegram_bot_token' and s.decrypted_secret <> '') into v_has_token;
+  select exists (select 1 from vault.decrypted_secrets s where s.name = 'telegram_webhook_secret' and s.decrypted_secret <> '') into v_has_secret;
+  select nullif(btrim(s.decrypted_secret), '') into v_bot from vault.decrypted_secrets s where s.name = 'telegram_bot_username' limit 1;
+
+  return jsonb_build_object(
+    'configured', (v_has_token and v_has_secret and v_bot is not null),
+    'bot', v_bot,
+    'codePending', exists (select 1 from public.telegram_link_codes c where c.business_id = p_business and c.expires_at > now()),
+    'chats', coalesce((
+      select jsonb_agg(jsonb_build_object('id', n.id, 'label', n.label, 'createdAt', n.created_at) order by n.created_at)
+      from public.notify_chats n
+      where n.business_id = p_business
+    ), '[]'::jsonb)
+  );
+end;
+$$;
+
+-- Crea un código de un solo uso (vale 15 minutos) para conectar un Telegram a este negocio
+create or replace function public.create_telegram_link_code(p_business uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_bot text;
+  v_code text;
+  v_expires timestamptz := now() + interval '15 minutes';
+begin
+  if not public.is_business_admin(p_business) then
+    raise exception 'forbidden';
+  end if;
+
+  select nullif(btrim(s.decrypted_secret), '') into v_bot from vault.decrypted_secrets s where s.name = 'telegram_bot_username' limit 1;
+  if v_bot is null
+     or not exists (select 1 from vault.decrypted_secrets s where s.name = 'telegram_bot_token' and s.decrypted_secret <> '')
+     or not exists (select 1 from vault.decrypted_secrets s where s.name = 'telegram_webhook_secret' and s.decrypted_secret <> '') then
+    raise exception 'telegram_not_configured';
+  end if;
+
+  v_code := upper(
+    substr(replace(gen_random_uuid()::text, '-', ''), 1, 8) ||
+    substr(replace(gen_random_uuid()::text, '-', ''), 1, 8)
+  );
+
+  insert into public.telegram_link_codes (business_id, code, expires_at)
+  values (p_business, v_code, v_expires)
+  on conflict (business_id) do update
+    set code = excluded.code, expires_at = excluded.expires_at, created_at = now();
+
+  return jsonb_build_object('code', v_code, 'bot', v_bot, 'expiresAt', v_expires);
+end;
+$$;
+
+-- Quitar un chat conectado desde el panel (solo del propio negocio)
+create or replace function public.remove_telegram_chat(p_business uuid, p_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.is_business_admin(p_business) then
+    raise exception 'forbidden';
+  end if;
+
+  delete from public.notify_chats where id = p_id and business_id = p_business;
+end;
+$$;
+
+-- Manda un aviso de prueba a los chats conectados; regresa cuántos son
+create or replace function public.send_telegram_test(p_business uuid)
+returns int
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_count int;
+  v_name text;
+begin
+  if not public.is_business_admin(p_business) then
+    raise exception 'forbidden';
+  end if;
+
+  select count(*) into v_count from public.notify_chats n where n.business_id = p_business;
+  if v_count = 0 then
+    return 0;
+  end if;
+
+  select b.name into v_name from public.businesses b where b.id = p_business;
+  perform public.send_telegram(p_business,
+    '🔔 Aviso de prueba de ' || coalesce(v_name, 'tu negocio') || E'\nAsí te llegarán las citas nuevas, reagendadas y canceladas.');
+  return v_count;
+end;
+$$;
+
+revoke all on function public.get_telegram_status(uuid) from public, anon, authenticated;
+revoke all on function public.create_telegram_link_code(uuid) from public, anon, authenticated;
+revoke all on function public.remove_telegram_chat(uuid, uuid) from public, anon, authenticated;
+revoke all on function public.send_telegram_test(uuid) from public, anon, authenticated;
+grant execute on function public.get_telegram_status(uuid) to authenticated;
+grant execute on function public.create_telegram_link_code(uuid) to authenticated;
+grant execute on function public.remove_telegram_chat(uuid, uuid) to authenticated;
+grant execute on function public.send_telegram_test(uuid) to authenticated;
+
 -- 9) DAR DE ALTA UN NEGOCIO NUEVO ------------------------------------------
 -- Solo se usa desde el editor SQL (la app no puede llamarla). Crea el negocio,
 -- su horario por defecto, unos servicios de ejemplo según el giro (se editan
