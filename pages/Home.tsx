@@ -1,15 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { MessageCircle, ShieldCheck, Phone, MapPin, Instagram, Facebook, Clock, Calendar } from 'lucide-react';
+import { MessageCircle, ShieldCheck, Phone, MapPin, Instagram, Facebook, Clock, Calendar, Copy, Check } from 'lucide-react';
 import { useLanguage } from '../services/LanguageContext';
 import { useBusiness } from '../services/BusinessContext';
 import { getCategory } from '../services/categories';
 import HeroArt from '../components/HeroArt';
 import { buildWhatsAppLink, buildCallLink, buildMapsLink, formatMXN } from '../services/format';
-import { getBusinessSettings } from '../services/dataService';
+import { getBusinessSettings, getServices } from '../services/dataService';
 import { effectiveSchedule } from '../services/slots';
 import { describeHours } from '../services/hours';
-import { BusinessLocation, BusinessSettings } from '../types';
+import { BusinessLocation, BusinessSettings, Service } from '../types';
+import QrCode, { copyText } from '../components/QrCode';
 
 // lucide-react no trae el logo de TikTok, así que se dibuja aquí
 const TikTokIcon: React.FC<{ size?: number }> = ({ size = 24 }) => (
@@ -37,9 +38,30 @@ interface QuickAction {
 
 const Home: React.FC = () => {
   const { t } = useLanguage();
-  const { business, path, locations } = useBusiness();
+  const { business, path, locations, hasAgenda, url } = useBusiness();
   const { icon: CategoryIcon, hero } = getCategory(business.category);
   const hasLocations = locations.length > 0;
+  const whatsappInfoLink = buildWhatsAppLink(business, 'Hola, me gustaría tener más información sobre sus servicios.');
+
+  // Plan Básica: la portada muestra los servicios con precio (en la Completa, el cliente los ve al reservar)
+  const [services, setServices] = useState<Service[]>([]);
+  useEffect(() => {
+    if (hasAgenda) return;
+    let cancelled = false;
+    getServices(business.id)
+      .then(list => { if (!cancelled) setServices(list); })
+      .catch(() => { /* sin lista de servicios; el resto de la página sigue igual */ });
+    return () => { cancelled = true; };
+  }, [business.id, hasAgenda]);
+
+  // Botón "Copiar link" de la sección de compartir (plan Básica)
+  const [copied, setCopied] = useState(false);
+  const handleCopy = async () => {
+    if (await copyText(url)) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
+  };
 
   // Horario de cada sucursal (o del negocio): lo que la sucursal no define usa lo general
   const [settings, setSettings] = useState<BusinessSettings | null>(null);
@@ -99,23 +121,38 @@ const Home: React.FC = () => {
         </p>
       )}
 
-      <Link
-        ref={heroCta}
-        to={path('/booking')}
-        className="sticker mt-10 inline-flex items-center justify-center bg-amber-500 text-black font-display uppercase tracking-wider text-2xl px-10 py-4 rounded-xl hover:bg-amber-400"
-      >
-        Reserva tu cita
-      </Link>
+      {hasAgenda ? (
+        <>
+          <Link
+            ref={heroCta}
+            to={path('/booking')}
+            className="sticker mt-10 inline-flex items-center justify-center bg-amber-500 text-black font-display uppercase tracking-wider text-2xl px-10 py-4 rounded-xl hover:bg-amber-400"
+          >
+            Reserva tu cita
+          </Link>
 
-      <a
-        href={buildWhatsAppLink(business, 'Hola, me gustaría tener más información sobre sus servicios.')}
-        target="_blank"
-        rel="noreferrer"
-        className="mt-8 inline-flex items-center gap-2 text-slate-300 font-semibold underline underline-offset-4 decoration-amber-500 decoration-2 hover:text-white"
-      >
-        <MessageCircle size={20} />
-        ¿Dudas? Escríbenos por WhatsApp
-      </a>
+          <a
+            href={whatsappInfoLink}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-8 inline-flex items-center gap-2 text-slate-300 font-semibold underline underline-offset-4 decoration-amber-500 decoration-2 hover:text-white"
+          >
+            <MessageCircle size={20} />
+            ¿Dudas? Escríbenos por WhatsApp
+          </a>
+        </>
+      ) : (
+        <a
+          ref={heroCta}
+          href={whatsappInfoLink}
+          target="_blank"
+          rel="noreferrer"
+          className="sticker mt-10 inline-flex items-center justify-center gap-3 bg-amber-500 text-black font-display uppercase tracking-wider text-2xl px-10 py-4 rounded-xl hover:bg-amber-400"
+        >
+          <MessageCircle size={26} aria-hidden="true" />
+          Escríbenos por WhatsApp
+        </a>
+      )}
 
       {/* Llamar, mapa y redes sociales */}
       <nav aria-label="Contacto y redes sociales" className="mt-12 w-full max-w-md">
@@ -193,6 +230,39 @@ const Home: React.FC = () => {
         </ul>
       )}
 
+      {/* Servicios con precios (plan Básica): cada uno abre WhatsApp para preguntar por él */}
+      {!hasAgenda && services.length > 0 && (
+        <section className="mt-16 w-full max-w-lg" aria-labelledby="servicios-titulo">
+          <h2 id="servicios-titulo" className="text-5xl text-white">
+            Servicios y precios
+          </h2>
+          <p className="mt-2 text-slate-400">Toca el que te interese y pregúntanos por WhatsApp.</p>
+
+          <ul className="mt-6 space-y-3 text-left">
+            {services.map(service => (
+              <li key={service.id}>
+                <a
+                  href={buildWhatsAppLink(business, `Hola, me interesa "${service.title}" (${formatMXN(service.price)}). ¿Me das más información?`)}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={`${service.title}, ${formatMXN(service.price)}. Preguntar por WhatsApp`}
+                  className="flex items-center justify-between gap-4 rounded-lg border-2 border-slate-700 bg-slate-900 p-5 transition-colors hover:border-amber-500"
+                >
+                  <span>
+                    <span className="block font-display text-2xl uppercase tracking-wide text-white">{service.title}</span>
+                    {service.description && <span className="mt-1 block text-slate-300">{service.description}</span>}
+                  </span>
+                  <span className="flex shrink-0 flex-col items-end gap-2">
+                    <span className="font-display text-3xl text-amber-400">{formatMXN(service.price)}</span>
+                    <MessageCircle size={18} className="text-amber-500" aria-hidden="true" />
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {/* Promociones: se piden por WhatsApp */}
       {business.promotions.length > 0 && (
         <section className="mt-16 w-full max-w-lg" aria-labelledby="promociones-titulo">
@@ -233,16 +303,49 @@ const Home: React.FC = () => {
         </section>
       )}
 
+      {/* Compartir (plan Básica): código QR y link de esta página */}
+      {!hasAgenda && (
+        <section className="mt-16 w-full max-w-lg" aria-labelledby="compartir-titulo">
+          <h2 id="compartir-titulo" className="text-5xl text-white">
+            Compártelo
+          </h2>
+          <p className="mt-2 text-slate-400">Escanea el código para abrir esta página en otro celular.</p>
+          <div className="mt-6 flex flex-col items-center gap-4">
+            <QrCode value={url} label={`Código QR de ${business.name}`} className="h-48 w-48 rounded-lg" />
+            <button
+              type="button"
+              onClick={handleCopy}
+              className="inline-flex items-center gap-2 rounded-lg border-2 border-slate-700 bg-slate-900 px-4 py-2 font-semibold text-slate-200 transition-colors hover:border-amber-500 hover:text-white"
+            >
+              {copied ? <Check size={18} className="text-amber-500" aria-hidden="true" /> : <Copy size={18} className="text-amber-500" aria-hidden="true" />}
+              {copied ? 'Link copiado' : 'Copiar link'}
+            </button>
+          </div>
+        </section>
+      )}
+
       {/* Barra fija (solo celular): arriba de la navegación de abajo */}
       {showBar && (
         <div className="fixed bottom-[70px] left-0 right-0 z-40 border-t border-slate-800 bg-slate-950/95 p-3 backdrop-blur md:hidden">
-          <Link
-            to={path('/booking')}
-            className="sticker mx-auto flex max-w-md items-center justify-center gap-2 rounded-xl bg-amber-500 py-3 font-display text-xl uppercase tracking-wider text-black hover:bg-amber-400"
-          >
-            <Calendar size={20} aria-hidden="true" />
-            Agendar cita
-          </Link>
+          {hasAgenda ? (
+            <Link
+              to={path('/booking')}
+              className="sticker mx-auto flex max-w-md items-center justify-center gap-2 rounded-xl bg-amber-500 py-3 font-display text-xl uppercase tracking-wider text-black hover:bg-amber-400"
+            >
+              <Calendar size={20} aria-hidden="true" />
+              Agendar cita
+            </Link>
+          ) : (
+            <a
+              href={whatsappInfoLink}
+              target="_blank"
+              rel="noreferrer"
+              className="sticker mx-auto flex max-w-md items-center justify-center gap-2 rounded-xl bg-amber-500 py-3 font-display text-xl uppercase tracking-wider text-black hover:bg-amber-400"
+            >
+              <MessageCircle size={20} aria-hidden="true" />
+              Escríbenos
+            </a>
+          )}
         </div>
       )}
 

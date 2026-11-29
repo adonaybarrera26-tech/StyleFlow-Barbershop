@@ -136,6 +136,7 @@ const mapBusiness = (row: any): Business => ({
   slug: row.slug,
   name: row.name,
   category: row.category || 'otro',
+  plan: row.plan === 'basica' ? 'basica' : 'completa',
   tagline: row.tagline || '',
   whatsappNumber: row.whatsapp_number || '',
   displayPhone: row.display_phone || '',

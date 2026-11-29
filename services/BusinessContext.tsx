@@ -5,6 +5,8 @@ import { USE_HASH_ROUTER } from '../constants';
 // El negocio que se está viendo (el que va en la dirección: .../<slug>) y una ayuda para armar sus rutas.
 interface BusinessContextType {
   business: Business;
+  // Si el negocio tiene agenda (plan Completa). En el plan Básica no hay reservas en línea.
+  hasAgenda: boolean;
   // Sucursales activas del negocio, en orden. Vacío = el negocio es un solo lugar (sin selector de sucursal).
   locations: BusinessLocation[];
   // Vuelve a leer las sucursales (el panel de administración lo usa después de guardar cambios)
@@ -40,9 +42,11 @@ export const BusinessProvider: React.FC<{
       : `${window.location.origin}${base}/${slug}`;
   }, [slug]);
 
+  const hasAgenda = business.plan !== 'basica';
+
   const value = useMemo(
-    () => ({ business, locations, refreshLocations, path, url }),
-    [business, locations, refreshLocations, path, url]
+    () => ({ business, hasAgenda, locations, refreshLocations, path, url }),
+    [business, hasAgenda, locations, refreshLocations, path, url]
   );
 
   return <BusinessContext.Provider value={value}>{children}</BusinessContext.Provider>;
