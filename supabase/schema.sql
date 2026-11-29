@@ -81,7 +81,7 @@ insert into public.businesses (
 select
   'demo-barberia', 'StyleFlow Barbería', 'barberia',
   'Corte fresco, flow real. Reserva tu cita en menos de un minuto.',
-  '525617527272', '56 1752 7272',
+  '525666554057', '56 6655 4057',
   'Calle Ejemplo 123, Col. Centro, Ciudad de México',
   'https://www.instagram.com/', 'https://www.facebook.com/', 'https://www.tiktok.com/',
   array['Cafecito de cortesía', 'Música a tu gusto', 'Toalla caliente en la barba'],
