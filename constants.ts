@@ -15,8 +15,8 @@ export const DEMO_BUSINESS: Business = {
   tagline: 'Corte fresco, flow real. Reserva tu cita en menos de un minuto.',
   // WhatsApp: lada del país + número, solo dígitos y sin espacios.
   // México: 52 + 10 dígitos. (Número de prueba)
-  whatsappNumber: '525617527272',
-  displayPhone: '56 1752 7272',
+  whatsappNumber: '525666554057',
+  displayPhone: '56 6655 4057',
   // Dirección de ejemplo
   address: 'Calle Ejemplo 123, Col. Centro, Ciudad de México',
   // Link de Google Maps. En blanco, el botón "Cómo llegar" busca la dirección de arriba.

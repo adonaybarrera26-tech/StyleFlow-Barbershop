@@ -21,7 +21,7 @@ begin
   -- ---------------------------------------------------------------- Sereno Spa
   select id into v_id from public.businesses where slug = 'demo-spa';
   if v_id is null then
-    v_id := public.create_business('demo-spa', 'Sereno Spa', 'spa', '5617527272', v_admin, 'Calle Ejemplo 45, Col. Roma Norte, Ciudad de México');
+    v_id := public.create_business('demo-spa', 'Sereno Spa', 'spa', '5666554057', v_admin, 'Calle Ejemplo 45, Col. Roma Norte, Ciudad de México');
   end if;
 
   update public.businesses set
@@ -59,7 +59,7 @@ begin
   -- ---------------------------------------------------------------- Dental Sonrisa
   select id into v_id from public.businesses where slug = 'demo-dentista';
   if v_id is null then
-    v_id := public.create_business('demo-dentista', 'Dental Sonrisa', 'dentista', '5617527272', v_admin, 'Av. Ejemplo 210, Col. Del Valle, Ciudad de México');
+    v_id := public.create_business('demo-dentista', 'Dental Sonrisa', 'dentista', '5666554057', v_admin, 'Av. Ejemplo 210, Col. Del Valle, Ciudad de México');
   end if;
 
   update public.businesses set
@@ -97,7 +97,7 @@ begin
   -- ---------------------------------------------------------------- Raíz Nutrición
   select id into v_id from public.businesses where slug = 'demo-nutriologo';
   if v_id is null then
-    v_id := public.create_business('demo-nutriologo', 'Raíz Nutrición', 'nutriologo', '5617527272', v_admin, 'Calle Ejemplo 88, Col. Condesa, Ciudad de México');
+    v_id := public.create_business('demo-nutriologo', 'Raíz Nutrición', 'nutriologo', '5666554057', v_admin, 'Calle Ejemplo 88, Col. Condesa, Ciudad de México');
   end if;
 
   update public.businesses set
@@ -135,7 +135,7 @@ begin
   -- ---------------------------------------------------------------- Pole Essence (estudio)
   select id into v_id from public.businesses where slug = 'demo-pole';
   if v_id is null then
-    v_id := public.create_business('demo-pole', 'Pole Essence', 'estudio', '5617527272', v_admin, 'Calle Ejemplo 12, Huixquilucan, Estado de México');
+    v_id := public.create_business('demo-pole', 'Pole Essence', 'estudio', '5666554057', v_admin, 'Calle Ejemplo 12, Huixquilucan, Estado de México');
   end if;
 
   update public.businesses set

@@ -41,7 +41,7 @@ begin
 
     select id into v_id from public.businesses where slug = d.new_slug;
     if v_id is null then
-      v_id := public.create_business(d.new_slug, 'demo', 'otro', '5617527272', v_admin, '');
+      v_id := public.create_business(d.new_slug, 'demo', 'otro', '5666554057', v_admin, '');
     end if;
 
     -- Datos de la portada, copiados del demo con agenda
