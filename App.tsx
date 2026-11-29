@@ -27,6 +27,12 @@ const BusinessResetPassword: React.FC = () => {
   return <ResetPasswordForm business={business} loginPath={path('/admin/login')} panelPath={path('/admin/dashboard')} />;
 };
 
+// Reservar, el ticket y "Mis reservas" solo existen con el plan Completa; en la Básica se regresa al inicio
+const AgendaOnly: React.FC<{ children: React.ReactElement }> = ({ children }) => {
+  const { hasAgenda, path } = useBusiness();
+  return hasAgenda ? children : <Navigate to={path('/')} replace />;
+};
+
 // Con dirección limpia (dominio propio) o con # (GitHub Pages), según VITE_ROUTER
 const AppRouter: React.FC<{ children: React.ReactNode }> = ({ children }) =>
   USE_HASH_ROUTER ? (
@@ -47,9 +53,9 @@ const App: React.FC = () => {
           {/* Cada negocio vive en su propia dirección: .../<nombre-del-negocio> */}
           <Route path="/:slug" element={<BusinessShell />}>
             <Route index element={<Home />} />
-            <Route path="booking" element={<BookingPage />} />
-            <Route path="success" element={<SuccessPage />} />
-            <Route path="mis-reservas" element={<MyBookingsPage />} />
+            <Route path="booking" element={<AgendaOnly><BookingPage /></AgendaOnly>} />
+            <Route path="success" element={<AgendaOnly><SuccessPage /></AgendaOnly>} />
+            <Route path="mis-reservas" element={<AgendaOnly><MyBookingsPage /></AgendaOnly>} />
             <Route path="about" element={<AboutProject />} />
             <Route path="admin/login" element={<AdminLogin />} />
             <Route path="admin/dashboard" element={<AdminDashboard />} />

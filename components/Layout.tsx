@@ -3,12 +3,14 @@ import { Calendar, ClipboardList, Lock, Home, Info } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { useLanguage } from '../services/LanguageContext';
 import { useBusiness } from '../services/BusinessContext';
-import { getCategory } from '../services/categories';
+import { getTicker, getCategory } from '../services/categories';
 import { assetUrl } from '../services/themes';
 
 const Ticker: React.FC = () => {
   const { business } = useBusiness();
-  const { ticker, icon: CategoryIcon } = getCategory(business.category);
+  const { hasAgenda } = useBusiness();
+  const { icon: CategoryIcon } = getCategory(business.category);
+  const ticker = getTicker(business.category, hasAgenda);
   // El contenido se repite varias veces para que el movimiento no tenga saltos
   const items = [...ticker, ...ticker, ...ticker, ...ticker];
   return (
@@ -32,7 +34,7 @@ const Ticker: React.FC = () => {
 const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const location = useLocation();
   const { t } = useLanguage();
-  const { business, path } = useBusiness();
+  const { business, path, hasAgenda } = useBusiness();
 
   // Se ignora la diagonal final para que ".../barberia/" cuente como ".../barberia"
   const trimSlash = (value: string) => (value.length > 1 ? value.replace(/\/+$/, '') : value);
@@ -103,8 +105,8 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 
           <nav className="p-4 space-y-2 flex-1">
             <NavItem to={path('/')} icon={Home} label="Inicio" />
-            <NavItem to={path('/booking')} icon={Calendar} label="Reservar cita" />
-            <NavItem to={path('/mis-reservas')} icon={ClipboardList} label="Mis reservas" />
+            {hasAgenda && <NavItem to={path('/booking')} icon={Calendar} label="Reservar cita" />}
+            {hasAgenda && <NavItem to={path('/mis-reservas')} icon={ClipboardList} label="Mis reservas" />}
             <NavItem to={path('/about')} icon={Info} label={t('aboutUs')} />
             <div className="pt-4 mt-4 border-t-2 border-slate-800">
                <p className="px-4 text-xs text-slate-500 mb-2">Administración</p>
@@ -133,8 +135,8 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
       <nav className="glass-bar md:hidden fixed bottom-0 left-0 right-0 bg-slate-900 border-t-2 border-slate-800 z-50 h-[70px] pb-safe">
         <div className="flex justify-around items-center h-full px-2">
           <MobileNavItem to={path('/')} icon={Home} label="Inicio" />
-          <MobileNavItem to={path('/booking')} icon={Calendar} label="Reservar" />
-          <MobileNavItem to={path('/mis-reservas')} icon={ClipboardList} label="Mis reservas" />
+          {hasAgenda && <MobileNavItem to={path('/booking')} icon={Calendar} label="Reservar" />}
+          {hasAgenda && <MobileNavItem to={path('/mis-reservas')} icon={ClipboardList} label="Mis reservas" />}
           <MobileNavItem to={path('/about')} icon={Info} label="Info" />
           <MobileNavItem to={path('/admin')} icon={Lock} label="Admin" />
         </div>

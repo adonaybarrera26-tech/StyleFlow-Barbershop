@@ -80,6 +80,19 @@ Los looks están en [`services/themes.ts`](./services/themes.ts) y las ilustraci
 
 [`supabase/demos.sql`](./supabase/demos.sql) crea cuatro negocios de ejemplo (spa, dentista, nutriólogo y estudio de pole) con sus servicios, horarios, promoción y logo; el estudio de pole trae dos sucursales, clases con cupo y deslinde. Cambia el correo del inicio por el tuyo, pégalo en el SQL Editor y ejecútalo (se puede repetir). Quedan en `.../demo-spa`, `.../demo-dentista`, `.../demo-nutriologo` y `.../demo-pole`; la barbería de ejemplo es `.../demo-barberia`.
 
+### Plan Básica (sin agenda) y plan Completa
+
+Cada negocio tiene un plan (columna `plan` de la tabla `businesses`, solo se cambia desde el SQL Editor):
+
+- **`completa`** (por defecto): la web app con agenda; los clientes eligen servicio, día y hora y apartan solos.
+- **`basica`**: una página con los datos de contacto (WhatsApp, llamada, redes y mapa), los servicios con precios, las promociones y el link con código QR. No hay reservas: el botón principal abre WhatsApp, el menú no muestra "Reservar" ni "Mis reservas" y el panel solo trae Servicios, Mi QR y Configuración (horario de atención).
+
+Para pasar un negocio de plan: `update public.businesses set plan = 'basica' where slug = 'mi-negocio';` (o `'completa'`).
+
+[`supabase/demos-basica.sql`](./supabase/demos-basica.sql) crea los mismos cinco negocios de ejemplo en plan Básica, copiando los datos de los demos con agenda: `.../demo-barberia-basica`, `.../demo-spa-basica`, `.../demo-dentista-basica`, `.../demo-nutriologo-basica` y `.../demo-pole-basica`. Se ejecuta después de `demos.sql` (cambia el correo del inicio por el tuyo; se puede repetir).
+
+El código QR lo genera la propia app (`services/qr.ts`, sin paquetes): el negocio lo ve y lo baja como imagen en su panel, pestaña "Mi QR".
+
 Las direcciones `admin`, `api`, `app` y `assets` están reservadas. Los negocios con `active = false` dejan de mostrarse.
 
 > **Salud (dentistas, nutriólogos, médicos):** la app guarda solo nombre y celular de quien reserva. No captures datos médicos en la app. Pídele al negocio su aviso de privacidad y, si quiere, su cédula profesional para mostrarla en la portada.

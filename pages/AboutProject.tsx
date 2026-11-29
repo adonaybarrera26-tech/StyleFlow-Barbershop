@@ -6,7 +6,7 @@ import { buildWhatsAppLink, buildMapsLink } from '../services/format';
 import { useBusiness } from '../services/BusinessContext';
 
 const AboutProject: React.FC = () => {
-  const { business, locations } = useBusiness();
+  const { business, locations, hasAgenda } = useBusiness();
   // La tarjeta de contacto solo se muestra si el negocio capturó dirección, teléfono o sucursales
   const hasContact = Boolean(business.address || business.displayPhone || locations.length > 0);
 
@@ -19,11 +19,12 @@ const AboutProject: React.FC = () => {
       >
         <h1 className="text-4xl font-black text-white">{business.name}</h1>
         <p className="text-amber-500 font-bold tracking-widest text-xs uppercase bg-amber-500/10 px-4 py-1 rounded-full inline-block">
-          Citas en línea
+          {hasAgenda ? 'Citas en línea' : 'Servicios y contacto'}
         </p>
       </motion.div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+      <div className={`grid grid-cols-1 gap-8 ${hasAgenda ? 'md:grid-cols-2' : 'max-w-xl mx-auto'}`}>
+        {hasAgenda && (
         <motion.div
           initial={{ opacity: 0, x: -20 }}
           animate={{ opacity: 1, x: 0 }}
@@ -46,6 +47,7 @@ const AboutProject: React.FC = () => {
             <li className="flex items-center gap-2">✓ Precios en pesos mexicanos</li>
           </ul>
         </motion.div>
+        )}
 
         {hasContact && (
         <motion.div
@@ -124,7 +126,7 @@ const AboutProject: React.FC = () => {
       <p className="text-center text-xs text-slate-600">
         {PLATFORM.name && (
           <>
-            Web app de citas por{' '}
+            {hasAgenda ? 'Web app de citas por' : 'Web app por'}{' '}
             <a href={PLATFORM.url} target="_blank" rel="noreferrer" className="underline hover:text-slate-400">
               {PLATFORM.name}
             </a>

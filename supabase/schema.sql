@@ -65,6 +65,14 @@ alter table public.businesses add column if not exists brand_color text not null
 alter table public.businesses add column if not exists logo_url text not null default ''
   check (logo_url = '' or logo_url ~* '^https://[^ ]+$' or logo_url ~ '^demos/[a-z0-9._-]+$');
 
+-- Plan del negocio:
+--   completa (por defecto): web app con agenda; los clientes reservan solos.
+--   basica: página con datos de contacto, servicios con precios, promociones y QR. Sin agenda ni reservas.
+-- Solo se cambia desde este editor SQL (los dueños no pueden modificarlo desde la app).
+alter table public.businesses add column if not exists plan text not null default 'completa';
+alter table public.businesses drop constraint if exists businesses_plan_check;
+alter table public.businesses add constraint businesses_plan_check check (plan in ('basica', 'completa'));
+
 -- Negocio de ejemplo (también es donde caen los datos de la versión anterior)
 insert into public.businesses (
   slug, name, category, tagline, whatsapp_number, display_phone, address,

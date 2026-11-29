@@ -78,3 +78,11 @@ export const CATEGORIES: Record<string, CategoryPreset> = {
 };
 
 export const getCategory = (key: string): CategoryPreset => CATEGORIES[key] || CATEGORIES.otro;
+
+// Frases de la cinta superior. En el plan Básica (sin agenda) se quitan las que invitan a reservar o a no llamar.
+export const getTicker = (category: string, hasAgenda: boolean): string[] => {
+  const { ticker } = getCategory(category);
+  if (hasAgenda) return ticker;
+  const kept = ticker.filter(phrase => !/reserva|llamadas|filas|cupo/i.test(phrase));
+  return [...kept, 'Escríbenos por WhatsApp', 'Servicios y precios'];
+};

@@ -14,12 +14,14 @@ import AdminAccount from './AdminAccount';
 import AdminCustomers from './AdminCustomers';
 import AdminReminders from './AdminReminders';
 import AdminTelegram from './AdminTelegram';
+import AdminQr from './AdminQr';
 import StatusChip from '../../components/StatusChip';
 import { buildBookingConfirmedMessage } from '../../services/ticket';
 
 const AdminDashboard: React.FC = () => {
-  const { business, path, url: businessUrl, refreshLocations } = useBusiness();
-  const [activeTab, setActiveTab] = useState<'summary' | 'bookings' | 'customers' | 'services' | 'locations' | 'team' | 'settings'>('summary');
+  const { business, path, url: businessUrl, refreshLocations, hasAgenda } = useBusiness();
+  // Plan Básica: sin agenda, así que el panel solo trae servicios, QR y horario de atención
+  const [activeTab, setActiveTab] = useState<'summary' | 'bookings' | 'customers' | 'services' | 'locations' | 'team' | 'qr' | 'settings'>(hasAgenda ? 'summary' : 'services');
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [services, setServices] = useState<Service[]>([]);
   // Todas las sucursales del negocio (también las ocultas)
@@ -641,6 +643,8 @@ const AdminDashboard: React.FC = () => {
       </div>
 
       <div className="flex gap-4 border-b border-slate-800 overflow-x-auto">
+        {hasAgenda && (
+          <>
         <button
           onClick={() => setActiveTab('summary')}
           className={`pb-3 px-4 font-medium transition-colors whitespace-nowrap relative ${activeTab === 'summary' ? 'text-amber-500' : 'text-slate-500 hover:text-slate-300'}`}
@@ -662,6 +666,8 @@ const AdminDashboard: React.FC = () => {
           Clientes
           {activeTab === 'customers' && <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-amber-500"></div>}
         </button>
+          </>
+        )}
         <button
           onClick={() => setActiveTab('services')}
           className={`pb-3 px-4 font-medium transition-colors whitespace-nowrap relative ${activeTab === 'services' ? 'text-amber-500' : 'text-slate-500 hover:text-slate-300'}`}
@@ -669,6 +675,8 @@ const AdminDashboard: React.FC = () => {
           Servicios
           {activeTab === 'services' && <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-amber-500"></div>}
         </button>
+        {hasAgenda && (
+          <>
         <button
           onClick={() => setActiveTab('locations')}
           className={`pb-3 px-4 font-medium transition-colors whitespace-nowrap relative ${activeTab === 'locations' ? 'text-amber-500' : 'text-slate-500 hover:text-slate-300'}`}
@@ -682,6 +690,15 @@ const AdminDashboard: React.FC = () => {
         >
           Equipo
           {activeTab === 'team' && <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-amber-500"></div>}
+        </button>
+          </>
+        )}
+        <button
+          onClick={() => setActiveTab('qr')}
+          className={`pb-3 px-4 font-medium transition-colors whitespace-nowrap relative ${activeTab === 'qr' ? 'text-amber-500' : 'text-slate-500 hover:text-slate-300'}`}
+        >
+          Mi QR
+          {activeTab === 'qr' && <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-amber-500"></div>}
         </button>
         <button
           onClick={() => setActiveTab('settings')}
@@ -1001,13 +1018,15 @@ const AdminDashboard: React.FC = () => {
                           onChange={e => setEditingService({...editingService, price: Number(e.target.value)})}
                           className="p-3 bg-slate-950 border border-slate-700 rounded-lg text-white focus:border-amber-500 outline-none"
                        />
-                       <input
-                          type="number"
-                          placeholder="Duración (minutos)"
-                          value={editingService.durationMinutes || ''}
-                          onChange={e => setEditingService({...editingService, durationMinutes: Number(e.target.value)})}
-                          className="p-3 bg-slate-950 border border-slate-700 rounded-lg text-white focus:border-amber-500 outline-none"
-                       />
+                       {hasAgenda && (
+                         <input
+                            type="number"
+                            placeholder="Duración (minutos)"
+                            value={editingService.durationMinutes || ''}
+                            onChange={e => setEditingService({...editingService, durationMinutes: Number(e.target.value)})}
+                            className="p-3 bg-slate-950 border border-slate-700 rounded-lg text-white focus:border-amber-500 outline-none"
+                         />
+                       )}
                         <input
                           type="text"
                           placeholder="Descripción breve"
@@ -1045,7 +1064,7 @@ const AdminDashboard: React.FC = () => {
                        <div>
                            <h4 className="font-bold text-white text-lg">{service.title}</h4>
                            <p className="text-sm text-slate-400 mt-2">{formatMXN(service.price)} MXN</p>
-                           <p className="text-xs text-slate-500 mt-1 flex items-center gap-1"><Clock size={12}/> {service.durationMinutes} min</p>
+                           {hasAgenda && <p className="text-xs text-slate-500 mt-1 flex items-center gap-1"><Clock size={12}/> {service.durationMinutes} min</p>}
                            {locations.length > 0 && (
                                <p className="text-xs text-amber-500 mt-1 flex items-center gap-1">
                                    <MapPin size={12} aria-hidden="true" /> {locations.find(l => l.id === service.locationId)?.name || 'Todas las sucursales'}
@@ -1092,12 +1111,14 @@ const AdminDashboard: React.FC = () => {
         />
       )}
 
+      {activeTab === 'qr' && <AdminQr url={businessUrl} slug={business.slug} businessName={business.name} />}
+
       {activeTab === 'settings' && (
         <>
           <div className="bg-slate-900 p-8 rounded-xl border border-slate-800 shadow-xl animate-in fade-in">
               <div className="flex items-center gap-3 mb-6 pb-4 border-b border-slate-800">
                    <Settings className="text-amber-500" size={28} />
-                   <h2 className="text-2xl font-bold text-white">Configuración de citas</h2>
+                   <h2 className="text-2xl font-bold text-white">{hasAgenda ? 'Configuración de citas' : 'Horario de atención'}</h2>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
@@ -1195,6 +1216,7 @@ const AdminDashboard: React.FC = () => {
                   </div>
               </div>
 
+              {hasAgenda && (<>
               {/* Límite de citas por celular */}
               <div className="mt-8">
                   <h3 className="font-bold text-white text-lg mb-2">Citas por cliente</h3>
@@ -1277,6 +1299,8 @@ const AdminDashboard: React.FC = () => {
                   )}
               </div>
 
+              </>)}
+
               {/* Botón de guardar */}
               <div className="mt-8 pt-6 border-t border-slate-800 flex justify-end">
                   <button
@@ -1289,7 +1313,7 @@ const AdminDashboard: React.FC = () => {
                   </button>
               </div>
           </div>
-          {isSupabaseEnabled() && (
+          {hasAgenda && isSupabaseEnabled() && (
             <AdminTelegram
               businessId={business.id}
               onSuccess={message => setNotification({ type: 'success', message })}

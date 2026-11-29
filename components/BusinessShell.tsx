@@ -68,7 +68,7 @@ const BusinessShell: React.FC = () => {
   // El título de la pestaña lleva el nombre del negocio
   useEffect(() => {
     if (state.status === 'ready') {
-      document.title = `${state.business.name} | Reserva tu cita`;
+      document.title = state.business.plan === 'basica' ? state.business.name : `${state.business.name} | Reserva tu cita`;
     }
   }, [state]);
 

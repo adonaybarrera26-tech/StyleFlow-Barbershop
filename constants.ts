@@ -11,6 +11,7 @@ export const DEMO_BUSINESS: Business = {
   slug: 'demo-barberia',
   name: 'StyleFlow Barbería',
   category: 'barberia',
+  plan: 'completa',
   tagline: 'Corte fresco, flow real. Reserva tu cita en menos de un minuto.',
   // WhatsApp: lada del país + número, solo dígitos y sin espacios.
   // México: 52 + 10 dígitos. (Número de prueba)
@@ -46,13 +47,29 @@ export const PLATFORM = {
 };
 
 // Negocios de ejemplo que se enseñan en la portada general (la raíz del sitio, cuando no hay un negocio por defecto).
-// Cada uno es un negocio que ya existe en la base de datos (slug = lo que va en la dirección). Déjalo vacío ([]) para ocultarlos.
-export const DEMO_BUSINESSES: { slug: string; name: string; kind: string }[] = [
+// Cada uno es un negocio que ya existe en la base de datos (slug = lo que va en la dirección). Déjalos vacíos ([]) para ocultarlos.
+export interface DemoBusiness {
+  slug: string;
+  name: string;
+  kind: string;
+}
+
+// Plan Completa: con agenda (los clientes reservan solos)
+export const DEMO_BUSINESSES: DemoBusiness[] = [
   { slug: 'demo-barberia', name: 'StyleFlow Barbería', kind: 'Barbería' },
   { slug: 'demo-spa', name: 'Sereno Spa', kind: 'Spa' },
   { slug: 'demo-dentista', name: 'Dental Sonrisa', kind: 'Dentista' },
   { slug: 'demo-nutriologo', name: 'Raíz Nutrición', kind: 'Nutriólogo' },
   { slug: 'demo-pole', name: 'Pole Essence', kind: 'Estudio de pole' },
+];
+
+// Plan Básica: sin agenda (datos de contacto, servicios con precios, promos y QR)
+export const DEMO_BUSINESSES_BASICA: DemoBusiness[] = [
+  { slug: 'demo-barberia-basica', name: 'StyleFlow Barbería', kind: 'Barbería' },
+  { slug: 'demo-spa-basica', name: 'Sereno Spa', kind: 'Spa' },
+  { slug: 'demo-dentista-basica', name: 'Dental Sonrisa', kind: 'Dentista' },
+  { slug: 'demo-nutriologo-basica', name: 'Raíz Nutrición', kind: 'Nutriólogo' },
+  { slug: 'demo-pole-basica', name: 'Pole Essence', kind: 'Estudio de pole' },
 ];
 
 // Cómo se abre el sitio (se definen al publicar, con variables VITE_*):

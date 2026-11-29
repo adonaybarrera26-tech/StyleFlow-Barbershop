@@ -51,12 +51,17 @@ export interface Promotion {
   promoPrice: number;
 }
 
+// Plan del negocio: la Básica es una página con sus datos, servicios con precios, promos y QR (sin agenda);
+// la Completa agrega la agenda para que los clientes aparten solos.
+export type Plan = 'basica' | 'completa';
+
 // Negocio que usa la app (barbería, spa, consultorio...). Sus datos vienen de la base de datos.
 export interface Business {
   id: string; // sin base de datos (modo demo) es igual al slug
   slug: string; // el nombre que va en la dirección: .../<slug>
   name: string;
   category: string; // barberia, spa, dentista, nutriologo, medico, estetica, otro
+  plan: Plan; // basica = sin agenda; completa = con agenda
   tagline: string;
   whatsappNumber: string; // lada del país + número, solo dígitos (México: 52 + 10 dígitos)
   displayPhone: string;
