@@ -1,4 +1,4 @@
-import { Scissors, Sparkles, Smile, Apple, Stethoscope, CalendarCheck } from 'lucide-react';
+import { Scissors, Sparkles, Smile, Apple, Stethoscope, CalendarCheck, PenTool } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { HeroArt, ThemeKey } from './themes';
 
@@ -66,6 +66,13 @@ export const CATEGORIES: Record<string, CategoryPreset> = {
     icon: Sparkles,
     ticker: ['Descubre tu esencia', 'Fuerza y gracia', 'Reserva tu clase', 'Cupo limitado'],
     theme: 'esencia',
+    hero: 'logo',
+  },
+  tatuajes: {
+    label: 'Estudio de tatuajes',
+    icon: PenTool,
+    ticker: ['Tinta con intención', 'Tu piel, tu historia', 'Reserva tu hora', 'Diseño a tu medida'],
+    theme: 'tinta',
     hero: 'logo',
   },
   otro: {

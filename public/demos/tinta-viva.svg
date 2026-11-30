@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 480" role="img" aria-label="Tinta Viva Tattoo">
+  <rect width="480" height="480" fill="#151313"/>
+  <circle cx="240" cy="240" r="196" fill="none" stroke="#E5484D" stroke-width="7"/>
+  <circle cx="240" cy="240" r="178" fill="none" stroke="#FAF6EE" stroke-opacity=".35" stroke-width="2"/>
+  <!-- daga con la punta hacia arriba -->
+  <path d="M240 62 L266 252 L214 252 Z" fill="#FAF6EE"/>
+  <path d="M240 62 L240 252 L214 252 Z" fill="#D9D1C6"/>
+  <path d="M240 96 L240 236" stroke="#151313" stroke-opacity=".35" stroke-width="4" stroke-linecap="round"/>
+  <!-- guarda -->
+  <path d="M138 268 Q150 250 180 252 L300 252 Q330 250 342 268 Q324 282 296 276 L184 276 Q156 282 138 268 Z" fill="#E5484D"/>
+  <circle cx="138" cy="268" r="9" fill="#E5484D"/>
+  <circle cx="342" cy="268" r="9" fill="#E5484D"/>
+  <!-- empuñadura y pomo -->
+  <rect x="228" y="276" width="24" height="66" rx="6" fill="#FAF6EE"/>
+  <path d="M228 292 L252 300 M228 308 L252 316 M228 324 L252 332" stroke="#151313" stroke-opacity=".45" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="240" cy="360" r="20" fill="#E5484D"/>
+  <circle cx="240" cy="360" r="8" fill="#151313"/>
+  <!-- gota de tinta -->
+  <path d="M240 392 C228 410 224 420 240 430 C256 420 252 410 240 392 Z" fill="#FAF6EE"/>
+  <!-- destellos -->
+  <path d="M108 150 l7 16 l16 7 l-16 7 l-7 16 l-7 -16 l-16 -7 l16 -7 Z" fill="#FAF6EE" fill-opacity=".8"/>
+  <path d="M372 150 l7 16 l16 7 l-16 7 l-7 16 l-7 -16 l-16 -7 l16 -7 Z" fill="#FAF6EE" fill-opacity=".8"/>
+</svg>

@@ -53,13 +53,13 @@ create table if not exists public.businesses (
 );
 
 -- Look del negocio (ver services/themes.ts). Los tres son opcionales:
---   theme: barberia, spa, clinica, natural o esencia. En blanco usa el de su giro (category).
+--   theme: barberia, spa, clinica, natural, esencia o tinta. En blanco usa el de su giro (category).
 --   brand_color: color principal de su marca, como #1A8F6B. En blanco usa el del tema.
 --   logo_url: link completo (https://...) o archivo de la app (demos/logo.svg).
 alter table public.businesses add column if not exists theme text not null default '';
 alter table public.businesses drop constraint if exists businesses_theme_check;
 alter table public.businesses add constraint businesses_theme_check
-  check (theme in ('', 'barberia', 'spa', 'clinica', 'natural', 'esencia'));
+  check (theme in ('', 'barberia', 'spa', 'clinica', 'natural', 'esencia', 'tinta'));
 alter table public.businesses add column if not exists brand_color text not null default ''
   check (brand_color = '' or brand_color ~ '^#[0-9A-Fa-f]{6}$');
 alter table public.businesses add column if not exists logo_url text not null default ''
