@@ -64,13 +64,26 @@ Los clientes **no crean cuenta**: reservan con nombre y celular. Los anticipos y
 
 La regla de cupo la valida la base de datos (no solo la pantalla), así que dos personas no pueden ocupar el último lugar al mismo tiempo. Si ya tienes la base creada, vuelve a ejecutar [`supabase/schema.sql`](./supabase/schema.sql) para agregar estas funciones.
 
+### Tours y recorridos (salidas con fecha, boletos y botón ES / EN)
+
+Para negocios de recorridos (giro `tours`, look `lente`: ciudad de noche y fotografía). En vez de una agenda con horas libres:
+
+- **Salidas** (pestaña *Salidas*): el dueño da de alta cada fecha de cada tour con su hora, su cupo (hasta 500 lugares), su punto de encuentro y una nota opcional. Puede repetirla varias semanas seguidas. Ve cuántos lugares van ocupados, la **lista de asistentes** de cada salida (con botón de WhatsApp) y la **imprime para pasar lista**. Una salida con reservas no se borra: se oculta.
+- **Boletos**: el cliente elige tour → fecha → cuántos adultos y niños → sus datos. Cada boleto ocupa un lugar y la base de datos no deja apartar más lugares de los que quedan (`create_tour_booking`). El precio lo calcula el servidor.
+- **Tours** (pestaña *Tours*, antes *Servicios*): precio de adulto y, si se activa, de niño (con "quiénes pagan boleto de niño"), lugares que se visitan (la ruta), foto de portada (se sube desde el celular) y nombre y descripción en inglés.
+- **Puntos de encuentro** (pestaña *Puntos de encuentro*, antes *Sucursales*): cada tour tiene el suyo y cada salida lo puede cambiar.
+- **Inglés**: con `english = true` en la tabla `businesses`, la página muestra el botón **ES / EN** (la primera vez se abre en el idioma del celular). Se traducen la portada, reservar, el ticket y Mis reservas; lo que el negocio captura usa su versión en inglés si la tiene (`tagline_en`, `title_en`, `description_en`). Los celulares de otros países (con su lada) se aceptan.
+- La reserva de un tour no se reagenda: se cancela (los lugares se liberan) y se aparta otra salida. Todo lo demás (folio, ticket, confirmar, recordatorios, Telegram con "👥 2 adultos, 1 niño", Excel) funciona igual.
+
+[`supabase/tours-lente.sql`](./supabase/tours-lente.sql) da de alta *México a través de una lente* con sus seis recorridos, puntos de encuentro y salidas de ejemplo (`.../mexico-a-traves-de-una-lente`). Se ejecuta después de `schema.sql`.
+
 ### Look del negocio: tema, color de marca y logo
 
 Se cambian en **Table Editor → businesses** (todas son opcionales):
 
 | Columna | Qué hace | Ejemplo |
 |---------|----------|---------|
-| `theme` | Look completo. En blanco usa el de su giro (barbería→`barberia`, spa y estética→`spa`, dentista, médico y otro→`clinica`, nutriólogo→`natural`, estudio de pole/yoga/baile→`esencia`, estudio de tatuajes→`tinta`) | `natural` |
+| `theme` | Look completo. En blanco usa el de su giro (barbería→`barberia`, spa y estética→`spa`, dentista, médico y otro→`clinica`, nutriólogo→`natural`, estudio de pole/yoga/baile→`esencia`, estudio de tatuajes→`tinta`, tours→`lente`) | `natural` |
 | `brand_color` | Color principal de su marca. La app calcula sola los tonos y cuida que el texto se lea bien | `#1A8F6B` |
 | `logo_url` | Logo junto al nombre: un link `https://...` o un archivo de la carpeta `public/` | `demos/sereno-spa.svg` |
 

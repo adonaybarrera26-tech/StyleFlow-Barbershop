@@ -3,14 +3,15 @@ import { Calendar, ClipboardList, Lock, Home, Info } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { useLanguage } from '../services/LanguageContext';
 import { useBusiness } from '../services/BusinessContext';
-import { getTicker, getCategory } from '../services/categories';
+import { getTicker, getCategory, isTours } from '../services/categories';
 import { assetUrl } from '../services/themes';
 
 const Ticker: React.FC = () => {
   const { business } = useBusiness();
   const { hasAgenda } = useBusiness();
+  const { language } = useLanguage();
   const { icon: CategoryIcon } = getCategory(business.category);
-  const ticker = getTicker(business.category, hasAgenda);
+  const ticker = getTicker(business.category, hasAgenda, language === 'en');
   // El contenido se repite varias veces para que el movimiento no tenga saltos
   const items = [...ticker, ...ticker, ...ticker, ...ticker];
   return (
@@ -31,10 +32,35 @@ const Ticker: React.FC = () => {
   );
 };
 
+// Botón ES / EN (solo en negocios con inglés activo)
+export const LanguageSwitch: React.FC<{ className?: string }> = ({ className = '' }) => {
+  const { language, setLanguage, englishAvailable } = useLanguage();
+  if (!englishAvailable) return null;
+  return (
+    <div role="group" aria-label="Idioma / Language" className={`exif inline-flex rounded-full border border-slate-700 bg-slate-950/60 p-0.5 text-[11px] font-bold ${className}`}>
+      {(['es', 'en'] as const).map(lang => (
+        <button
+          key={lang}
+          type="button"
+          onClick={() => setLanguage(lang)}
+          aria-pressed={language === lang}
+          lang={lang}
+          className={`rounded-full px-2.5 py-1 transition-colors ${language === lang ? 'bg-amber-500 text-black' : 'text-slate-400 hover:text-slate-200'}`}
+        >
+          {lang.toUpperCase()}
+        </button>
+      ))}
+    </div>
+  );
+};
+
 const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const location = useLocation();
-  const { t } = useLanguage();
+  const { t, tr } = useLanguage();
   const { business, path, hasAgenda } = useBusiness();
+  const tours = isTours(business.category);
+  const bookLabel = tours ? tr('Reservar tour', 'Book a tour') : 'Reservar cita';
+  const bookShort = tours ? tr('Reservar', 'Book') : 'Reservar';
 
   // Se ignora la diagonal final para que ".../barberia/" cuente como ".../barberia"
   const trimSlash = (value: string) => (value.length > 1 ? value.replace(/\/+$/, '') : value);
@@ -87,11 +113,12 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 
       <div className="flex-1 flex flex-col md:flex-row">
         {/* Barra superior (celular) */}
-        <div className="glass-bar md:hidden bg-slate-900 p-4 flex justify-center items-center sticky top-0 z-50 border-b-2 border-slate-800">
+        <div className="glass-bar md:hidden bg-slate-900 p-4 flex justify-center items-center sticky top-0 z-50 border-b-2 border-slate-800 relative">
           <h1 className="text-2xl text-white flex items-center gap-3">
             <Logo size="h-9 w-9" />
             <span>{business.name}</span>
           </h1>
+          <LanguageSwitch className="absolute right-3 top-1/2 -translate-y-1/2" />
         </div>
 
         {/* Menú lateral (computadora) */}
@@ -101,16 +128,17 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
               <Logo size="h-11 w-11" />
               <span>{business.name}</span>
             </h1>
+            <LanguageSwitch className="mt-4" />
           </div>
 
           <nav className="p-4 space-y-2 flex-1">
-            <NavItem to={path('/')} icon={Home} label="Inicio" />
-            {hasAgenda && <NavItem to={path('/booking')} icon={Calendar} label="Reservar cita" />}
-            {hasAgenda && <NavItem to={path('/mis-reservas')} icon={ClipboardList} label="Mis reservas" />}
+            <NavItem to={path('/')} icon={Home} label={tr('Inicio', 'Home')} />
+            {hasAgenda && <NavItem to={path('/booking')} icon={Calendar} label={bookLabel} />}
+            {hasAgenda && <NavItem to={path('/mis-reservas')} icon={ClipboardList} label={tr('Mis reservas', 'My bookings')} />}
             <NavItem to={path('/about')} icon={Info} label={t('aboutUs')} />
             <div className="pt-4 mt-4 border-t-2 border-slate-800">
-               <p className="px-4 text-xs text-slate-500 mb-2">Administración</p>
-               <NavItem to={path('/admin')} icon={Lock} label="Panel de administración" />
+               <p className="px-4 text-xs text-slate-500 mb-2">{tr('Administración', 'Admin')}</p>
+               <NavItem to={path('/admin')} icon={Lock} label={t('adminPanel')} />
             </div>
           </nav>
 
@@ -134,9 +162,9 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
       {/* Navegación inferior (celular) */}
       <nav className="glass-bar md:hidden fixed bottom-0 left-0 right-0 bg-slate-900 border-t-2 border-slate-800 z-50 h-[70px] pb-safe">
         <div className="flex justify-around items-center h-full px-2">
-          <MobileNavItem to={path('/')} icon={Home} label="Inicio" />
-          {hasAgenda && <MobileNavItem to={path('/booking')} icon={Calendar} label="Reservar" />}
-          {hasAgenda && <MobileNavItem to={path('/mis-reservas')} icon={ClipboardList} label="Mis reservas" />}
+          <MobileNavItem to={path('/')} icon={Home} label={tr('Inicio', 'Home')} />
+          {hasAgenda && <MobileNavItem to={path('/booking')} icon={Calendar} label={bookShort} />}
+          {hasAgenda && <MobileNavItem to={path('/mis-reservas')} icon={ClipboardList} label={tr('Mis reservas', 'My bookings')} />}
           <MobileNavItem to={path('/about')} icon={Info} label="Info" />
           <MobileNavItem to={path('/admin')} icon={Lock} label="Admin" />
         </div>

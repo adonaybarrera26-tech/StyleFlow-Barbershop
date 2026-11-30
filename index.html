@@ -354,6 +354,46 @@
         50% { transform: scale(1); opacity: 1; }
       }
 
+
+      /* ---------- Tours (look "lente"): ciudad de noche y fotografía ---------- */
+      /* Datos tipo cámara (fecha, hora, lugares, coordenadas): letra de máquina */
+      .exif { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.08em; }
+      html[data-theme='lente'] .border-slate-800 { border-color: rgb(255 255 255 / 0.07); }
+      html[data-theme='lente'] .border-slate-700 { border-color: rgb(255 255 255 / 0.12); }
+      html[data-theme='lente'] h1, html[data-theme='lente'] h2 { letter-spacing: 0.03em; }
+
+      /* Visor de cámara: esquinas que enmarcan la foto */
+      .viewfinder { position: relative; }
+      .vf-corner { position: absolute; width: 22px; height: 22px; border-color: rgb(var(--ink) / 0.85); pointer-events: none; z-index: 3; }
+      .vf-tl { top: 12px; left: 12px; border-top: 2px solid; border-left: 2px solid; }
+      .vf-tr { top: 12px; right: 12px; border-top: 2px solid; border-right: 2px solid; }
+      .vf-bl { bottom: 12px; left: 12px; border-bottom: 2px solid; border-left: 2px solid; }
+      .vf-br { bottom: 12px; right: 12px; border-bottom: 2px solid; border-right: 2px solid; }
+      .vf-focus { position: absolute; left: 50%; top: 46%; width: 54px; height: 40px; transform: translate(-50%, -50%); border: 1.5px solid rgb(var(--accent-300) / 0.9); border-radius: 3px; pointer-events: none; z-index: 3; animation: vf-focus 4.5s ease-in-out infinite; }
+      @keyframes vf-focus { 0%, 100% { transform: translate(-50%, -50%) scale(1); opacity: .9; } 50% { transform: translate(-50%, -50%) scale(1.18); opacity: .45; } }
+      .rec-dot { width: 9px; height: 9px; border-radius: 9999px; background: #FF3B30; box-shadow: 0 0 10px #FF3B30; animation: rec 1.4s steps(2, jump-none) infinite; }
+      @keyframes rec { 50% { opacity: 0.2; } }
+
+      /* Portada general (cuadrada) con la ciudad */
+      .skyline-art { width: 15rem; height: 15rem; border-radius: 0.75rem; overflow: hidden; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.08), 0 30px 60px -24px rgb(var(--accent-500) / 0.45); }
+      .skyline-art .vf-corner { width: 16px; height: 16px; }
+
+      /* Detalles de la ilustración: estrellas, luz roja de la torre y estelas de autos */
+      .twinkle-dot { animation: twinkle-dot 3.2s ease-in-out infinite; }
+      @keyframes twinkle-dot { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+      .beacon { animation: rec 1.8s steps(2, jump-none) infinite; }
+      .light-trail { stroke-dasharray: 120 520; animation: trail 4s linear infinite; }
+      .light-trail-back { animation-direction: reverse; }
+      @keyframes trail { from { stroke-dashoffset: 640; } to { stroke-dashoffset: 0; } }
+
+      /* Tira de película (fechas de salida y separadores) */
+      .film-strip { background-image: radial-gradient(circle at center, rgb(var(--slate-950)) 2.2px, transparent 2.6px); background-size: 14px 10px; background-repeat: repeat-x; background-position: 0 center; }
+      /* Portada de tours sin foto: la ciudad se desvanece hacia la calle oscura donde va el texto */
+      .hero-fade { background: linear-gradient(180deg, transparent 0%, transparent 30%, rgb(var(--slate-950) / 0.75) 50%, rgb(var(--slate-950)) 64%); }
+      @media (min-width: 768px) { .hero-fade { background: linear-gradient(180deg, rgb(var(--slate-950) / 0.25) 0%, transparent 30%, rgb(var(--slate-950) / 0.55) 62%, rgb(var(--slate-950)) 100%); } }
+      .photo-frame { position: relative; overflow: hidden; }
+      .photo-frame::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 40%, rgb(var(--slate-950) / 0.92) 100%); pointer-events: none; }
+
       /* Cinta de frases que se desplaza arriba de la página */
       .ticker {
         overflow: hidden;
@@ -380,7 +420,8 @@
 
       /* Respeta a quien prefiere menos movimiento */
       @media (prefers-reduced-motion: reduce) {
-        .vinyl, .ticker-track, .ripple-ring, .twinkle, html[data-theme='esencia'] body::after { animation: none; }
+        .vinyl, .ticker-track, .ripple-ring, .twinkle, html[data-theme='esencia'] body::after,
+        .vf-focus, .rec-dot, .twinkle-dot, .beacon, .light-trail { animation: none; }
       }
     </style>
   </head>

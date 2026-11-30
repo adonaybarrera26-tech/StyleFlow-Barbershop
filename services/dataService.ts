@@ -1,4 +1,4 @@
-import { Booking, BookingStatus, Business, BusinessLocation, BusinessSettings, MyBooking, Professional, Promotion, Service } from '../types';
+import { Booking, BookingStatus, Business, Departure, BusinessLocation, BusinessSettings, MyBooking, Professional, Promotion, Service } from '../types';
 import { INITIAL_SERVICES, DEFAULT_SETTINGS, ADMIN_CREDENTIALS, DEMO_BUSINESS } from '../constants';
 import { lastTenDigits } from './format';
 import { isSupabaseEnabled, supabaseRequest, signIn, signOut, getAccessToken, checkIsAdmin } from './supabase';
@@ -57,7 +57,30 @@ const mapService = (row: any): Service => ({
   price: row.price,
   durationMinutes: row.duration_minutes,
   description: row.description || '',
-  locationId: row.location_id ?? null
+  locationId: row.location_id ?? null,
+  // Datos de los tours: solo si la base ya tiene esas columnas (así la app sigue funcionando sin ellas)
+  ...(row.stops !== undefined
+    ? {
+        childPrice: row.child_price ?? null,
+        childLabel: row.child_label || '',
+        titleEn: row.title_en || '',
+        descriptionEn: row.description_en || '',
+        stops: Array.isArray(row.stops) ? row.stops.map(String).filter(Boolean) : [],
+        photoUrl: row.photo_url || ''
+      }
+    : {})
+});
+
+const mapDeparture = (row: any): Departure => ({
+  id: row.id,
+  serviceId: row.service_id,
+  locationId: row.location_id ?? null,
+  date: row.departure_date,
+  timeSlot: row.time_slot,
+  capacity: row.capacity,
+  note: row.note || '',
+  active: row.active !== false,
+  seatsTaken: Number(row.seats_taken) || 0
 });
 
 const mapLocation = (row: any): BusinessLocation => ({
@@ -106,7 +129,11 @@ const mapBooking = (row: any): Booking => ({
   folio: row.folio || undefined,
   professionalId: row.professional_id ?? null,
   status: row.status === 'confirmed' ? 'confirmed' : 'pending',
-  remindedAt: row.reminded_at ?? null
+  remindedAt: row.reminded_at ?? null,
+  departureId: row.departure_id ?? null,
+  adults: row.adults ?? undefined,
+  children: row.children ?? undefined,
+  partySize: row.party_size ?? undefined
 });
 
 const mapSettings = (row: any): BusinessSettings => ({
@@ -150,7 +177,9 @@ const mapBusiness = (row: any): Business => ({
   theme: row.theme || '',
   brandColor: row.brand_color || '',
   logoUrl: row.logo_url || '',
-  gallery: Array.isArray(row.gallery) ? row.gallery.map(String).filter(Boolean) : []
+  gallery: Array.isArray(row.gallery) ? row.gallery.map(String).filter(Boolean) : [],
+  english: row.english === true,
+  taglineEn: row.tagline_en || ''
 });
 
 // Cambios (PATCH / DELETE): si no se modificó ninguna fila, algo falló (por ejemplo, falta de permisos)
@@ -245,6 +274,15 @@ export const saveService = async (businessId: string, service: Service): Promise
       description: service.description || '',
       location_id: service.locationId || null
     };
+    // Tours: precio de niño, inglés, lugares que se visitan y foto (solo si el servicio los trae)
+    if (service.stops !== undefined) {
+      body.child_price = service.childPrice ?? null;
+      body.child_label = service.childLabel || '';
+      body.title_en = service.titleEn || '';
+      body.description_en = service.descriptionEn || '';
+      body.stops = service.stops;
+      body.photo_url = service.photoUrl || '';
+    }
 
     if (isUuid(service.id)) {
       await mutate(`/rest/v1/services?id=eq.${service.id}&business_id=eq.${businessId}`, 'PATCH', body);
@@ -466,7 +504,11 @@ export const getMyBookings = async (businessId: string, phone: string): Promise<
       waiverAccepted: row.waiver_accepted === true,
       professionalId: row.professional_id ?? null,
       professionalName: row.professional_name || undefined,
-      status: row.status === 'confirmed' ? 'confirmed' : 'pending'
+      status: row.status === 'confirmed' ? 'confirmed' : 'pending',
+      departureId: row.departure_id ?? null,
+      adults: row.adults ?? undefined,
+      children: row.children ?? undefined,
+      partySize: row.party_size ?? undefined
     }));
   }
 
@@ -488,7 +530,11 @@ export const getMyBookings = async (businessId: string, phone: string): Promise<
       locationId: b.locationId ?? null,
       professionalId: b.professionalId ?? null,
       professionalName: b.professionalName,
-      status: b.status === 'confirmed' ? 'confirmed' : 'pending'
+      status: b.status === 'confirmed' ? 'confirmed' : 'pending',
+      departureId: b.departureId ?? null,
+      adults: b.adults,
+      children: b.children,
+      partySize: b.partySize
     }));
 };
 
@@ -707,4 +753,149 @@ export const saveProfessional = async (
     list.push({ ...pro, id: Math.random().toString(36).substr(2, 9), sortOrder: list.length + 1 });
   }
   saveToStorage(storageKey('professionals', businessId), list);
+};
+
+// ---------------------------------------------------------------
+// Tours: salidas con fecha y hora fijas, y reservas por boletos
+// ---------------------------------------------------------------
+
+const departuresKey = (businessId: string): string => `styleflow_departures_${businessId}`;
+
+// Salidas próximas con sus lugares ocupados (para los clientes: sin datos de quién reservó)
+export const getUpcomingDepartures = async (businessId: string): Promise<Departure[]> => {
+  if (isSupabaseEnabled()) {
+    const rows = await supabaseRequest<any[]>('/rest/v1/rpc/get_departures', {
+      method: 'POST',
+      body: { p_business: businessId }
+    });
+    return rows.map(mapDeparture);
+  }
+  const now = new Date();
+  const today = toDateString(now);
+  const clock = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  const bookings = getFromStorage<Booking[]>(storageKey('bookings', businessId), []);
+  return getFromStorage<Departure[]>(departuresKey(businessId), [])
+    .filter(d => d.active && (d.date > today || (d.date === today && d.timeSlot > clock)))
+    .map(d => ({ ...d, seatsTaken: bookings.filter(b => b.departureId === d.id).reduce((n, b) => n + (b.partySize || 1), 0) }))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.timeSlot.localeCompare(b.timeSlot));
+};
+
+// Todas las salidas (también las ocultas y las pasadas) para el panel. Los lugares ocupados se cuentan con las reservas.
+export const getAllDepartures = async (businessId: string): Promise<Departure[]> => {
+  let list: Departure[];
+  if (isSupabaseEnabled()) {
+    const rows = await supabaseRequest<any[]>(
+      `/rest/v1/departures?business_id=eq.${businessId}&select=*&order=departure_date.asc,time_slot.asc`,
+      { asAdmin: true }
+    );
+    list = rows.map(mapDeparture);
+  } else {
+    list = getFromStorage<Departure[]>(departuresKey(businessId), []);
+  }
+  const bookings = await getBookings(businessId);
+  return list
+    .map(d => ({ ...d, seatsTaken: bookings.filter(b => b.departureId === d.id).reduce((n, b) => n + (b.partySize || 1), 0) }))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.timeSlot.localeCompare(b.timeSlot));
+};
+
+// Crea o cambia una salida. Error "duplicate": ese tour ya sale ese día a esa hora.
+export const saveDeparture = async (businessId: string, departure: Omit<Departure, 'seatsTaken'>): Promise<void> => {
+  if (isSupabaseEnabled()) {
+    const body: Record<string, unknown> = {
+      location_id: departure.locationId || null,
+      departure_date: departure.date,
+      time_slot: departure.timeSlot,
+      capacity: departure.capacity,
+      note: departure.note || '',
+      active: departure.active
+    };
+    try {
+      if (isUuid(departure.id)) {
+        await mutate(`/rest/v1/departures?id=eq.${departure.id}&business_id=eq.${businessId}`, 'PATCH', body);
+      } else {
+        await supabaseRequest('/rest/v1/departures', {
+          method: 'POST',
+          body: { ...body, business_id: businessId, service_id: departure.serviceId },
+          asAdmin: true,
+          prefer: 'return=minimal'
+        });
+      }
+    } catch (e: any) {
+      if (/duplicate|23505|unique/i.test(String(e?.message || e))) throw new Error('duplicate');
+      throw e;
+    }
+    return;
+  }
+  const list = getFromStorage<Departure[]>(departuresKey(businessId), []);
+  const clash = list.some(d => d.id !== departure.id && d.serviceId === departure.serviceId && d.date === departure.date && d.timeSlot === departure.timeSlot);
+  if (clash) throw new Error('duplicate');
+  const index = list.findIndex(d => d.id === departure.id);
+  const row: Departure = { ...departure, id: index >= 0 ? departure.id : Math.random().toString(36).slice(2, 11), seatsTaken: 0 };
+  if (index >= 0) list[index] = row;
+  else list.push(row);
+  saveToStorage(departuresKey(businessId), list);
+};
+
+// Borra una salida sin reservas (con reservas, la base de datos no deja: se oculta con active = false)
+export const deleteDeparture = async (businessId: string, id: string): Promise<void> => {
+  if (isSupabaseEnabled()) {
+    await mutate(`/rest/v1/departures?id=eq.${id}&business_id=eq.${businessId}`, 'DELETE');
+    return;
+  }
+  saveToStorage(departuresKey(businessId), getFromStorage<Departure[]>(departuresKey(businessId), []).filter(d => d.id !== id));
+};
+
+// Aparta lugares en una salida. El precio lo calcula el servidor.
+// Errores: invalid_departure, departure_closed, invalid_tickets, waiver_required, too_many_bookings, not_enough_seats...
+export const createTourBooking = async (
+  businessId: string,
+  data: { customerName: string; customerPhone: string; departure: Departure; tour: Service; adults: number; children: number },
+  waiverAccepted = false
+): Promise<{ id: string; folio?: string }> => {
+  if (isSupabaseEnabled()) {
+    const id = await supabaseRequest<string>('/rest/v1/rpc/create_tour_booking', {
+      method: 'POST',
+      body: {
+        p_business: businessId,
+        p_name: data.customerName,
+        p_phone: data.customerPhone,
+        p_departure: data.departure.id,
+        p_adults: data.adults,
+        p_children: data.children,
+        p_waiver: waiverAccepted
+      }
+    });
+    let folio: string | undefined;
+    try {
+      const mine = await getMyBookings(businessId, data.customerPhone);
+      folio = mine.find(b => b.id === id)?.folio;
+    } catch (e) {
+      console.error('No se pudo leer el folio de la reserva', e);
+    }
+    return { id, folio };
+  }
+
+  const party = data.adults + data.children;
+  const upcoming = await getUpcomingDepartures(businessId);
+  const current = upcoming.find(d => d.id === data.departure.id);
+  if (!current) throw new Error('departure_closed');
+  if (current.seatsTaken + party > current.capacity) throw new Error('not_enough_seats');
+  return createBooking(
+    businessId,
+    {
+      customerName: data.customerName,
+      customerPhone: data.customerPhone,
+      selectedServices: [data.tour],
+      totalPrice: data.adults * data.tour.price + data.children * (data.tour.childPrice || 0),
+      totalDuration: data.tour.durationMinutes,
+      date: dateStringToIso(data.departure.date),
+      timeSlot: data.departure.timeSlot,
+      locationId: data.departure.locationId || data.tour.locationId || null,
+      departureId: data.departure.id,
+      adults: data.adults,
+      children: data.children,
+      partySize: party
+    },
+    waiverAccepted
+  );
 };
