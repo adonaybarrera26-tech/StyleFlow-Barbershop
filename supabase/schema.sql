@@ -65,6 +65,12 @@ alter table public.businesses add column if not exists brand_color text not null
 alter table public.businesses add column if not exists logo_url text not null default ''
   check (logo_url = '' or logo_url ~* '^https://[^ ]+$' or logo_url ~ '^demos/[a-z0-9._-]+$');
 
+-- Galería de trabajos de la portada (hasta 12 fotos): cada una es un link completo (https://...) o un archivo
+-- de la app (demos/foto.webp). Se llena desde el SQL Editor: update public.businesses set gallery = array['demos/a.webp'] where slug = '...';
+alter table public.businesses add column if not exists gallery text[] not null default '{}';
+alter table public.businesses drop constraint if exists businesses_gallery_check;
+alter table public.businesses add constraint businesses_gallery_check check (cardinality(gallery) <= 12);
+
 -- Plan del negocio:
 --   completa (por defecto): web app con agenda; los clientes reservan solos.
 --   basica: página con datos de contacto, servicios con precios, promociones y QR. Sin agenda ni reservas.

@@ -5,6 +5,7 @@ import { useLanguage } from '../services/LanguageContext';
 import { useBusiness } from '../services/BusinessContext';
 import { getCategory } from '../services/categories';
 import HeroArt from '../components/HeroArt';
+import Gallery from '../components/Gallery';
 import { buildWhatsAppLink, buildCallLink, buildMapsLink, formatMXN } from '../services/format';
 import { getBusinessSettings, getServices } from '../services/dataService';
 import { effectiveSchedule } from '../services/slots';
@@ -229,6 +230,9 @@ const Home: React.FC = () => {
           ))}
         </ul>
       )}
+
+      {/* Trabajos: fotos del negocio (la sección no aparece si no hay) */}
+      <Gallery images={business.gallery} businessName={business.name} />
 
       {/* Servicios con precios (plan Básica): cada uno abre WhatsApp para preguntar por él */}
       {!hasAgenda && services.length > 0 && (
