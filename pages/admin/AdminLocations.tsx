@@ -78,6 +78,7 @@ interface Props {
   onChanged: () => Promise<void> | void; // recargar la lista después de guardar
   onSuccess: (message: string) => void;
   onError: (error: unknown, message: string) => void;
+  tours?: boolean; // tours: son puntos de encuentro (sin horario ni lugares por horario: eso va en cada salida)
 }
 
 export const HourSelect: React.FC<{
@@ -98,7 +99,7 @@ export const HourSelect: React.FC<{
   </div>
 );
 
-const AdminLocations: React.FC<Props> = ({ businessId, locations, settings, onChanged, onSuccess, onError }) => {
+const AdminLocations: React.FC<Props> = ({ businessId, locations, settings, onChanged, onSuccess, onError, tours = false }) => {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -120,7 +121,7 @@ const AdminLocations: React.FC<Props> = ({ businessId, locations, settings, onCh
   });
 
   const validate = (d: Draft): string => {
-    if (!d.name.trim()) return 'Escribe el nombre de la sucursal.';
+    if (!d.name.trim()) return tours ? 'Escribe el nombre del punto de encuentro.' : 'Escribe el nombre de la sucursal.';
     if (d.mapsUrl.trim() && !/^https?:\/\//i.test(d.mapsUrl.trim())) {
       return 'El enlace del mapa debe empezar con http:// o https://.';
     }
@@ -149,9 +150,9 @@ const AdminLocations: React.FC<Props> = ({ businessId, locations, settings, onCh
       await saveLocation(businessId, { ...toBody(draft), id: draft.id });
       setDraft(null);
       await onChanged();
-      onSuccess('Sucursal guardada correctamente.');
+      onSuccess(tours ? 'Punto de encuentro guardado.' : 'Sucursal guardada correctamente.');
     } catch (e) {
-      onError(e, 'No se pudo guardar la sucursal. Intenta de nuevo.');
+      onError(e, tours ? 'No se pudo guardar el punto de encuentro. Intenta de nuevo.' : 'No se pudo guardar la sucursal. Intenta de nuevo.');
     } finally {
       setSaving(false);
     }
@@ -162,7 +163,7 @@ const AdminLocations: React.FC<Props> = ({ businessId, locations, settings, onCh
     try {
       await saveLocation(businessId, { ...l, active: !l.active });
       await onChanged();
-      onSuccess(l.active ? 'La sucursal ya no aparece al reservar.' : 'La sucursal ya aparece al reservar.');
+      onSuccess(tours ? (l.active ? 'Punto de encuentro oculto.' : 'Punto de encuentro visible.') : l.active ? 'La sucursal ya no aparece al reservar.' : 'La sucursal ya aparece al reservar.');
     } catch (e) {
       onError(e, 'No se pudo cambiar la sucursal. Intenta de nuevo.');
     }
@@ -192,7 +193,13 @@ const AdminLocations: React.FC<Props> = ({ businessId, locations, settings, onCh
   return (
     <div className="space-y-6 animate-in fade-in">
       <div className="bg-slate-900 p-5 rounded-xl border border-slate-800 text-sm text-slate-400 leading-relaxed">
-        {locations.length === 0 ? (
+        {tours ? (
+          <>
+            Los <strong className="text-slate-200">puntos de encuentro</strong> son donde arranca cada recorrido. Asigna uno a cada tour
+            (pestaña <strong className="text-slate-200">Tours</strong>) y, si alguna fecha sale de otro lugar, cámbialo en esa salida
+            (pestaña <strong className="text-slate-200">Salidas</strong>). Tus clientes lo ven con su mapa al reservar y en su boleto.
+          </>
+        ) : locations.length === 0 ? (
           <>
             Si tu negocio tiene <strong className="text-slate-200">un solo lugar</strong>, no necesitas agregar nada.
             Si tienes <strong className="text-slate-200">dos o más sucursales</strong>, agrégalas aquí: tus clientes
@@ -216,28 +223,28 @@ const AdminLocations: React.FC<Props> = ({ businessId, locations, settings, onCh
           }}
           className="flex items-center gap-2 bg-slate-800 text-white px-4 py-2 rounded-lg hover:bg-slate-700 transition-colors border border-slate-700"
         >
-          <Plus size={18} /> Agregar sucursal
+          <Plus size={18} /> {tours ? 'Agregar punto de encuentro' : 'Agregar sucursal'}
         </button>
       )}
 
       {draft && (
         <div className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-6 animate-in fade-in slide-in-from-top-4">
-          <h3 className="font-bold text-white">{draft.id ? 'Editar sucursal' : 'Agregar sucursal'}</h3>
+          <h3 className="font-bold text-white">{tours ? (draft.id ? 'Editar punto de encuentro' : 'Agregar punto de encuentro') : draft.id ? 'Editar sucursal' : 'Agregar sucursal'}</h3>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label htmlFor="loc-name" className="block text-slate-400 text-sm mb-2">Nombre de la sucursal</label>
+              <label htmlFor="loc-name" className="block text-slate-400 text-sm mb-2">{tours ? 'Nombre del lugar' : 'Nombre de la sucursal'}</label>
               <input
                 id="loc-name"
                 type="text"
                 maxLength={80}
-                placeholder="Ej. Sucursal Centro"
+                placeholder={tours ? 'Ej. Casa de los Azulejos' : 'Ej. Sucursal Centro'}
                 value={draft.name}
                 onChange={e => setDraft({ ...draft, name: e.target.value })}
                 className={inputClass}
               />
             </div>
-            <div>
+            {!tours && <div>
               <label htmlFor="loc-capacity" className="block text-slate-400 text-sm mb-2">Lugares por horario</label>
               <select
                 id="loc-capacity"
@@ -250,7 +257,7 @@ const AdminLocations: React.FC<Props> = ({ businessId, locations, settings, onCh
                   <option key={n} value={n}>{n}</option>
                 ))}
               </select>
-            </div>
+            </div>}
             <div>
               <label htmlFor="loc-address" className="block text-slate-400 text-sm mb-2">Dirección</label>
               <input
@@ -276,8 +283,8 @@ const AdminLocations: React.FC<Props> = ({ businessId, locations, settings, onCh
             </div>
           </div>
 
-          {/* Horario propio */}
-          <div className="space-y-4">
+          {/* Horario propio (los tours no: su horario es el de cada salida) */}
+          {!tours && <><div className="space-y-4">
             <label className="flex items-center gap-3 cursor-pointer text-slate-200">
               <input
                 type="checkbox"
@@ -330,7 +337,7 @@ const AdminLocations: React.FC<Props> = ({ businessId, locations, settings, onCh
                 ))}
               </div>
             )}
-          </div>
+          </div></>}
 
           {formError && (
             <p className="text-red-500 text-sm bg-red-500/10 py-3 px-4 rounded-xl border border-red-500/20">{formError}</p>
@@ -389,7 +396,7 @@ const AdminLocations: React.FC<Props> = ({ businessId, locations, settings, onCh
               </div>
             </div>
             <ul className="flex flex-wrap gap-2 text-xs text-slate-300">
-              {describe(l).map(bit => (
+              {!tours && describe(l).map(bit => (
                 <li key={bit} className="bg-slate-800 border border-slate-700 rounded px-2 py-1 flex items-center gap-1">
                   {bit.includes('por horario') ? <Users size={12} aria-hidden="true" /> : <Clock size={12} aria-hidden="true" />}
                   {bit}
