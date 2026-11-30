@@ -1,5 +1,14 @@
 import { Booking, MyBooking } from '../types';
 import { formatMXN, formatTime, getDateParts } from './format';
+import { partyText } from './tours';
+
+// Renglones de "qué se reservó": servicios de una cita, o tour y personas de una reserva de tour
+const whatLines = (x: { services: { title: string }[]; departureId?: string | null; adults?: number; children?: number }): string =>
+  x.departureId
+    ? `• Tour: ${x.services.map(s => s.title).join(', ')}\n• Personas: ${partyText(x.adults, x.children, 'es')}\n`
+    : `• Servicios: ${x.services.map(s => s.title).join(', ')}\n`;
+const placeLabel = (x: { departureId?: string | null }): string => (x.departureId ? 'Punto de encuentro' : 'Sucursal');
+const bookingWhat = (b: Booking) => ({ services: b.selectedServices, departureId: b.departureId, adults: b.adults, children: b.children });
 
 // Todo lo que el ticket de la cita necesita además de la cita misma
 export interface TicketContext {
@@ -38,13 +47,13 @@ export const relativeDayText = (t: MyBooking, now: Date = new Date()): string =>
 export const buildConfirmMessage = (t: MyBooking, businessName: string, customerName?: string): string => {
   const { weekday, full } = getDateParts(ticketDay(t));
   return (
-    `Hola${customerName ? `, soy ${customerName}` : ''}. Acabo de reservar una cita en ${businessName}:\n` +
+    `Hola${customerName ? `, soy ${customerName}` : ''}. Acabo de reservar ${t.departureId ? 'un tour' : 'una cita'} en ${businessName}:\n` +
     (t.folio ? `• Folio: ${t.folio}\n` : '') +
-    (t.locationName ? `• Sucursal: ${t.locationName}\n` : '') +
+    (t.locationName ? `• ${placeLabel(t)}: ${t.locationName}\n` : '') +
     (t.professionalName ? `• Con: ${t.professionalName}\n` : '') +
     `• Fecha: ${weekday}, ${full}\n` +
     `• Hora: ${formatTime(t.timeSlot)}\n` +
-    `• Servicios: ${t.services.map(s => s.title).join(', ')}\n` +
+    whatLines(t) +
     `• Total: ${formatMXN(t.totalPrice)}\n` +
     `Quedo atento a su confirmación. ¡Gracias!`
   );
@@ -58,14 +67,14 @@ export const buildBookingConfirmedMessage = (
   const { weekday, full } = getDateParts(dayFromIso(b.date));
   const firstName = b.customerName.trim().split(/\s+/)[0];
   return (
-    `Hola ${firstName}, te escribimos de ${ctx.businessName}. Tu cita quedó confirmada ✅\n` +
+    `Hola ${firstName}, te escribimos de ${ctx.businessName}. ${b.departureId ? 'Tu reserva quedó confirmada' : 'Tu cita quedó confirmada'} ✅\n` +
     (b.folio ? `• Folio: ${b.folio}\n` : '') +
     `• Fecha: ${weekday}, ${full}\n` +
     `• Hora: ${formatTime(b.timeSlot)}\n` +
-    `• Servicios: ${b.selectedServices.map(s => s.title).join(', ')}\n` +
+    whatLines(bookingWhat(b)) +
     (ctx.professionalName ? `• Con: ${ctx.professionalName}\n` : '') +
-    (ctx.locationName ? `• Sucursal: ${ctx.locationName}${ctx.locationAddress ? ` (${ctx.locationAddress})` : ''}\n` : '') +
-    `Te esperamos. Si necesitas cambiarla, puedes reagendarla o cancelarla desde Mis reservas: ${ctx.siteUrl}/mis-reservas ¡Gracias!`
+    (ctx.locationName ? `• ${placeLabel(b)}: ${ctx.locationName}${ctx.locationAddress ? ` (${ctx.locationAddress})` : ''}\n` : '') +
+    `${b.departureId ? 'Te esperamos en el punto de encuentro. Si no pueden ir, cancela desde Mis reservas' : 'Te esperamos. Si necesitas cambiarla, puedes reagendarla o cancelarla desde Mis reservas'}: ${ctx.siteUrl}/mis-reservas ¡Gracias!`
   );
 };
 
@@ -76,13 +85,13 @@ export const buildReminderMessage = (
 ): string => {
   const firstName = b.customerName.trim().split(/\s+/)[0];
   return (
-    `Hola ${firstName}, te recordamos tu cita de ${ctx.when} en ${ctx.businessName}:\n` +
+    `Hola ${firstName}, te recordamos tu ${b.departureId ? 'tour' : 'cita'} de ${ctx.when} en ${ctx.businessName}:\n` +
     (b.folio ? `• Folio: ${b.folio}\n` : '') +
     `• Hora: ${formatTime(b.timeSlot)}\n` +
-    `• Servicios: ${b.selectedServices.map(s => s.title).join(', ')}\n` +
+    whatLines(bookingWhat(b)) +
     (ctx.professionalName ? `• Con: ${ctx.professionalName}\n` : '') +
-    (ctx.locationName ? `• Sucursal: ${ctx.locationName}${ctx.locationAddress ? ` (${ctx.locationAddress})` : ''}\n` : '') +
-    `Si no puedes asistir, avísanos o reagenda desde Mis reservas: ${ctx.siteUrl}/mis-reservas ¡Te esperamos!`
+    (ctx.locationName ? `• ${placeLabel(b)}: ${ctx.locationName}${ctx.locationAddress ? ` (${ctx.locationAddress})` : ''}\n` : '') +
+    `${b.departureId ? 'Llega 10 minutos antes al punto de encuentro. Si no puedes ir, avísanos o cancela desde Mis reservas' : 'Si no puedes asistir, avísanos o reagenda desde Mis reservas'}: ${ctx.siteUrl}/mis-reservas ¡Te esperamos!`
   );
 };
 
@@ -100,11 +109,11 @@ export const buildRescheduleMessage = (
   return (
     `Hola${customerName ? `, soy ${customerName}` : ''}. Reagendé mi cita en ${businessName}:\n` +
     (t.folio ? `• Folio: ${t.folio}\n` : '') +
-    (t.locationName ? `• Sucursal: ${t.locationName}\n` : '') +
+    (t.locationName ? `• ${placeLabel(t)}: ${t.locationName}\n` : '') +
     (t.professionalName ? `• Con: ${t.professionalName}\n` : '') +
     (previous ? `• Antes: ${when(dayFromIso(previous.date), previous.timeSlot)}\n` : '') +
     `• Ahora: ${when(ticketDay(t), t.timeSlot)}\n` +
-    `• Servicios: ${t.services.map(s => s.title).join(', ')}\n` +
+    whatLines(t) +
     `Quedo atento a su confirmación. ¡Gracias!`
   );
 };
@@ -112,13 +121,13 @@ export const buildRescheduleMessage = (
 export const buildCancelMessage = (t: MyBooking, businessName: string): string => {
   const { weekday, full } = getDateParts(ticketDay(t));
   return (
-    `Hola, cancelé mi cita en ${businessName}:\n` +
+    `Hola, cancelé mi ${t.departureId ? 'reserva' : 'cita'} en ${businessName}:\n` +
     (t.folio ? `• Folio: ${t.folio}\n` : '') +
-    (t.locationName ? `• Sucursal: ${t.locationName}\n` : '') +
+    (t.locationName ? `• ${placeLabel(t)}: ${t.locationName}\n` : '') +
     (t.professionalName ? `• Con: ${t.professionalName}\n` : '') +
     `• Fecha: ${weekday}, ${full}\n` +
     `• Hora: ${formatTime(t.timeSlot)}\n` +
-    `• Servicios: ${t.services.map(s => s.title).join(', ')}\n` +
+    whatLines(t) +
     `Gracias por su atención.`
   );
 };
@@ -289,12 +298,13 @@ export const buildTicketImage = async (t: MyBooking, ctx2: TicketContext): Promi
 
   const { weekday, full } = getDateParts(ticketDay(t));
   const rows: Array<[string, string]> = [];
-  if (t.locationName) rows.push(['Sucursal', t.locationName]);
+  if (t.locationName) rows.push([placeLabel(t), t.locationName]);
   if (t.professionalName) rows.push(['Con', t.professionalName]);
   rows.push(['Fecha', `${weekday}, ${full}`]);
   rows.push(['Hora', formatTime(t.timeSlot)]);
-  rows.push(['Servicios', t.services.map(s => s.title).join(', ')]);
-  rows.push(['Total a pagar en el local', formatMXN(t.totalPrice)]);
+  rows.push([t.departureId ? 'Tour' : 'Servicios', t.services.map(s => s.title).join(', ')]);
+  if (t.departureId) rows.push(['Personas', partyText(t.adults, t.children, 'es')]);
+  rows.push([t.departureId ? 'Total' : 'Total a pagar en el local', formatMXN(t.totalPrice)]);
   if (ctx2.address) rows.push(['Dirección', ctx2.address]);
 
   // Se dibuja una vez para medir cuánto ocupa y otra con el alto justo

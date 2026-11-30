@@ -16,11 +16,15 @@ import {
 } from '../../services/ticket';
 import { CancelConfirmModal, CancelledNotice } from '../../components/CancelDialogs';
 import StatusChip from '../../components/StatusChip';
+import { useLanguage } from '../../services/LanguageContext';
+import { formatSlot, longDate, partyText, relativeDay } from '../../services/tours';
+import { Users } from 'lucide-react';
 
 const SuccessPage: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { business, path } = useBusiness();
+  const { tr, language } = useLanguage();
   const state = location.state as TicketState | null;
 
   const [askCancel, setAskCancel] = useState(false);
@@ -40,6 +44,12 @@ const SuccessPage: React.FC = () => {
   if (!state || !state.ticket) return null;
 
   const { ticket, phone, customerName, rescheduled, previous } = state;
+  // Reserva de un tour: dice cuántas personas van, el punto de encuentro y no se reagenda (se cancela y se aparta otra salida)
+  const isTour = !!ticket.departureId;
+  const en = language === 'en';
+  const dayKey = { date: ticket.date.slice(0, 10) };
+  const whenText = en ? relativeDay(dayKey, 'en')?.toLowerCase() ?? `on ${longDate(dayKey, 'en')}` : relativeDayText(ticket);
+  const timeText = en ? formatSlot(ticket.timeSlot, 'en') : formatTime(ticket.timeSlot);
   const firstName = (customerName || '').trim().split(/\s+/)[0];
 
   // Si la cita fue en una sucursal, dirección y mapa son los de esa sucursal
@@ -63,11 +73,11 @@ const SuccessPage: React.FC = () => {
       if (done) {
         setCancelled(true);
       } else {
-        setCancelError('No se pudo cancelar. Puede que la cita ya se haya cancelado o que ya haya pasado.');
+        setCancelError(tr('No se pudo cancelar. Puede que ya se haya cancelado o que ya haya pasado.', 'It could not be cancelled. It may have already been cancelled or already passed.'));
       }
     } catch (e) {
       setAskCancel(false);
-      setCancelError('No pudimos cancelar tu cita. Revisa tu internet e intenta de nuevo.');
+      setCancelError(tr('No pudimos cancelar. Revisa tu internet e intenta de nuevo.', "We couldn't cancel. Check your connection and try again."));
     } finally {
       setCancelling(false);
     }
@@ -78,10 +88,10 @@ const SuccessPage: React.FC = () => {
     setNote('');
     try {
       const result = await saveTicketImage(ticket, ticketContext);
-      if (result === 'downloaded') setNote('Listo: la imagen quedó en tus descargas.');
+      if (result === 'downloaded') setNote(tr('Listo: la imagen quedó en tus descargas.', 'Done: the image is in your downloads.'));
     } catch (e) {
       console.error('No se pudo guardar la imagen', e);
-      setNote('No pudimos crear la imagen. Toma una captura de pantalla del ticket.');
+      setNote(tr('No pudimos crear la imagen. Toma una captura de pantalla del ticket.', "We couldn't create the image. Take a screenshot of your ticket."));
     } finally {
       setSavingImage(false);
     }
@@ -96,7 +106,7 @@ const SuccessPage: React.FC = () => {
             whatsappHref={buildWhatsAppLink(business, buildCancelMessage(ticket, business.name))}
             onRebook={rebook}
             onClose={() => navigate(path('/'))}
-            closeLabel="Ir al inicio"
+            closeLabel={tr('Ir al inicio', 'Go home')}
           />
         </div>
       </div>
@@ -106,8 +116,10 @@ const SuccessPage: React.FC = () => {
   const title = rescheduled
     ? 'Tu cita quedó reagendada'
     : firstName
-      ? `¡Listo, ${firstName}!`
-      : '¡Tu cita está reservada!';
+      ? tr(`¡Listo, ${firstName}!`, `You're all set, ${firstName}!`)
+      : isTour
+        ? tr('¡Tus lugares están apartados!', 'Your spots are booked!')
+        : '¡Tu cita está reservada!';
 
   return (
     <div className="flex flex-col items-center py-6 animate-in zoom-in-95 duration-500">
@@ -120,8 +132,8 @@ const SuccessPage: React.FC = () => {
           </div>
           <h2 className="text-3xl font-black text-white">{title}</h2>
           <p className="text-slate-300 text-lg">
-            Te esperamos <span className="text-amber-500 font-bold">{relativeDayText(ticket)}</span> a las{' '}
-            <span className="text-white font-bold">{formatTime(ticket.timeSlot)}</span>
+            {tr('Te esperamos', 'See you')} <span className="text-amber-500 font-bold">{whenText}</span> {tr('a las', 'at')}{' '}
+            <span className="text-white font-bold">{timeText}</span>
           </p>
           <StatusChip status={ticket.status} />
         </div>
@@ -137,10 +149,10 @@ const SuccessPage: React.FC = () => {
                 <p className="font-display text-6xl leading-none tracking-[0.18em] text-amber-500 mt-3 pl-[0.18em]" aria-label={`Folio ${ticket.folio}`}>
                   {ticket.folio}
                 </p>
-                <p className="text-slate-500 text-xs mt-2">Folio de tu cita</p>
+                <p className="text-slate-500 text-xs mt-2">{isTour ? tr('Folio de tu reserva', 'Booking code') : 'Folio de tu cita'}</p>
               </>
             ) : (
-              <p className="font-display text-3xl text-amber-500 mt-3">Tu cita</p>
+              <p className="font-display text-3xl text-amber-500 mt-3">{isTour ? tr('Tu reserva', 'Your booking') : 'Tu cita'}</p>
             )}
           </div>
 
@@ -153,7 +165,7 @@ const SuccessPage: React.FC = () => {
           <div className="p-6 space-y-3">
             {ticket.locationName && (
               <div className="flex justify-between items-start gap-4">
-                <span className="text-slate-500 text-sm flex items-center gap-1 shrink-0"><MapPin size={14} aria-hidden="true" /> Sucursal</span>
+                <span className="text-slate-500 text-sm flex items-center gap-1 shrink-0"><MapPin size={14} aria-hidden="true" /> {isTour ? tr('Punto de encuentro', 'Meeting point') : 'Sucursal'}</span>
                 <span className="text-white font-bold text-right">{ticket.locationName}</span>
               </div>
             )}
@@ -164,19 +176,25 @@ const SuccessPage: React.FC = () => {
               </div>
             )}
             <div className="flex justify-between items-start gap-4">
-              <span className="text-slate-500 text-sm flex items-center gap-1 shrink-0"><Calendar size={14} aria-hidden="true" /> Fecha</span>
-              <span className="text-amber-500 font-bold text-right">{ticketDateText(ticket)}</span>
+              <span className="text-slate-500 text-sm flex items-center gap-1 shrink-0"><Calendar size={14} aria-hidden="true" /> {tr('Fecha', 'Date')}</span>
+              <span className="text-amber-500 font-bold text-right">{en ? longDate(dayKey, 'en') : ticketDateText(ticket)}</span>
             </div>
             <div className="flex justify-between items-center gap-4">
-              <span className="text-slate-500 text-sm flex items-center gap-1 shrink-0"><Clock size={14} aria-hidden="true" /> Hora de llegada</span>
-              <span className="text-white font-bold text-xl">{formatTime(ticket.timeSlot)}</span>
+              <span className="text-slate-500 text-sm flex items-center gap-1 shrink-0"><Clock size={14} aria-hidden="true" /> {isTour ? tr('Salida', 'Starts at') : 'Hora de llegada'}</span>
+              <span className="text-white font-bold text-xl">{timeText}</span>
             </div>
             <div className="flex justify-between items-start gap-4 pt-3 border-t border-slate-800">
-              <span className="text-slate-500 text-sm shrink-0">Servicios</span>
-              <span className="text-slate-200 text-right text-sm">{ticket.services.map(s => s.title).join(', ')}</span>
+              <span className="text-slate-500 text-sm shrink-0">{isTour ? 'Tour' : 'Servicios'}</span>
+              <span className="text-slate-200 text-right text-sm">{ticket.services.map(s => (en && s.titleEn) || s.title).join(', ')}</span>
             </div>
+            {isTour && (
+              <div className="flex justify-between items-start gap-4">
+                <span className="text-slate-500 text-sm flex items-center gap-1 shrink-0"><Users size={14} aria-hidden="true" /> {tr('Personas', 'People')}</span>
+                <span className="text-white font-bold text-right">{partyText(ticket.adults, ticket.children, language)}</span>
+              </div>
+            )}
             <div className="flex justify-between items-center gap-4">
-              <span className="text-slate-500 text-sm">Total a pagar en el local</span>
+              <span className="text-slate-500 text-sm">{isTour ? tr('Total', 'Total') : 'Total a pagar en el local'}</span>
               <span className="text-amber-500 font-bold">{formatMXN(ticket.totalPrice)}</span>
             </div>
           </div>
@@ -189,7 +207,7 @@ const SuccessPage: React.FC = () => {
             className="bg-slate-800 hover:bg-slate-700 text-white py-3 px-2 rounded-xl font-bold transition-colors flex items-center justify-center gap-2 text-sm"
           >
             <CalendarPlus size={18} aria-hidden="true" />
-            Agregar al calendario
+            {tr('Agregar al calendario', 'Add to calendar')}
           </button>
           <button
             onClick={handleImage}
@@ -197,7 +215,7 @@ const SuccessPage: React.FC = () => {
             className="bg-slate-800 hover:bg-slate-700 text-white py-3 px-2 rounded-xl font-bold transition-colors flex items-center justify-center gap-2 text-sm disabled:opacity-60"
           >
             {savingImage ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <Download size={18} aria-hidden="true" />}
-            Guardar imagen
+            {tr('Guardar imagen', 'Save image')}
           </button>
         </div>
         {note && <p className="text-slate-400 text-sm text-center" role="status">{note}</p>}
@@ -215,23 +233,23 @@ const SuccessPage: React.FC = () => {
           className="w-full bg-green-600 hover:bg-green-700 text-paper py-3 rounded-xl font-bold transition-colors flex items-center justify-center gap-2 shadow-lg shadow-green-900/20"
         >
           <MessageCircle size={20} aria-hidden="true" />
-          {rescheduled ? 'Avisar por WhatsApp' : 'Confirmar por WhatsApp'}
+          {rescheduled ? 'Avisar por WhatsApp' : tr('Confirmar por WhatsApp', 'Confirm on WhatsApp')}
         </a>
 
         {/* Reagendar y cancelar */}
-        <div className="grid grid-cols-2 gap-3">
-          <button
+        <div className={`grid gap-3 ${isTour ? 'grid-cols-1' : 'grid-cols-2'}`}>
+          {!isTour && <button
             onClick={reschedule}
             className="py-3 rounded-xl font-bold text-slate-200 bg-slate-900 border border-slate-700 hover:bg-slate-800 transition-colors flex items-center justify-center gap-2 text-sm"
           >
             <RefreshCw size={16} aria-hidden="true" />
             Reagendar
-          </button>
+          </button>}
           <button
             onClick={() => { setCancelError(''); setAskCancel(true); }}
             className="py-3 rounded-xl font-bold text-red-400 bg-red-500/10 border border-red-500/20 hover:bg-red-500/20 transition-colors text-sm"
           >
-            Cancelar cita
+            {isTour ? tr('Cancelar reserva', 'Cancel booking') : 'Cancelar cita'}
           </button>
         </div>
         {cancelError && (
@@ -243,7 +261,7 @@ const SuccessPage: React.FC = () => {
           <div className="flex items-start gap-3 text-left bg-slate-800/50 p-4 rounded-xl border border-slate-700/50">
             <MapPin className="text-red-500 shrink-0 mt-1" size={20} aria-hidden="true" />
             <div className="flex-1">
-              <h4 className="text-white font-bold text-sm mb-1">Dirección</h4>
+              <h4 className="text-white font-bold text-sm mb-1">{isTour ? tr('Punto de encuentro', 'Meeting point') : 'Dirección'}</h4>
               <p className="text-slate-300 text-sm leading-relaxed">{place.address}</p>
             </div>
           </div>
@@ -269,12 +287,14 @@ const SuccessPage: React.FC = () => {
             className="w-full bg-slate-800 hover:bg-slate-700 text-white py-3 rounded-xl font-bold transition-colors flex items-center justify-center gap-2 text-sm"
           >
             <Navigation size={18} aria-hidden="true" />
-            Cómo llegar
+            {tr('Cómo llegar', 'Get directions')}
           </a>
         </div>
 
         <p className="text-slate-500 text-xs text-center">
-          Para ver todas tus citas entra a <Link to={path('/mis-reservas')} className="text-amber-500 underline">Mis reservas</Link> con tu celular.
+          {tr('Para ver todas tus reservas entra a', 'To see all your bookings go to')}{' '}
+          <Link to={path('/mis-reservas')} className="text-amber-500 underline">{tr('Mis reservas', 'My bookings')}</Link>{' '}
+          {tr('con tu celular.', 'with your phone number.')}
         </p>
       </div>
 

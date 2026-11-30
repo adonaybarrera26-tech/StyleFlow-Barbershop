@@ -8,9 +8,11 @@ import { assetUrl } from '../services/themes';
 interface Props {
   images: string[];
   businessName: string;
+  title?: string; // en blanco = "Trabajos"
+  subtitle?: string;
 }
 
-const Gallery: React.FC<Props> = ({ images, businessName }) => {
+const Gallery: React.FC<Props> = ({ images, businessName, title = 'Trabajos', subtitle = 'Toca una foto para verla grande.' }) => {
   const [open, setOpen] = useState<number | null>(null);
   const total = images.length;
 
@@ -39,9 +41,9 @@ const Gallery: React.FC<Props> = ({ images, businessName }) => {
   return (
     <section className="mt-16 w-full max-w-lg" aria-labelledby="trabajos-titulo">
       <h2 id="trabajos-titulo" className="text-5xl text-white">
-        Trabajos
+        {title}
       </h2>
-      <p className="mt-2 text-slate-400">Toca una foto para verla grande.</p>
+      <p className="mt-2 text-slate-400">{subtitle}</p>
 
       <ul className="mt-6 grid grid-cols-2 gap-2">
         {images.map((src, index) => (

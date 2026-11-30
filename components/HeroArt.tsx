@@ -2,6 +2,7 @@ import React from 'react';
 import type { LucideIcon } from 'lucide-react';
 import type { HeroArt as HeroArtKind } from '../services/themes';
 import { assetUrl } from '../services/themes';
+import CitySkyline from './CitySkyline';
 
 // Ilustración de la portada. Cada giro tiene la suya; los colores salen del tema del negocio
 // (variables --art-1/2/3 y --accent-*), así que cambian solos con el color de su marca.
@@ -161,6 +162,12 @@ const HeroArt: React.FC<Props> = ({ kind, icon, category, logoUrl }) => (
     {kind === 'ripple' && <Ripple icon={icon} lotus={category === 'spa'} />}
     {kind === 'tooth' && <Tooth />}
     {kind === 'plate' && <Plate />}
+    {kind === 'skyline' && (
+      <div className="skyline-art viewfinder">
+        <CitySkyline shape="square" className="h-full w-full" />
+        <span className="vf-corner vf-tl" /><span className="vf-corner vf-tr" /><span className="vf-corner vf-bl" /><span className="vf-corner vf-br" />
+      </div>
+    )}
   </div>
 );
 

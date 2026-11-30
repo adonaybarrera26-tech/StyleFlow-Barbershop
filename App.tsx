@@ -9,6 +9,9 @@ import AdminLogin from './pages/admin/AdminLogin';
 import AdminDashboard from './pages/admin/AdminDashboard';
 import ResetPasswordForm from './pages/admin/AdminResetPassword';
 import AboutProject from './pages/AboutProject';
+import TourHome from './pages/tours/TourHome';
+import TourBookingPage from './pages/tours/TourBookingPage';
+import { isTours } from './services/categories';
 import Welcome from './pages/Welcome';
 import NotFound, { BusinessNotFound } from './pages/NotFound';
 import { LanguageProvider } from './services/LanguageContext';
@@ -33,6 +36,16 @@ const AgendaOnly: React.FC<{ children: React.ReactElement }> = ({ children }) =>
   return hasAgenda ? children : <Navigate to={path('/')} replace />;
 };
 
+// Los negocios de tours (con agenda) tienen su propia portada y su propia forma de reservar (por salidas y boletos)
+const HomeSwitch: React.FC = () => {
+  const { business, hasAgenda } = useBusiness();
+  return hasAgenda && isTours(business.category) ? <TourHome /> : <Home />;
+};
+const BookingSwitch: React.FC = () => {
+  const { business } = useBusiness();
+  return isTours(business.category) ? <TourBookingPage /> : <BookingPage />;
+};
+
 // Con dirección limpia (dominio propio) o con # (GitHub Pages), según VITE_ROUTER
 const AppRouter: React.FC<{ children: React.ReactNode }> = ({ children }) =>
   USE_HASH_ROUTER ? (
@@ -52,8 +65,8 @@ const App: React.FC = () => {
           />
           {/* Cada negocio vive en su propia dirección: .../<nombre-del-negocio> */}
           <Route path="/:slug" element={<BusinessShell />}>
-            <Route index element={<Home />} />
-            <Route path="booking" element={<AgendaOnly><BookingPage /></AgendaOnly>} />
+            <Route index element={<HomeSwitch />} />
+            <Route path="booking" element={<AgendaOnly><BookingSwitch /></AgendaOnly>} />
             <Route path="success" element={<AgendaOnly><SuccessPage /></AgendaOnly>} />
             <Route path="mis-reservas" element={<AgendaOnly><MyBookingsPage /></AgendaOnly>} />
             <Route path="about" element={<AboutProject />} />

@@ -34,6 +34,9 @@ export const DEMO_BUSINESS: Business = {
   logoUrl: '',
   // Fotos de sus trabajos (vacío = se oculta la sección "Trabajos")
   gallery: [],
+  // Botón ES / EN (apagado en la demo de la barbería)
+  english: false,
+  taglineEn: '',
   // Promociones de la portada. Son informativas: el cliente las pide por WhatsApp
   // (el precio de la reserva en línea sigue siendo el normal). Vacío = se ocultan.
   promotions: [
@@ -64,6 +67,7 @@ export const DEMO_BUSINESSES: DemoBusiness[] = [
   { slug: 'demo-nutriologo', name: 'Raíz Nutrición', kind: 'Nutriólogo' },
   { slug: 'demo-pole', name: 'Pole Essence', kind: 'Estudio de pole' },
   { slug: 'demo-tattoo', name: 'Tinta Viva Tattoo', kind: 'Estudio de tatuajes' },
+  { slug: 'mexico-a-traves-de-una-lente', name: 'México a través de una lente', kind: 'Tours y recorridos' },
 ];
 
 // Plan Básica: sin agenda (datos de contacto, servicios con precios, promos y QR)

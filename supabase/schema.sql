@@ -53,13 +53,13 @@ create table if not exists public.businesses (
 );
 
 -- Look del negocio (ver services/themes.ts). Los tres son opcionales:
---   theme: barberia, spa, clinica, natural, esencia o tinta. En blanco usa el de su giro (category).
+--   theme: barberia, spa, clinica, natural, esencia, tinta o lente. En blanco usa el de su giro (category).
 --   brand_color: color principal de su marca, como #1A8F6B. En blanco usa el del tema.
 --   logo_url: link completo (https://...) o archivo de la app (demos/logo.svg).
 alter table public.businesses add column if not exists theme text not null default '';
 alter table public.businesses drop constraint if exists businesses_theme_check;
 alter table public.businesses add constraint businesses_theme_check
-  check (theme in ('', 'barberia', 'spa', 'clinica', 'natural', 'esencia', 'tinta'));
+  check (theme in ('', 'barberia', 'spa', 'clinica', 'natural', 'esencia', 'tinta', 'lente'));
 alter table public.businesses add column if not exists brand_color text not null default ''
   check (brand_color = '' or brand_color ~ '^#[0-9A-Fa-f]{6}$');
 alter table public.businesses add column if not exists logo_url text not null default ''
@@ -1736,3 +1736,436 @@ $$;
 
 revoke all on function public.reschedule_my_booking(uuid, uuid, text, date, text, boolean) from public, anon, authenticated;
 grant execute on function public.reschedule_my_booking(uuid, uuid, text, date, text, boolean) to anon, authenticated;
+
+-- 12) TOURS: SALIDAS CON FECHA, BOLETOS (ADULTO / NIÑO) Y CUPO POR SALIDA ---------------
+-- Para negocios de recorridos (giro "tours"). En vez de una agenda con horas libres, el negocio da de alta
+-- "salidas": un tour en una fecha y hora fijas, con su cupo y su punto de encuentro. El cliente elige la salida
+-- y cuántos boletos (adultos y, si el tour lo tiene, niños). Cada boleto ocupa un lugar.
+-- La reserva se guarda en "bookings" como cualquier cita (folio, ticket, panel, Telegram y Mis reservas siguen igual).
+
+-- Look "lente" (ciudad de noche y fotografía) para los tours
+alter table public.businesses drop constraint if exists businesses_theme_check;
+alter table public.businesses add constraint businesses_theme_check
+  check (theme in ('', 'barberia', 'spa', 'clinica', 'natural', 'esencia', 'tinta', 'lente'));
+
+-- Inglés (opcional): si está activo, la página del negocio muestra el botón ES / EN.
+-- tagline_en: la frase de la portada en inglés (en blanco se usa la de español).
+alter table public.businesses add column if not exists english boolean not null default false;
+alter table public.businesses add column if not exists tagline_en text not null default ''
+  check (char_length(tagline_en) <= 300);
+
+-- Datos extra del servicio (en los tours, cada servicio es un recorrido):
+--   child_price: precio del boleto de niño (vacío = el tour no tiene boleto de niño)
+--   child_label: quiénes pagan boleto de niño ("7 a 15 años")
+--   title_en / description_en: nombre y descripción en inglés (en blanco se usan los de español)
+--   stops: lugares que se visitan, en orden (se muestran como lista)
+--   photo_url: foto de portada del tour (link, archivo de la app o foto subida desde el panel)
+alter table public.services add column if not exists child_price integer check (child_price is null or child_price >= 0);
+alter table public.services add column if not exists child_label text not null default '' check (char_length(child_label) <= 60);
+alter table public.services add column if not exists title_en text not null default '' check (char_length(title_en) <= 120);
+alter table public.services add column if not exists description_en text not null default '' check (char_length(description_en) <= 600);
+alter table public.services add column if not exists stops text[] not null default '{}' check (cardinality(stops) <= 20);
+alter table public.services add column if not exists photo_url text not null default '' check (
+  char_length(photo_url) <= 150000 and (
+    photo_url = ''
+    or photo_url ~* '^https?://[^ ]+$'
+    or photo_url ~ '^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$'
+    or photo_url ~ '^[A-Za-z0-9_./-]+$'
+  )
+);
+
+-- Salidas: un tour en una fecha y hora, con su cupo. location_id vacío = el punto de encuentro del tour.
+create table if not exists public.departures (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references public.businesses(id) on delete cascade,
+  service_id uuid not null references public.services(id) on delete cascade,
+  location_id uuid references public.locations(id) on delete set null,
+  departure_date date not null,
+  time_slot text not null check (time_slot ~ '^[0-2][0-9]:[0-5][0-9]$'),
+  capacity integer not null default 20 check (capacity between 1 and 500),
+  note text not null default '' check (char_length(note) <= 120),
+  active boolean not null default true,
+  created_at timestamptz not null default now(),
+  unique (service_id, departure_date, time_slot)
+);
+create index if not exists departures_business_date_idx on public.departures (business_id, departure_date);
+
+-- La reserva de un tour guarda su salida y cuántas personas van (cada una ocupa un lugar)
+alter table public.bookings add column if not exists departure_id uuid references public.departures(id) on delete set null;
+alter table public.bookings add column if not exists adults integer not null default 1 check (adults between 0 and 500);
+alter table public.bookings add column if not exists children integer not null default 0 check (children between 0 and 500);
+alter table public.bookings add column if not exists party_size integer not null default 1 check (party_size between 1 and 500);
+create index if not exists bookings_departure_idx on public.bookings (departure_id);
+
+alter table public.departures enable row level security;
+
+-- Las salidas las ve cualquiera (fecha, hora y cupo son públicos); solo el admin de ese negocio las crea y cambia.
+-- Una salida con reservas no se borra: se oculta (active = false).
+drop policy if exists "departures_select" on public.departures;
+create policy "departures_select" on public.departures
+  for select to anon, authenticated using (true);
+
+drop policy if exists "departures_insert" on public.departures;
+create policy "departures_insert" on public.departures
+  for insert to authenticated with check (
+    public.is_business_admin(business_id)
+    and exists (select 1 from public.services s where s.id = departures.service_id and s.business_id = departures.business_id)
+    and (location_id is null or exists (
+      select 1 from public.locations l where l.id = departures.location_id and l.business_id = departures.business_id))
+  );
+
+drop policy if exists "departures_update" on public.departures;
+create policy "departures_update" on public.departures
+  for update to authenticated
+  using (public.is_business_admin(business_id))
+  with check (
+    public.is_business_admin(business_id)
+    and (location_id is null or exists (
+      select 1 from public.locations l where l.id = departures.location_id and l.business_id = departures.business_id))
+  );
+
+drop policy if exists "departures_delete" on public.departures;
+create policy "departures_delete" on public.departures
+  for delete to authenticated using (
+    public.is_business_admin(business_id)
+    and not exists (select 1 from public.bookings b where b.departure_id = departures.id)
+  );
+
+revoke all on public.departures from anon, authenticated;
+grant select on public.departures to anon, authenticated;
+grant insert, delete on public.departures to authenticated;
+grant update (location_id, departure_date, time_slot, capacity, note, active) on public.departures to authenticated;
+grant update (title, price, duration_minutes, description, sort_order, location_id,
+  child_price, child_label, title_en, description_en, stops, photo_url) on public.services to authenticated;
+
+-- Salidas próximas con cuántos lugares ya están ocupados (sin datos de quién reservó).
+-- Solo las activas y que todavía no salen (hora de la Ciudad de México).
+create or replace function public.get_departures(p_business uuid)
+returns table (
+  id uuid,
+  service_id uuid,
+  location_id uuid,
+  departure_date date,
+  time_slot text,
+  capacity integer,
+  note text,
+  seats_taken integer
+)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select d.id, d.service_id, d.location_id, d.departure_date, d.time_slot, d.capacity, d.note,
+         coalesce((select sum(b.party_size) from public.bookings b where b.departure_id = d.id), 0)::integer
+  from public.departures d
+  where d.business_id = p_business
+    and d.active
+    and (d.departure_date > (now() at time zone 'America/Mexico_City')::date
+         or (d.departure_date = (now() at time zone 'America/Mexico_City')::date
+             and d.time_slot > to_char(now() at time zone 'America/Mexico_City', 'HH24:MI')))
+    and d.departure_date <= (now() at time zone 'America/Mexico_City')::date + 366
+  order by d.departure_date, d.time_slot;
+$$;
+
+revoke all on function public.get_departures(uuid) from public, anon, authenticated;
+grant execute on function public.get_departures(uuid) to anon, authenticated;
+
+-- Reservar lugares en una salida. El precio lo calcula el servidor (adultos × precio + niños × precio de niño).
+-- Errores: business_not_found, invalid_name, invalid_phone, invalid_departure, departure_closed, invalid_tickets,
+-- waiver_required, too_many_bookings, not_enough_seats.
+create or replace function public.create_tour_booking(
+  p_business uuid,
+  p_name text,
+  p_phone text,
+  p_departure uuid,
+  p_adults integer,
+  p_children integer default 0,
+  p_waiver boolean default false
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_id uuid;
+  v_digits text;
+  v_dep public.departures%rowtype;
+  v_svc public.services%rowtype;
+  v_set public.settings%rowtype;
+  v_adults integer := coalesce(p_adults, 0);
+  v_children integer := coalesce(p_children, 0);
+  v_party integer;
+  v_taken integer;
+  v_active integer;
+  v_now timestamp := now() at time zone 'America/Mexico_City';
+begin
+  if not exists (select 1 from public.businesses where id = p_business and active) then
+    raise exception 'business_not_found';
+  end if;
+
+  if p_name is null or length(trim(p_name)) = 0 or length(p_name) > 120 then
+    raise exception 'invalid_name';
+  end if;
+
+  v_digits := regexp_replace(coalesce(p_phone, ''), '\D', '', 'g');
+  if length(v_digits) < 10 or length(v_digits) > 15 then
+    raise exception 'invalid_phone';
+  end if;
+
+  select * into v_dep from public.departures where id = p_departure and business_id = p_business and active;
+  if not found then
+    raise exception 'invalid_departure';
+  end if;
+
+  if v_dep.departure_date < v_now::date
+     or (v_dep.departure_date = v_now::date and v_dep.time_slot <= to_char(v_now, 'HH24:MI')) then
+    raise exception 'departure_closed';
+  end if;
+
+  select * into v_svc from public.services where id = v_dep.service_id and business_id = p_business;
+  if not found then
+    raise exception 'invalid_departure';
+  end if;
+
+  -- Boletos: al menos uno; niños solo si el tour tiene precio de niño
+  v_party := v_adults + v_children;
+  if v_adults < 0 or v_children < 0 or v_party < 1 or v_party > 50
+     or (v_children > 0 and v_svc.child_price is null) then
+    raise exception 'invalid_tickets';
+  end if;
+
+  select * into v_set from public.settings where business_id = p_business;
+  if coalesce(v_set.waiver_enabled, false) and not coalesce(p_waiver, false) then
+    raise exception 'waiver_required';
+  end if;
+
+  -- Límite de reservas próximas por celular (igual que las citas)
+  perform pg_advisory_xact_lock(hashtext('phone:' || p_business::text || ':' || right(v_digits, 10)));
+  select count(*) into v_active
+  from public.bookings b
+  where b.business_id = p_business
+    and right(regexp_replace(b.customer_phone, '\D', '', 'g'), 10) = right(v_digits, 10)
+    and b.booking_date >= v_now::date;
+  if v_active >= coalesce(v_set.max_bookings_per_phone, 3) then
+    raise exception 'too_many_bookings';
+  end if;
+
+  -- Una reserva a la vez por salida, para que dos personas no se queden con los últimos lugares
+  perform pg_advisory_xact_lock(hashtext('departure:' || v_dep.id::text));
+  select coalesce(sum(b.party_size), 0) into v_taken from public.bookings b where b.departure_id = v_dep.id;
+  if v_taken + v_party > v_dep.capacity then
+    raise exception 'not_enough_seats';
+  end if;
+
+  insert into public.bookings (
+    business_id, customer_name, customer_phone, services, total_price, total_duration, booking_date, time_slot,
+    location_id, waiver_accepted_at, departure_id, adults, children, party_size
+  ) values (
+    p_business, trim(p_name), trim(p_phone),
+    jsonb_build_array(jsonb_build_object(
+      'id', v_svc.id,
+      'title', v_svc.title,
+      'price', v_svc.price,
+      'durationMinutes', v_svc.duration_minutes,
+      'description', v_svc.description,
+      'childPrice', v_svc.child_price
+    )),
+    v_adults * v_svc.price + v_children * coalesce(v_svc.child_price, 0),
+    v_svc.duration_minutes,
+    v_dep.departure_date, v_dep.time_slot,
+    coalesce(v_dep.location_id, v_svc.location_id),
+    case when coalesce(v_set.waiver_enabled, false) then now() else null end,
+    v_dep.id, v_adults, v_children, v_party
+  )
+  returning id into v_id;
+
+  return v_id;
+end;
+$$;
+
+revoke all on function public.create_tour_booking(uuid, text, text, uuid, integer, integer, boolean) from public, anon, authenticated;
+grant execute on function public.create_tour_booking(uuid, text, text, uuid, integer, integer, boolean) to anon, authenticated;
+
+-- "2 adultos, 1 niño" (para los avisos de Telegram)
+create or replace function public.party_line_es(p_adults integer, p_children integer)
+returns text
+language sql
+immutable
+as $$
+  select concat_ws(', ',
+    case when coalesce(p_adults, 0) > 0 then p_adults || case when p_adults = 1 then ' adulto' else ' adultos' end end,
+    case when coalesce(p_children, 0) > 0 then p_children || case when p_children = 1 then ' niño' else ' niños' end end);
+$$;
+
+-- Aviso de reserva nueva: en los tours dice cuántas personas van
+create or replace function public.notify_new_booking()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_name text;
+begin
+  if coalesce(current_setting('app.skip_notify', true), '') = '1' then
+    return new;
+  end if;
+
+  select name into v_name from public.businesses where id = new.business_id;
+
+  perform public.send_telegram(
+    new.business_id,
+    case when new.departure_id is not null then E'🎟 Nueva reserva · ' else E'💈 Nueva cita · ' end || coalesce(v_name, '') || E'\n' ||
+    E'👤 ' || new.customer_name || E'\n' ||
+    E'📅 ' || public.format_slot_es(new.booking_date, new.time_slot) || E'\n' ||
+    case when new.departure_id is not null then E'🗺 ' else E'✂️ ' end ||
+      coalesce((select string_agg(e ->> 'title', ', ') from jsonb_array_elements(new.services) e), '') || E'\n' ||
+    case when new.departure_id is not null then E'👥 ' || public.party_line_es(new.adults, new.children) || E'\n' else '' end ||
+    E'💵 $' || to_char(new.total_price, 'FM999,999,990') || E'\n' ||
+    coalesce(E'📍 ' || (select l.name from public.locations l where l.id = new.location_id) || E'\n', '') ||
+    coalesce(E'🧑 Con ' || (select pr.name from public.professionals pr where pr.id = new.professional_id) || E'\n', '') ||
+    coalesce(E'🎟 Folio ' || new.folio || E'\n', '') ||
+    E'📱 ' || new.customer_phone
+  );
+  return new;
+exception when others then
+  return new;
+end;
+$$;
+
+revoke all on function public.notify_new_booking() from public, anon, authenticated;
+
+-- Cancelar: igual que antes, y en los tours el aviso dice cuántas personas iban (sus lugares se liberan solos)
+create or replace function public.cancel_my_booking(p_business uuid, p_booking_id uuid, p_phone text)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_digits text;
+  v_row public.bookings%rowtype;
+  v_name text;
+begin
+  v_digits := regexp_replace(coalesce(p_phone, ''), '\D', '', 'g');
+  if length(v_digits) < 10 or length(v_digits) > 15 then
+    raise exception 'invalid_phone';
+  end if;
+
+  delete from public.bookings b
+  where b.id = p_booking_id
+    and b.business_id = p_business
+    and right(regexp_replace(b.customer_phone, '\D', '', 'g'), 10) = right(v_digits, 10)
+    and b.booking_date >= (now() at time zone 'America/Mexico_City')::date
+  returning b.* into v_row;
+
+  if not found then
+    return false;
+  end if;
+
+  select name into v_name from public.businesses where id = p_business;
+
+  perform public.send_telegram(
+    p_business,
+    case when v_row.departure_id is not null then E'❌ Reserva cancelada por el cliente · ' else E'❌ Cita cancelada por el cliente · ' end ||
+      coalesce(v_name, '') || E'\n' ||
+    E'👤 ' || v_row.customer_name || E'\n' ||
+    E'📅 ' || public.format_slot_es(v_row.booking_date, v_row.time_slot) || E'\n' ||
+    case when v_row.departure_id is not null then E'🗺 ' else E'✂️ ' end ||
+      coalesce((select string_agg(e ->> 'title', ', ') from jsonb_array_elements(v_row.services) e), '') || E'\n' ||
+    case when v_row.departure_id is not null then E'👥 ' || public.party_line_es(v_row.adults, v_row.children) || E'\n' else '' end ||
+    coalesce(E'📍 ' || (select l.name from public.locations l where l.id = v_row.location_id) || E'\n', '') ||
+    coalesce(E'🧑 Con ' || (select pr.name from public.professionals pr where pr.id = v_row.professional_id) || E'\n', '') ||
+    coalesce(E'🎟 Folio ' || v_row.folio || E'\n', '') ||
+    E'📱 ' || v_row.customer_phone
+  );
+
+  return true;
+end;
+$$;
+
+revoke all on function public.cancel_my_booking(uuid, uuid, text) from public, anon, authenticated;
+grant execute on function public.cancel_my_booking(uuid, uuid, text) to anon, authenticated;
+
+-- El ticket ahora dice si es la reserva de un tour y cuántas personas van
+drop function if exists public.get_my_tickets(uuid, text);
+
+create or replace function public.get_my_tickets(p_business uuid, p_phone text)
+returns table (
+  id uuid,
+  booking_date date,
+  time_slot text,
+  services jsonb,
+  total_price integer,
+  total_duration integer,
+  location_id uuid,
+  location_name text,
+  location_address text,
+  location_maps_url text,
+  folio text,
+  waiver_accepted boolean,
+  professional_id uuid,
+  professional_name text,
+  status text,
+  departure_id uuid,
+  adults integer,
+  children integer,
+  party_size integer
+)
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_digits text;
+begin
+  v_digits := regexp_replace(coalesce(p_phone, ''), '\D', '', 'g');
+  if length(v_digits) < 10 or length(v_digits) > 15 then
+    raise exception 'invalid_phone';
+  end if;
+
+  return query
+    select b.id, b.booking_date, b.time_slot, b.services, b.total_price, b.total_duration,
+           b.location_id, l.name, l.address, l.maps_url, b.folio, (b.waiver_accepted_at is not null),
+           b.professional_id, pr.name, b.status, b.departure_id, b.adults, b.children, b.party_size
+    from public.bookings b
+    left join public.locations l on l.id = b.location_id
+    left join public.professionals pr on pr.id = b.professional_id
+    where b.business_id = p_business
+      and right(regexp_replace(b.customer_phone, '\D', '', 'g'), 10) = right(v_digits, 10)
+      and b.booking_date >= (now() at time zone 'America/Mexico_City')::date
+    order by b.booking_date, b.time_slot;
+end;
+$$;
+
+revoke all on function public.get_my_tickets(uuid, text) from public, anon, authenticated;
+grant execute on function public.get_my_tickets(uuid, text) to anon, authenticated;
+
+-- La reserva de un tour no se reagenda (se cancela y se aparta otra salida): la cita normal sí
+create or replace function public.bookings_block_tour_reschedule()
+returns trigger
+language plpgsql
+as $$
+begin
+  if old.departure_id is not null and coalesce(current_setting('app.skip_notify', true), '') = '1' then
+    raise exception 'tour_reschedule';
+  end if;
+  return old;
+end;
+$$;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_trigger
+    where tgname = 'bookings_block_tour_reschedule' and tgrelid = 'public.bookings'::regclass
+  ) then
+    create trigger bookings_block_tour_reschedule
+      before delete on public.bookings
+      for each row execute function public.bookings_block_tour_reschedule();
+  end if;
+end;
+$$;

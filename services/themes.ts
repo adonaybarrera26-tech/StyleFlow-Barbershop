@@ -11,8 +11,8 @@ import { getCategory } from './categories';
 //   amber-500 = color principal         black = texto sobre el color principal
 // (los nombres "slate" y "amber" son heredados del diseño original de la barbería).
 
-export type ThemeKey = 'barberia' | 'spa' | 'clinica' | 'natural' | 'esencia' | 'tinta';
-export type HeroArt = 'vinyl' | 'ripple' | 'tooth' | 'plate' | 'logo';
+export type ThemeKey = 'barberia' | 'spa' | 'clinica' | 'natural' | 'esencia' | 'tinta' | 'lente';
+export type HeroArt = 'vinyl' | 'ripple' | 'tooth' | 'plate' | 'logo' | 'skyline';
 
 type Ramp = Record<50 | 100 | 200 | 300 | 400 | 500 | 600 | 700 | 800 | 900, string>;
 type Surface = Ramp & { 950: string };
@@ -339,6 +339,44 @@ export const THEMES: Record<ThemeKey, ThemePreset> = {
     btnGradient: 'none',
     leadFont: 'var(--font-body)',
     logo: { radius: '0.25rem', ring: '0 0 0 1px rgb(var(--accent-500) / 0.7)' },
+  },
+
+  // Tours y fotografía de ciudad: noche azul asfalto, luz de farol (ámbar de lámpara de sodio) y grano de película.
+  // Títulos condensados de cartel de cine y datos en letra de máquina, como los de una cámara.
+  lente: {
+    key: 'lente',
+    label: 'Lente',
+    mode: 'dark',
+    surface: {
+      50: '#F6F8FA', 100: '#E9EDF2', 200: '#D5DBE3', 300: '#B7C0CC', 400: '#8C98A8', 500: '#5E6B7C',
+      600: '#3B4757', 700: '#283241', 800: '#1A212B', 900: '#11161D', 950: '#0A0D12',
+    },
+    accent: {
+      50: '#FFF6E5', 100: '#FFE9C2', 200: '#FFD794', 300: '#FFC566', 400: '#FBB547',
+      500: '#F2A33A', 600: '#E39128', 700: '#C0761B', 800: '#8C5513', 900: '#4F300A',
+    },
+    ink: '#F6F1E7',
+    fonts: {
+      display: "'Bebas Neue', 'Oswald', Impact, sans-serif",
+      body: "'Manrope', system-ui, sans-serif",
+      href: 'https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap',
+    },
+    radius: { lg: '0.375rem', xl: '0.5rem', '2xl': '0.75rem', '3xl': '1rem' },
+    caps: true,
+    headingWeight: 400,
+    headingLeading: 0.92,
+    hard: false,
+    ticker: { bg: 'rgb(var(--slate-900))', fg: 'rgb(var(--accent-300))', border: '1px solid rgb(255 255 255 / 0.08)', style: 'normal', size: '0.78rem', tracking: '0.22em', family: "'JetBrains Mono', ui-monospace, monospace" },
+    pole: 'repeating-linear-gradient(90deg, rgb(var(--slate-950)) 0 9px, rgb(var(--accent-500)) 9px 22px)',
+    grain: 0.09,
+    stamp: 'var(--accent-500)',
+    art: ['rgb(var(--accent-500))', '#1B2A44', '#0A0D12'],
+    bgImage: 'radial-gradient(70% 42% at 50% -6%, rgb(46 78 130 / 0.38) 0%, transparent 72%), radial-gradient(60% 32% at 50% 104%, rgb(var(--accent-500) / 0.10) 0%, transparent 70%)',
+    glass: true,
+    ornament: false,
+    btnGradient: 'linear-gradient(180deg, rgb(var(--accent-400)) 0%, rgb(var(--accent-600)) 100%)',
+    leadFont: 'var(--font-body)',
+    logo: { radius: '9999px', ring: '0 0 0 1px rgb(var(--accent-500) / 0.7)' },
   },
 };
 

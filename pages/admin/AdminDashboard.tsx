@@ -15,13 +15,19 @@ import AdminCustomers from './AdminCustomers';
 import AdminReminders from './AdminReminders';
 import AdminTelegram from './AdminTelegram';
 import AdminQr from './AdminQr';
+import AdminDepartures from './AdminDepartures';
+import AdminTourFields from './AdminTourFields';
+import { isTours } from '../../services/categories';
+import { partyText } from '../../services/tours';
 import StatusChip from '../../components/StatusChip';
 import { buildBookingConfirmedMessage } from '../../services/ticket';
 
 const AdminDashboard: React.FC = () => {
   const { business, path, url: businessUrl, refreshLocations, hasAgenda } = useBusiness();
   // Plan Básica: sin agenda, así que el panel solo trae servicios, QR y horario de atención
-  const [activeTab, setActiveTab] = useState<'summary' | 'bookings' | 'customers' | 'services' | 'locations' | 'team' | 'qr' | 'settings'>(hasAgenda ? 'summary' : 'services');
+  // Tours: pestaña Salidas, "Reservas" en vez de "Citas", "Tours" en vez de "Servicios" y sin Equipo
+  const tours = isTours(business.category);
+  const [activeTab, setActiveTab] = useState<'summary' | 'bookings' | 'departures' | 'customers' | 'services' | 'locations' | 'team' | 'qr' | 'settings'>(hasAgenda ? 'summary' : 'services');
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [services, setServices] = useState<Service[]>([]);
   // Todas las sucursales del negocio (también las ocultas)
@@ -154,7 +160,8 @@ const AdminDashboard: React.FC = () => {
         'Celular': b.customerPhone,
         ...(locations.length > 0 ? { 'Sucursal': locationName(b) } : {}),
         ...(professionals.length > 0 ? { 'Con': proName(b) } : {}),
-        'Servicios': b.selectedServices.map(s => s.title).join(', '),
+        [tours ? 'Tour' : 'Servicios']: b.selectedServices.map(s => s.title).join(', '),
+        ...(tours ? { 'Personas': partyText(b.adults, b.children, 'es') } : {}),
         'Fecha': full,
         'Hora': formatTime(b.timeSlot),
         'Total (MXN)': b.totalPrice,
@@ -242,7 +249,7 @@ const AdminDashboard: React.FC = () => {
                                               <td>${escapeHtml(b.customerPhone)}</td>
                                               ${locations.length > 0 ? `<td>${escapeHtml(locationName(b))}</td>` : ''}
                                               ${professionals.length > 0 ? `<td>${escapeHtml(proName(b))}</td>` : ''}
-                                              <td>${escapeHtml(b.selectedServices.map(s => s.title).join(', '))}</td>
+                                              <td>${escapeHtml(b.selectedServices.map(s => s.title).join(', '))}${b.departureId ? ` · ${escapeHtml(partyText(b.adults, b.children, 'es'))}` : ''}</td>
                                               <td>${escapeHtml(formatMXN(b.totalPrice))}</td>
                                               <td>${escapeHtml(statusText(b))}</td>
                                           </tr>
@@ -272,14 +279,24 @@ const AdminDashboard: React.FC = () => {
       price: Number(editingService.price),
       durationMinutes: Number(editingService.durationMinutes) || 30,
       description: editingService.description || '',
-      locationId: editingService.locationId || null
+      locationId: editingService.locationId || null,
+      ...(tours
+        ? {
+            childPrice: editingService.childPrice == null ? null : Math.max(0, Number(editingService.childPrice) || 0),
+            childLabel: (editingService.childLabel || '').trim(),
+            titleEn: (editingService.titleEn || '').trim(),
+            descriptionEn: (editingService.descriptionEn || '').trim(),
+            stops: (editingService.stops || []).map(stop => stop.trim()).filter(Boolean),
+            photoUrl: editingService.photoUrl || ''
+          }
+        : {})
     };
 
     try {
       await saveService(business.id, newService);
       setEditingService(null);
       loadData(true);
-      setNotification({ type: 'success', message: 'Servicio guardado correctamente.' });
+      setNotification({ type: 'success', message: tours ? 'Tour guardado correctamente.' : 'Servicio guardado correctamente.' });
     } catch (e) {
       handleActionError(e, 'No se pudo guardar el servicio. Intenta de nuevo.');
     }
@@ -656,9 +673,18 @@ const AdminDashboard: React.FC = () => {
           onClick={() => setActiveTab('bookings')}
           className={`pb-3 px-4 font-medium transition-colors whitespace-nowrap relative ${activeTab === 'bookings' ? 'text-amber-500' : 'text-slate-500 hover:text-slate-300'}`}
         >
-          Citas
+          {tours ? 'Reservas' : 'Citas'}
           {activeTab === 'bookings' && <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-amber-500"></div>}
         </button>
+        {tours && (
+        <button
+          onClick={() => setActiveTab('departures')}
+          className={`pb-3 px-4 font-medium transition-colors whitespace-nowrap relative ${activeTab === 'departures' ? 'text-amber-500' : 'text-slate-500 hover:text-slate-300'}`}
+        >
+          Salidas
+          {activeTab === 'departures' && <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-amber-500"></div>}
+        </button>
+        )}
         <button
           onClick={() => setActiveTab('customers')}
           className={`pb-3 px-4 font-medium transition-colors whitespace-nowrap relative ${activeTab === 'customers' ? 'text-amber-500' : 'text-slate-500 hover:text-slate-300'}`}
@@ -672,7 +698,7 @@ const AdminDashboard: React.FC = () => {
           onClick={() => setActiveTab('services')}
           className={`pb-3 px-4 font-medium transition-colors whitespace-nowrap relative ${activeTab === 'services' ? 'text-amber-500' : 'text-slate-500 hover:text-slate-300'}`}
         >
-          Servicios
+          {tours ? 'Tours' : 'Servicios'}
           {activeTab === 'services' && <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-amber-500"></div>}
         </button>
         {hasAgenda && (
@@ -681,16 +707,16 @@ const AdminDashboard: React.FC = () => {
           onClick={() => setActiveTab('locations')}
           className={`pb-3 px-4 font-medium transition-colors whitespace-nowrap relative ${activeTab === 'locations' ? 'text-amber-500' : 'text-slate-500 hover:text-slate-300'}`}
         >
-          Sucursales
+          {tours ? 'Puntos de encuentro' : 'Sucursales'}
           {activeTab === 'locations' && <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-amber-500"></div>}
         </button>
-        <button
+        {!tours && <button
           onClick={() => setActiveTab('team')}
           className={`pb-3 px-4 font-medium transition-colors whitespace-nowrap relative ${activeTab === 'team' ? 'text-amber-500' : 'text-slate-500 hover:text-slate-300'}`}
         >
           Equipo
           {activeTab === 'team' && <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-amber-500"></div>}
-        </button>
+        </button>}
           </>
         )}
         <button
@@ -961,6 +987,11 @@ const AdminDashboard: React.FC = () => {
                                                     {s.title}
                                                 </span>
                                             ))}
+                                            {booking.departureId && (
+                                                <span className="bg-amber-500/10 text-amber-400 px-2 py-0.5 rounded text-xs border border-amber-500/30">
+                                                    {partyText(booking.adults, booking.children, 'es')}
+                                                </span>
+                                            )}
                                         </div>
                                     </td>
                                     <td className="p-4 font-bold text-white">
@@ -989,6 +1020,18 @@ const AdminDashboard: React.FC = () => {
         </div>
       )}
 
+      {activeTab === 'departures' && tours && (
+        <AdminDepartures
+          businessId={business.id}
+          businessName={business.name}
+          tours={services}
+          locations={locations}
+          bookings={bookings}
+          onSuccess={message => setNotification({ type: 'success', message })}
+          onError={handleActionError}
+        />
+      )}
+
       {activeTab === 'services' && (
         <div className="space-y-6 animate-in fade-in">
             {!editingService ? (
@@ -996,24 +1039,24 @@ const AdminDashboard: React.FC = () => {
                     onClick={() => setEditingService({})}
                     className="flex items-center gap-2 bg-slate-800 text-white px-4 py-2 rounded-lg hover:bg-slate-700 transition-colors border border-slate-700"
                  >
-                    <Plus size={18} /> Agregar servicio
+                    <Plus size={18} /> {tours ? 'Agregar tour' : 'Agregar servicio'}
                  </button>
             ) : null}
 
            {editingService && (
                <div className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-4 animate-in fade-in slide-in-from-top-4">
-                   <h3 className="font-bold text-white">{editingService.id ? 'Editar servicio' : 'Agregar servicio'}</h3>
+                   <h3 className="font-bold text-white">{tours ? (editingService.id ? 'Editar tour' : 'Agregar tour') : (editingService.id ? 'Editar servicio' : 'Agregar servicio')}</h3>
                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                        <input
                           type="text"
-                          placeholder="Nombre del servicio"
+                          placeholder={tours ? 'Nombre del tour' : 'Nombre del servicio'}
                           value={editingService.title || ''}
                           onChange={e => setEditingService({...editingService, title: e.target.value})}
                           className="p-3 bg-slate-950 border border-slate-700 rounded-lg text-white focus:border-amber-500 outline-none"
                        />
                        <input
                           type="number"
-                          placeholder="Precio (MXN)"
+                          placeholder={tours ? 'Precio por adulto (MXN)' : 'Precio (MXN)'}
                           value={editingService.price || ''}
                           onChange={e => setEditingService({...editingService, price: Number(e.target.value)})}
                           className="p-3 bg-slate-950 border border-slate-700 rounded-lg text-white focus:border-amber-500 outline-none"
@@ -1036,20 +1079,21 @@ const AdminDashboard: React.FC = () => {
                        />
                        {locations.length > 0 && (
                           <div className="md:col-span-2">
-                              <label htmlFor="service-location" className="block text-slate-400 text-sm mb-2">Disponible en</label>
+                              <label htmlFor="service-location" className="block text-slate-400 text-sm mb-2">{tours ? 'Punto de encuentro' : 'Disponible en'}</label>
                               <select
                                 id="service-location"
                                 value={editingService.locationId || ''}
                                 onChange={e => setEditingService({...editingService, locationId: e.target.value || null})}
                                 className="w-full p-3 bg-slate-950 border border-slate-700 rounded-lg text-white focus:border-amber-500 outline-none"
                               >
-                                  <option value="">Todas las sucursales</option>
+                                  <option value="">{tours ? 'Sin punto de encuentro' : 'Todas las sucursales'}</option>
                                   {locations.map(l => (
                                       <option key={l.id} value={l.id}>{l.name}{l.active ? '' : ' (oculto)'}</option>
                                   ))}
                               </select>
                           </div>
                        )}
+                       {tours && <AdminTourFields value={editingService} onChange={setEditingService} english={business.english} />}
                    </div>
                    <div className="flex justify-end gap-3">
                        <button onClick={() => setEditingService(null)} className="px-4 py-2 text-slate-400 hover:bg-slate-800 rounded-lg">Cancelar</button>
@@ -1063,11 +1107,11 @@ const AdminDashboard: React.FC = () => {
                    <div key={service.id} className="bg-slate-900 p-5 rounded-xl border border-slate-800 shadow-sm flex justify-between items-start group hover:border-slate-700 transition-all">
                        <div>
                            <h4 className="font-bold text-white text-lg">{service.title}</h4>
-                           <p className="text-sm text-slate-400 mt-2">{formatMXN(service.price)} MXN</p>
+                           <p className="text-sm text-slate-400 mt-2">{formatMXN(service.price)} MXN{tours && service.childPrice != null ? ` · niño ${formatMXN(service.childPrice)}` : ''}</p>
                            {hasAgenda && <p className="text-xs text-slate-500 mt-1 flex items-center gap-1"><Clock size={12}/> {service.durationMinutes} min</p>}
                            {locations.length > 0 && (
                                <p className="text-xs text-amber-500 mt-1 flex items-center gap-1">
-                                   <MapPin size={12} aria-hidden="true" /> {locations.find(l => l.id === service.locationId)?.name || 'Todas las sucursales'}
+                                   <MapPin size={12} aria-hidden="true" /> {locations.find(l => l.id === service.locationId)?.name || (tours ? 'Sin punto de encuentro' : 'Todas las sucursales')}
                                </p>
                            )}
                        </div>

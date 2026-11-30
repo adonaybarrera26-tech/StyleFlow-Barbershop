@@ -6,6 +6,8 @@ import { getBusiness, getLocations } from '../services/dataService';
 import { BusinessProvider } from '../services/BusinessContext';
 import { applyTheme, DEFAULT_LOOK } from '../services/themes';
 import Layout from './Layout';
+import { useLanguage } from '../services/LanguageContext';
+import { isTours } from '../services/categories';
 import NotFound from '../pages/NotFound';
 
 type LoadState =
@@ -19,6 +21,13 @@ const BusinessShell: React.FC = () => {
   const { slug = '' } = useParams();
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const { setEnglishAvailable } = useLanguage();
+
+  // Botón ES / EN solo en los negocios con inglés activo
+  useEffect(() => {
+    setEnglishAvailable(state.status === 'ready' && state.business.english);
+  }, [state, setEnglishAvailable]);
+  useEffect(() => () => setEnglishAvailable(false), [setEnglishAvailable]);
 
   useEffect(() => {
     let cancelled = false;
@@ -68,7 +77,10 @@ const BusinessShell: React.FC = () => {
   // El título de la pestaña lleva el nombre del negocio
   useEffect(() => {
     if (state.status === 'ready') {
-      document.title = state.business.plan === 'basica' ? state.business.name : `${state.business.name} | Reserva tu cita`;
+      document.title =
+        state.business.plan === 'basica'
+          ? state.business.name
+          : `${state.business.name} | ${isTours(state.business.category) ? 'Reserva tu tour' : 'Reserva tu cita'}`;
     }
   }, [state]);
 

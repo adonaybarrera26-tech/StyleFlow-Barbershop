@@ -5,6 +5,26 @@ export interface Service {
   durationMinutes: number;
   description?: string;
   locationId?: string | null; // vacío = se ofrece en todas las sucursales; con valor, solo en esa
+  // Solo los tours (giro "tours"); en los demás giros quedan vacíos
+  childPrice?: number | null; // precio del boleto de niño (vacío = el tour no tiene boleto de niño)
+  childLabel?: string; // quiénes pagan boleto de niño ("7 a 15 años")
+  titleEn?: string; // nombre en inglés (en blanco = el de español)
+  descriptionEn?: string; // descripción en inglés
+  stops?: string[]; // lugares que se visitan, en orden
+  photoUrl?: string; // foto de portada del tour
+}
+
+// Salida de un tour: el recorrido en una fecha y hora fijas, con su cupo
+export interface Departure {
+  id: string;
+  serviceId: string; // el tour
+  locationId: string | null; // punto de encuentro (vacío = el del tour)
+  date: string; // "2026-12-05"
+  timeSlot: string; // "20:00"
+  capacity: number; // lugares de la salida
+  note: string; // nota corta ("Con cronista caracterizado")
+  active: boolean;
+  seatsTaken: number; // lugares ya apartados
 }
 
 // Sucursal de un negocio. Lo que queda en blanco (null) usa lo de la configuración general.
@@ -76,6 +96,8 @@ export interface Business {
   brandColor: string; // color principal de su marca, como #1A8F6B (en blanco = el del tema)
   logoUrl: string; // logo: link completo (https://...) o archivo de la app (demos/logo.svg)
   gallery: string[]; // fotos de sus trabajos (hasta 12): link completo o archivo de la app; vacío = se oculta la sección
+  english: boolean; // muestra el botón ES / EN (los textos de la app y lo que el negocio capture en inglés)
+  taglineEn: string; // frase de la portada en inglés (en blanco = la de español)
 }
 
 // Estado de una cita: la confirma el negocio desde el panel
@@ -98,6 +120,10 @@ export interface Booking {
   professionalName?: string; // nombre del profesional, para mostrarlo sin buscarlo
   status?: BookingStatus; // pendiente (por defecto) o confirmada por el negocio
   remindedAt?: string | null; // cuándo se le mandó el recordatorio por WhatsApp (vacío = todavía no)
+  departureId?: string | null; // salida del tour (vacío = es una cita normal)
+  adults?: number; // tours: boletos de adulto
+  children?: number; // tours: boletos de niño
+  partySize?: number; // tours: personas en total (cada una ocupa un lugar)
 }
 
 // Cita vista por el propio cliente en "Mis reservas": sin nombre ni teléfono
@@ -117,6 +143,10 @@ export interface MyBooking {
   professionalId?: string | null; // con quién es la cita
   professionalName?: string;
   status?: BookingStatus; // pendiente (por defecto) o confirmada por el negocio
+  departureId?: string | null; // salida del tour (vacío = es una cita normal)
+  adults?: number; // tours: boletos de adulto
+  children?: number; // tours: boletos de niño
+  partySize?: number; // tours: personas en total (cada una ocupa un lugar)
 }
 
 // Lo que viaja a la pantalla del ticket (y de ahí a reagendar o cancelar)

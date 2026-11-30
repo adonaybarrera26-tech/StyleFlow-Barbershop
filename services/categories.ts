@@ -1,4 +1,4 @@
-import { Scissors, Sparkles, Smile, Apple, Stethoscope, CalendarCheck, PenTool } from 'lucide-react';
+import { Scissors, Sparkles, Smile, Apple, Stethoscope, CalendarCheck, PenTool, Camera } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { HeroArt, ThemeKey } from './themes';
 
@@ -13,6 +13,8 @@ export interface CategoryPreset {
   theme: ThemeKey; // colores, letra y formas que usa por defecto (services/themes.ts)
   hero: HeroArt; // ilustración de la portada
   health?: boolean; // consultorios: se avisa que para reservar no hace falta contar nada de salud
+  tours?: boolean; // recorridos: se reserva por salidas con fecha y hora fijas y por boletos (no por agenda)
+  tickerEn?: string[]; // frases de la cinta en inglés (negocios con inglés activo)
 }
 
 export const CATEGORIES: Record<string, CategoryPreset> = {
@@ -75,6 +77,15 @@ export const CATEGORIES: Record<string, CategoryPreset> = {
     theme: 'tinta',
     hero: 'logo',
   },
+  tours: {
+    label: 'Tours y recorridos',
+    icon: Camera,
+    ticker: ['Recorridos nocturnos', 'Centro Histórico', 'Leyendas de la ciudad', 'Cupo limitado', '19.4326° N · 99.1332° O'],
+    tickerEn: ['Night walking tours', 'Historic Center', 'Legends of the city', 'Limited spots', '19.4326° N · 99.1332° W'],
+    theme: 'lente',
+    hero: 'skyline',
+    tours: true,
+  },
   otro: {
     label: 'Servicios',
     icon: CalendarCheck,
@@ -87,9 +98,12 @@ export const CATEGORIES: Record<string, CategoryPreset> = {
 export const getCategory = (key: string): CategoryPreset => CATEGORIES[key] || CATEGORIES.otro;
 
 // Frases de la cinta superior. En el plan Básica (sin agenda) se quitan las que invitan a reservar o a no llamar.
-export const getTicker = (category: string, hasAgenda: boolean): string[] => {
-  const { ticker } = getCategory(category);
-  if (hasAgenda) return ticker;
+export const getTicker = (category: string, hasAgenda: boolean, english = false): string[] => {
+  const { ticker, tickerEn } = getCategory(category);
+  if (hasAgenda) return english && tickerEn ? tickerEn : ticker;
   const kept = ticker.filter(phrase => !/reserva|llamadas|filas|cupo/i.test(phrase));
   return [...kept, 'Escríbenos por WhatsApp', 'Servicios y precios'];
 };
+
+// Negocio de tours: reserva por salidas y boletos
+export const isTours = (category: string): boolean => getCategory(category).tours === true;
