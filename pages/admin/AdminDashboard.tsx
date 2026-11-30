@@ -1140,6 +1140,7 @@ const AdminDashboard: React.FC = () => {
           }}
           onSuccess={message => setNotification({ type: 'success', message })}
           onError={handleActionError}
+          tours={tours}
         />
       )}
 
@@ -1162,9 +1163,16 @@ const AdminDashboard: React.FC = () => {
           <div className="bg-slate-900 p-8 rounded-xl border border-slate-800 shadow-xl animate-in fade-in">
               <div className="flex items-center gap-3 mb-6 pb-4 border-b border-slate-800">
                    <Settings className="text-amber-500" size={28} />
-                   <h2 className="text-2xl font-bold text-white">{hasAgenda ? 'Configuración de citas' : 'Horario de atención'}</h2>
+                   <h2 className="text-2xl font-bold text-white">{tours ? 'Configuración de tours' : hasAgenda ? 'Configuración de citas' : 'Horario de atención'}</h2>
               </div>
 
+              {tours && (
+                  <p className="text-slate-400 text-sm">
+                      Las fechas, horas y cupos de cada recorrido se manejan en la pestaña <strong className="text-slate-200">Salidas</strong>.
+                      Aquí van las reglas generales de tus reservas.
+                  </p>
+              )}
+              {!tours && <>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                   {/* Horario de trabajo */}
                   <div className="space-y-4">
@@ -1259,15 +1267,18 @@ const AdminDashboard: React.FC = () => {
                       ))}
                   </div>
               </div>
+              </>}
 
               {hasAgenda && (<>
               {/* Límite de citas por celular */}
               <div className="mt-8">
-                  <h3 className="font-bold text-white text-lg mb-2">Citas por cliente</h3>
+                  <h3 className="font-bold text-white text-lg mb-2">{tours ? 'Reservas por cliente' : 'Citas por cliente'}</h3>
                   <p className="text-slate-400 text-sm mb-4">
-                      Cuántas citas próximas puede tener un mismo celular. Evita que una persona aparte todos los horarios.
+                      {tours
+                        ? 'Cuántas reservas próximas puede tener un mismo celular (cada reserva puede llevar varias personas).'
+                        : 'Cuántas citas próximas puede tener un mismo celular. Evita que una persona aparte todos los horarios.'}
                   </p>
-                  <label htmlFor="max-citas-por-celular" className="block text-slate-400 text-sm mb-2">Máximo de citas próximas por celular</label>
+                  <label htmlFor="max-citas-por-celular" className="block text-slate-400 text-sm mb-2">{tours ? 'Máximo de reservas próximas por celular' : 'Máximo de citas próximas por celular'}</label>
                   <select
                     id="max-citas-por-celular"
                     value={settings.maxBookingsPerPhone}
@@ -1280,8 +1291,8 @@ const AdminDashboard: React.FC = () => {
                   </select>
               </div>
 
-              {/* Lugares por horario */}
-              <div className="mt-8">
+              {/* Lugares por horario (los tours no: el cupo va en cada salida) */}
+              {!tours && <div className="mt-8">
                   <h3 className="font-bold text-white text-lg mb-2">Lugares por horario</h3>
                   <p className="text-slate-400 text-sm mb-4">
                       Cuántas personas pueden reservar al mismo tiempo. Déjalo en 1 si atiendes una persona a la vez; ponlo en 6 si tu clase tiene 6 lugares.
@@ -1298,11 +1309,11 @@ const AdminDashboard: React.FC = () => {
                           <option key={n} value={n}>{n}</option>
                       ))}
                   </select>
-              </div>
+              </div>}
 
               {/* Deslinde de responsabilidad */}
               <div className="mt-8">
-                  <h3 className="font-bold text-white text-lg mb-2">Deslinde de responsabilidad</h3>
+                  <h3 className="font-bold text-white text-lg mb-2">{tours ? 'Condiciones del recorrido' : 'Deslinde de responsabilidad'}</h3>
                   <p className="text-slate-400 text-sm mb-4">
                       Si lo activas, tus clientes tienen que aceptarlo antes de reservar. Queda registrada la fecha en que lo aceptaron.
                   </p>
@@ -1313,11 +1324,11 @@ const AdminDashboard: React.FC = () => {
                         onChange={(e) => setSettings({...settings, waiverEnabled: e.target.checked})}
                         className="h-5 w-5 accent-amber-500"
                       />
-                      Pedir que acepten el deslinde al reservar
+                      {tours ? 'Pedir que acepten las condiciones al reservar' : 'Pedir que acepten el deslinde al reservar'}
                   </label>
                   {settings.waiverEnabled && (
                       <div className="space-y-3">
-                          <label htmlFor="texto-deslinde" className="block text-slate-400 text-sm">Texto del deslinde</label>
+                          <label htmlFor="texto-deslinde" className="block text-slate-400 text-sm">{tours ? 'Texto de las condiciones' : 'Texto del deslinde'}</label>
                           <textarea
                             id="texto-deslinde"
                             rows={7}

@@ -4,9 +4,14 @@ import { motion } from 'motion/react';
 import { PLATFORM } from '../constants';
 import { buildWhatsAppLink, buildMapsLink } from '../services/format';
 import { useBusiness } from '../services/BusinessContext';
+import { useLanguage } from '../services/LanguageContext';
+import { isTours } from '../services/categories';
 
 const AboutProject: React.FC = () => {
   const { business, locations, hasAgenda } = useBusiness();
+  const { tr } = useLanguage();
+  // Tours: se habla de recorridos y puntos de encuentro (no de citas ni sucursales)
+  const tours = isTours(business.category);
   // La tarjeta de contacto solo se muestra si el negocio capturó dirección, teléfono o sucursales
   const hasContact = Boolean(business.address || business.displayPhone || locations.length > 0);
 
@@ -19,7 +24,7 @@ const AboutProject: React.FC = () => {
       >
         <h1 className="text-4xl font-black text-white">{business.name}</h1>
         <p className="text-amber-500 font-bold tracking-widest text-xs uppercase bg-amber-500/10 px-4 py-1 rounded-full inline-block">
-          {hasAgenda ? 'Citas en línea' : 'Servicios y contacto'}
+          {tours ? tr('Recorridos en línea', 'Book online') : hasAgenda ? 'Citas en línea' : 'Servicios y contacto'}
         </p>
       </motion.div>
 
@@ -33,18 +38,21 @@ const AboutProject: React.FC = () => {
         >
           <div className="flex items-center gap-4 text-white">
             <CalendarCheck className="text-amber-500" />
-            <h2 className="text-xl font-bold">¿Cómo reservar?</h2>
+            <h2 className="text-xl font-bold">{tr('¿Cómo reservar?', 'How to book')}</h2>
           </div>
           <p className="text-slate-400 leading-relaxed">
-            {locations.length > 1
+            {tours
+              ? tr('Reserva desde tu celular en cuatro pasos: elige tu tour, la fecha, cuántas personas van y tus datos.', 'Book from your phone in four steps: pick your tour, the date, how many people and your details.')
+              : locations.length > 1
               ? 'Reserva desde tu celular en cuatro pasos: elige tu sucursal, tu servicio, tu fecha y tu hora.'
               : 'Reserva desde tu celular en tres pasos: elige tu servicio, tu fecha y tu hora.'}
           </p>
           <ul className="space-y-3 text-sm text-slate-300">
-            <li className="flex items-center gap-2">✓ Reservas en línea las 24 horas</li>
-            <li className="flex items-center gap-2">✓ Ve y cancela tus citas en “Mis reservas”</li>
-            <li className="flex items-center gap-2">✓ Aviso al negocio por WhatsApp con un toque</li>
-            <li className="flex items-center gap-2">✓ Precios en pesos mexicanos</li>
+            <li className="flex items-center gap-2">✓ {tr('Reservas en línea las 24 horas', 'Book online 24/7')}</li>
+            <li className="flex items-center gap-2">✓ {tours ? tr('Ve y cancela tus reservas en “Mis reservas”', 'See or cancel your bookings in “My bookings”') : 'Ve y cancela tus citas en “Mis reservas”'}</li>
+            {tours && <li className="flex items-center gap-2">✓ {tr('Boleto con folio y punto de encuentro con mapa', 'Ticket with booking code and meeting point map')}</li>}
+            <li className="flex items-center gap-2">✓ {tr('Aviso al negocio por WhatsApp con un toque', 'Message the organizer on WhatsApp in one tap')}</li>
+            <li className="flex items-center gap-2">✓ {tr('Precios en pesos mexicanos', 'Prices in Mexican pesos')}</li>
           </ul>
         </motion.div>
         )}
@@ -58,7 +66,7 @@ const AboutProject: React.FC = () => {
         >
           <div className="flex items-center gap-4 text-white">
             <MapPin className="text-amber-500" />
-            <h2 className="text-xl font-bold">Ubicación y contacto</h2>
+            <h2 className="text-xl font-bold">{tours ? tr('Puntos de encuentro y contacto', 'Meeting points and contact') : 'Ubicación y contacto'}</h2>
           </div>
           <div className="space-y-4 text-slate-300">
             {locations.length > 0 ? (
@@ -111,22 +119,22 @@ const AboutProject: React.FC = () => {
         transition={{ delay: 0.3 }}
         className="bg-amber-500/10 border border-amber-500/20 p-8 rounded-3xl text-center space-y-6"
       >
-        <h2 className="text-2xl font-bold text-white">¿Tienes dudas?</h2>
+        <h2 className="text-2xl font-bold text-white">{tr('¿Tienes dudas?', 'Questions?')}</h2>
         <a
-          href={buildWhatsAppLink(business, 'Hola, me gustaría tener más información sobre sus servicios.')}
+          href={buildWhatsAppLink(business, tours ? tr('Hola, me gustaría más información sobre sus recorridos.', 'Hi! I would like more information about your tours.') : 'Hola, me gustaría tener más información sobre sus servicios.')}
           target="_blank"
           rel="noreferrer"
           className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-green-600 hover:bg-green-700 text-paper font-bold transition-colors shadow-lg shadow-green-900/20"
         >
           <MessageCircle size={20} />
-          Escríbenos por WhatsApp
+          {tr('Escríbenos por WhatsApp', 'Message us on WhatsApp')}
         </a>
       </motion.div>
 
       <p className="text-center text-xs text-slate-600">
         {PLATFORM.name && (
           <>
-            {hasAgenda ? 'Web app de citas por' : 'Web app por'}{' '}
+            {tours ? tr('Web app de reservas por', 'Booking web app by') : hasAgenda ? 'Web app de citas por' : 'Web app por'}{' '}
             <a href={PLATFORM.url} target="_blank" rel="noreferrer" className="underline hover:text-slate-400">
               {PLATFORM.name}
             </a>
