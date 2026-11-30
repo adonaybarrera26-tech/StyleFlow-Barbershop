@@ -149,7 +149,8 @@ const mapBusiness = (row: any): Business => ({
   promotions: Array.isArray(row.promotions) ? row.promotions.map(mapPromotion) : [],
   theme: row.theme || '',
   brandColor: row.brand_color || '',
-  logoUrl: row.logo_url || ''
+  logoUrl: row.logo_url || '',
+  gallery: Array.isArray(row.gallery) ? row.gallery.map(String).filter(Boolean) : []
 });
 
 // Cambios (PATCH / DELETE): si no se modificó ninguna fila, algo falló (por ejemplo, falta de permisos)

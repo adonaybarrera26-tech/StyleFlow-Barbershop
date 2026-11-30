@@ -32,6 +32,8 @@ export const DEMO_BUSINESS: Business = {
   theme: '',
   brandColor: '',
   logoUrl: '',
+  // Fotos de sus trabajos (vacío = se oculta la sección "Trabajos")
+  gallery: [],
   // Promociones de la portada. Son informativas: el cliente las pide por WhatsApp
   // (el precio de la reserva en línea sigue siendo el normal). Vacío = se ocultan.
   promotions: [
