@@ -70,7 +70,7 @@ Se cambian en **Table Editor → businesses** (todas son opcionales):
 
 | Columna | Qué hace | Ejemplo |
 |---------|----------|---------|
-| `theme` | Look completo. En blanco usa el de su giro (barbería→`barberia`, spa y estética→`spa`, dentista, médico y otro→`clinica`, nutriólogo→`natural`, estudio de pole/yoga/baile→`esencia`) | `natural` |
+| `theme` | Look completo. En blanco usa el de su giro (barbería→`barberia`, spa y estética→`spa`, dentista, médico y otro→`clinica`, nutriólogo→`natural`, estudio de pole/yoga/baile→`esencia`, estudio de tatuajes→`tinta`) | `natural` |
 | `brand_color` | Color principal de su marca. La app calcula sola los tonos y cuida que el texto se lea bien | `#1A8F6B` |
 | `logo_url` | Logo junto al nombre: un link `https://...` o un archivo de la carpeta `public/` | `demos/sereno-spa.svg` |
 
@@ -88,6 +88,8 @@ Cada negocio tiene un plan (columna `plan` de la tabla `businesses`, solo se cam
 - **`basica`**: una página con los datos de contacto (WhatsApp, llamada, redes y mapa), los servicios con precios, las promociones y el link con código QR. No hay reservas: el botón principal abre WhatsApp, el menú no muestra "Reservar" ni "Mis reservas" y el panel solo trae Servicios, Mi QR y Configuración (horario de atención).
 
 Para pasar un negocio de plan: `update public.businesses set plan = 'basica' where slug = 'mi-negocio';` (o `'completa'`).
+
+[`supabase/demos-tatuajes.sql`](./supabase/demos-tatuajes.sql) crea el estudio de tatuajes de ejemplo (look `tinta`: negro, hueso y rojo) con tres tatuadores con agenda propia, deslinde y su versión Básica: `.../demo-tattoo` y `.../demo-tattoo-basica`. Se ejecuta después de `schema.sql` (cambia el correo del inicio por el tuyo; se puede repetir).
 
 [`supabase/demos-basica.sql`](./supabase/demos-basica.sql) crea los mismos cinco negocios de ejemplo en plan Básica, copiando los datos de los demos con agenda: `.../demo-barberia-basica`, `.../demo-spa-basica`, `.../demo-dentista-basica`, `.../demo-nutriologo-basica` y `.../demo-pole-basica`. Se ejecuta después de `demos.sql` (cambia el correo del inicio por el tuyo; se puede repetir).
 

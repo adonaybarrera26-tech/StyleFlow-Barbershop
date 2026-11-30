@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 480" role="img" aria-label="Rafa, tatuador (ilustración)"><defs>
+<linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a3f4a"/><stop offset="1" stop-color="#14161b"/></linearGradient>
+<radialGradient id="gl" cx=".5" cy=".38" r=".6"><stop offset="0" stop-color="#ffffff" stop-opacity=".18"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="480" height="480" fill="url(#g)"/>
+<rect width="480" height="480" fill="url(#gl)"/>
+<circle cx="70" cy="90" r="120" fill="#ffffff" fill-opacity=".04"/>
+<circle cx="430" cy="420" r="150" fill="#000000" fill-opacity=".14"/>
+<path d="M40 480 C40 400 120 372 190 366 L290 366 C360 372 440 400 440 480 Z" fill="#1e2026"/>
+<path d="M190 366 L240 430 L290 366 Z" fill="#A66B43"/>
+<rect x="206" y="322" width="68" height="60" rx="26" fill="#C68B5E"/>
+<ellipse cx="142" cy="239" rx="17" ry="27" fill="#C68B5E"/>
+<ellipse cx="338" cy="239" rx="17" ry="27" fill="#C68B5E"/>
+<ellipse cx="142" cy="241" rx="8" ry="15" fill="#A66B43" fill-opacity=".55"/>
+<ellipse cx="338" cy="241" rx="8" ry="15" fill="#A66B43" fill-opacity=".55"/>
+<path d="M148 205 C148 117 332 117 332 205 L332 265 C332 333 286 363 240 363 C194 363 148 333 148 265 Z" fill="#C68B5E"/>
+<g stroke="#2a1a12" stroke-opacity=".8" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M240 376 L240 414"/><path d="M231 387 L249 387"/><path d="M240 414 L237 420 L243 420 Z"/></g>
+<ellipse cx="204" cy="239" rx="9" ry="10.5" fill="#1a1210"/>
+<ellipse cx="276" cy="239" rx="9" ry="10.5" fill="#1a1210"/>
+<circle cx="207" cy="236" r="3" fill="#fff" fill-opacity=".85"/>
+<circle cx="279" cy="236" r="3" fill="#fff" fill-opacity=".85"/>
+<path d="M182 215 Q204 203 226 214" stroke="#1a1210" stroke-width="8" stroke-linecap="round" fill="none"/>
+<path d="M254 214 Q276 203 298 215" stroke="#1a1210" stroke-width="8" stroke-linecap="round" fill="none"/>
+<path d="M240 243 L231 281 Q240 289 251 281" stroke="#A66B43" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<path d="M150 214 C146 186 152 170 160 160" stroke="#000" stroke-opacity=".08" stroke-width="3" fill="none"/>
+<path d="M148 250 C150 318 190 356 240 356 C290 356 330 318 332 250 C326 276 314 292 296 300 C282 288 264 282 240 282 C216 282 198 288 184 300 C166 292 154 276 148 250 Z" fill="#161616"/>
+<path d="M208 306 Q240 322 272 306 Q240 296 208 306 Z" fill="#7a2f2f"/>
+<ellipse cx="240" cy="150" rx="70" ry="22" fill="#fff" fill-opacity=".10"/>
+<circle cx="142" cy="262" r="5" fill="#f4f1ea"/><circle cx="338" cy="262" r="5" fill="#f4f1ea"/>
+</svg>

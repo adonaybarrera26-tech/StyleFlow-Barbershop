@@ -11,7 +11,7 @@ import { getCategory } from './categories';
 //   amber-500 = color principal         black = texto sobre el color principal
 // (los nombres "slate" y "amber" son heredados del diseño original de la barbería).
 
-export type ThemeKey = 'barberia' | 'spa' | 'clinica' | 'natural' | 'esencia';
+export type ThemeKey = 'barberia' | 'spa' | 'clinica' | 'natural' | 'esencia' | 'tinta';
 export type HeroArt = 'vinyl' | 'ripple' | 'tooth' | 'plate' | 'logo';
 
 type Ramp = Record<50 | 100 | 200 | 300 | 400 | 500 | 600 | 700 | 800 | 900, string>;
@@ -127,7 +127,7 @@ export const buildAccentRamp = (base: string, mode: 'dark' | 'light', surfaces: 
   };
 };
 
-// ---------- los 4 temas ----------
+// ---------- los temas ----------
 
 const BARBERIA_ACCENT: Ramp = {
   50: '#FFF8DB', 100: '#FFEFB0', 200: '#FFE27A', 300: '#FFD43B', 400: '#FFCC1F',
@@ -302,6 +302,43 @@ export const THEMES: Record<ThemeKey, ThemePreset> = {
     btnGradient: 'linear-gradient(135deg, rgb(var(--accent-300)) 0%, rgb(var(--accent-500)) 50%, rgb(var(--accent-700)) 100%)',
     leadFont: "'Cormorant Garamond', Georgia, serif",
     logo: { radius: '9999px', ring: '0 0 0 1px rgb(var(--accent-500)), 0 0 0 4px rgb(var(--accent-500) / 0.15)' },
+  },
+
+  // Estudio de tatuajes: negro cálido, hueso y rojo tinta; letra gótica en los títulos y esquinas casi rectas
+  tinta: {
+    key: 'tinta',
+    label: 'Tinta',
+    mode: 'dark',
+    surface: {
+      50: '#FAF6EE', 100: '#F0EAE0', 200: '#E3DCD3', 300: '#CFC7BF', 400: '#A89F98', 500: '#857B75',
+      600: '#5E5652', 700: '#3A3432', 800: '#231F1E', 900: '#151313', 950: '#0B0A0A',
+    },
+    accent: {
+      50: '#FFF0F0', 100: '#FFD9DA', 200: '#FFB4B6', 300: '#FF8A8D', 400: '#F2666B',
+      500: '#E5484D', 600: '#E5484D', 700: '#C2343A', 800: '#8F2328', 900: '#561417',
+    },
+    ink: '#FAF6EE',
+    fonts: {
+      display: "'Pirata One', Georgia, serif",
+      body: "'Barlow', system-ui, sans-serif",
+      href: 'https://fonts.googleapis.com/css2?family=Pirata+One&family=Barlow:wght@400;500;600;700&display=swap',
+    },
+    radius: { lg: '0.125rem', xl: '0.25rem', '2xl': '0.25rem', '3xl': '0.375rem' },
+    caps: false,
+    headingWeight: 400,
+    headingLeading: 1.05,
+    hard: false,
+    ticker: { bg: 'rgb(var(--accent-500))', fg: 'rgb(var(--on-accent))', border: '0', style: 'normal', size: '1.1rem', tracking: '0.06em', family: 'var(--font-display)' },
+    pole: 'linear-gradient(135deg, rgb(var(--accent-800)) 0%, rgb(var(--accent-600)) 60%, rgb(var(--accent-500)) 130%)',
+    grain: 0.06,
+    stamp: 'var(--accent-500)',
+    art: ['rgb(var(--accent-500))', 'rgb(var(--accent-300))', '#0B0A0A'],
+    bgImage: 'radial-gradient(80% 45% at 50% -8%, rgb(var(--accent-500) / 0.14) 0%, transparent 70%)',
+    glass: false,
+    ornament: false,
+    btnGradient: 'none',
+    leadFont: 'var(--font-body)',
+    logo: { radius: '0.25rem', ring: '0 0 0 1px rgb(var(--accent-500) / 0.7)' },
   },
 };
 

@@ -61,6 +61,7 @@ export const DEMO_BUSINESSES: DemoBusiness[] = [
   { slug: 'demo-dentista', name: 'Dental Sonrisa', kind: 'Dentista' },
   { slug: 'demo-nutriologo', name: 'Raíz Nutrición', kind: 'Nutriólogo' },
   { slug: 'demo-pole', name: 'Pole Essence', kind: 'Estudio de pole' },
+  { slug: 'demo-tattoo', name: 'Tinta Viva Tattoo', kind: 'Estudio de tatuajes' },
 ];
 
 // Plan Básica: sin agenda (datos de contacto, servicios con precios, promos y QR)
@@ -70,6 +71,7 @@ export const DEMO_BUSINESSES_BASICA: DemoBusiness[] = [
   { slug: 'demo-dentista-basica', name: 'Dental Sonrisa', kind: 'Dentista' },
   { slug: 'demo-nutriologo-basica', name: 'Raíz Nutrición', kind: 'Nutriólogo' },
   { slug: 'demo-pole-basica', name: 'Pole Essence', kind: 'Estudio de pole' },
+  { slug: 'demo-tattoo-basica', name: 'Tinta Viva Tattoo', kind: 'Estudio de tatuajes' },
 ];
 
 // Cómo se abre el sitio (se definen al publicar, con variables VITE_*):
