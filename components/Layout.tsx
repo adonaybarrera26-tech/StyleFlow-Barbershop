@@ -56,7 +56,7 @@ export const LanguageSwitch: React.FC<{ className?: string }> = ({ className = '
 
 const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const location = useLocation();
-  const { t, tr } = useLanguage();
+  const { t, tr, englishAvailable } = useLanguage();
   const { business, path, hasAgenda } = useBusiness();
   const tours = isTours(business.category);
   const bookLabel = tours ? tr('Reservar tour', 'Book a tour') : 'Reservar cita';
@@ -113,12 +113,13 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 
       <div className="flex-1 flex flex-col md:flex-row">
         {/* Barra superior (celular) */}
-        <div className="glass-bar md:hidden bg-slate-900 p-4 flex justify-center items-center sticky top-0 z-50 border-b-2 border-slate-800 relative">
-          <h1 className="text-2xl text-white flex items-center gap-3">
+        {/* Con botón ES / EN: el nombre a la izquierda (hasta dos renglones) y el botón a la derecha, sin encimarse */}
+        <div className={`glass-bar md:hidden bg-slate-900 p-4 flex items-center sticky top-0 z-50 border-b-2 border-slate-800 ${englishAvailable ? 'justify-between gap-3' : 'justify-center'}`}>
+          <h1 className={`text-white flex items-center gap-3 min-w-0 ${englishAvailable ? 'text-xl leading-tight' : 'text-2xl'}`}>
             <Logo size="h-9 w-9" />
-            <span>{business.name}</span>
+            <span className={englishAvailable ? 'line-clamp-2' : ''}>{business.name}</span>
           </h1>
-          <LanguageSwitch className="absolute right-3 top-1/2 -translate-y-1/2" />
+          <LanguageSwitch className="shrink-0" />
         </div>
 
         {/* Menú lateral (computadora) */}
