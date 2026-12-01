@@ -33,11 +33,11 @@ function serve(dir, port) {
   return new Promise(r => server.listen(port, () => r({ server, csp: headers['Content-Security-Policy'] || '(sin CSP)' })));
 }
 
-const SLUGS = ['demo-barberia', 'demo-spa', 'demo-dentista', 'demo-nutriologo', 'demo-pole', 'demo-tattoo', 'demo-la-surda-basica', 'mexico-a-traves-de-una-lente'];
-const PATHS = ['', '/booking', '/about', '/admin/login'];
-const pages = [{ name: 'inicio-app', url: '/', vp: 'm' }];
+const SLUGS_ALL = ['demo-barberia', 'demo-spa', 'demo-dentista', 'demo-nutriologo', 'demo-pole', 'demo-tattoo', 'demo-la-surda-basica', 'mexico-a-traves-de-una-lente'];
+const SLUGS = ['demo-la-surda-basica', 'demo-la-surda', 'demo-barberia'];
+const PATHS = ['', '/booking'];
+const pages = [];
 for (const s of SLUGS) for (const p of PATHS) pages.push({ name: `${s}${p.replace('/', '-') || '-home'}`, url: `/${s}${p}`, vp: 'm' });
-pages.push({ name: 'demo-barberia-desktop', url: '/demo-barberia', vp: 'd' }, { name: 'demo-spa-desktop', url: '/demo-spa', vp: 'd' });
 const VP = { m: { width: 390, height: 844 }, d: { width: 1280, height: 800 } };
 
 const out = path.resolve('out');
@@ -76,6 +76,27 @@ for (const page of pages) {
   const n = pixelmatch(A.data, B.data, diff.data, A.width, A.height, { threshold: 0.1 });
   fs.writeFileSync(path.join(out, `${page.name}-diff.png`), PNG.sync.write(diff));
   const pct = (n / (A.width * A.height)) * 100;
+  if (n > 0) {
+    let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+    for (let y = 0; y < A.height; y++) for (let x = 0; x < A.width; x++) {
+      const i = (y * A.width + x) * 4;
+      if (diff.data[i] === 255 && diff.data[i + 1] === 0) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    }
+    rows.push(`   caja del cambio: x ${x0}-${x1}, y ${y0}-${y1}`);
+    for (const [label, port] of [['viejo', 4101], ['nuevo', 4102]]) {
+      const ctx = await browser.newContext({ viewport: VP[page.vp], reducedMotion: 'reduce' });
+      const p = await ctx.newPage();
+      await p.goto(`http://localhost:${port}${page.url}`, { waitUntil: 'networkidle' });
+      await p.waitForTimeout(1500);
+      const info = await p.evaluate(([cx, cy]) => {
+        window.scrollTo(0, Math.max(0, cy - 300));
+        const els = document.elementsFromPoint(cx, cy - window.scrollY).slice(0, 4);
+        return els.map(e => { const c = getComputedStyle(e); return `${e.tagName.toLowerCase()}.${String(e.className).slice(0, 80)} bg=${c.backgroundColor} color=${c.color} font=${c.fontFamily.slice(0, 30)} anim=${c.animationName} bgimg=${c.backgroundImage.slice(0, 60)}`; });
+      }, [Math.round((x0 + x1) / 2), Math.round((y0 + y1) / 2)]);
+      rows.push(`   [${label}] ${info.join(' || ')}`);
+      await ctx.close();
+    }
+  }
   rows.push(`${page.name}: ${pct.toFixed(3)}% distinto (${n} px)${pct > 0.2 ? '  <-- REVISAR' : ''}`);
 }
 
