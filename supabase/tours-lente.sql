@@ -55,7 +55,7 @@ begin
     tiktok_url = '',
     perks = array['Cronista caracterizado', 'Galería fotográfica del recorrido', 'Recorridos de 2 horas', 'Cupo limitado'],
     promotions = '[]'::jsonb,
-    theme = '', brand_color = '', logo_url = '', active = true
+    theme = '', brand_color = '', logo_url = 'demos/lente-angel.webp', active = true
   where id = v_id;
 
   -- Condiciones que el cliente acepta al reservar (ejemplo: él las ajusta en Configuración)

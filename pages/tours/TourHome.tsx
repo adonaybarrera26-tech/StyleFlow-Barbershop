@@ -152,6 +152,13 @@ const TourHome: React.FC = () => {
         </div>
 
         <div className="relative z-[4] flex min-h-[78vh] flex-col justify-end px-6 pb-10 pt-28 md:min-h-[560px] md:px-12 md:pb-14">
+          {business.logoUrl && (
+            <img
+              src={assetUrl(business.logoUrl)}
+              alt=""
+              className="mb-5 h-16 w-16 rounded-full object-cover shadow-[0_0_0_2px_rgb(var(--accent-500)),0_0_0_6px_rgb(var(--accent-500)/0.18),0_12px_30px_-8px_rgb(0_0_0/0.8)] md:h-20 md:w-20"
+            />
+          )}
           <p className="exif mb-4 flex items-center gap-2 text-[11px] text-amber-300">
             <MapPin size={13} aria-hidden="true" /> CDMX · 19.4326° N · 99.1332° {language === 'en' ? 'W' : 'O'}
           </p>
