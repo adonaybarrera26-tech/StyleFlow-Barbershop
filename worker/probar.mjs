@@ -3,7 +3,7 @@
 // En GitHub corre después de "npm run build", así avisa si alguien quita las marcas de index.html.
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
-import worker, { escapar, recortar, tituloDe } from './index.js';
+import worker, { escapar, recortar, tituloDe, esDemo } from './index.js';
 
 const paginaConstruida = fs.existsSync('dist/index.html') ? 'dist/index.html' : 'index.html';
 const INDEX = fs.readFileSync(paginaConstruida, 'utf8');
@@ -11,7 +11,20 @@ const SEGURIDAD = { 'content-security-policy': "default-src 'self'", 'x-content-
 
 // Páginas de ejemplo en "Supabase"
 const NEGOCIOS = {
-  'demo-spa': { slug: 'demo-spa', name: 'Sereno Spa', category: 'spa', plan: 'completa', tagline: 'Masajes, faciales y rituales para desconectarte. Reserva en un minuto.' },
+  'demo-spa': {
+    slug: 'demo-spa', name: 'Sereno Spa', category: 'spa', plan: 'completa',
+    tagline: 'Masajes, faciales y rituales para desconectarte. Reserva en un minuto.',
+    address: 'Calle Hidalgo 12, Naucalpan, Estado de México', display_phone: '55 1234 5678',
+    instagram_url: 'https://instagram.com/serenospa', facebook_url: '', tiktok_url: 'javascript:alert(1)',
+    maps_url: 'https://maps.google.com/?q=sereno',
+  },
+  'spa-real': {
+    slug: 'spa-real', name: 'Sereno Spa', category: 'spa', plan: 'completa',
+    tagline: 'Masajes, faciales y rituales para desconectarte. Reserva en un minuto.',
+    address: 'Calle Hidalgo 12, Naucalpan, Estado de México', display_phone: '55 1234 5678',
+    instagram_url: 'https://instagram.com/serenospa', facebook_url: 'https://www.facebook.com/', tiktok_url: 'javascript:alert(1)',
+    maps_url: 'https://maps.google.com/?q=sereno',
+  },
   'demo-spa-basica': { slug: 'demo-spa-basica', name: 'Sereno Spa', category: 'spa', plan: 'basica', tagline: 'Masajes y faciales. Conoce nuestros servicios y escríbenos por WhatsApp.' },
   'tours-x': { slug: 'tours-x', name: 'México a través de una lente', category: 'tours', plan: 'completa', tagline: '' },
   raro: { slug: 'raro', name: 'Café "Ñandú" <b>&</b> Co', category: 'otro', plan: 'completa', tagline: 'x'.repeat(400) },
@@ -30,7 +43,7 @@ const env = {
   ASSETS: {
     async fetch(request) {
       const url = new URL(request.url);
-      if (url.pathname === '/og/demo-spa.png') return new Response('PNG', { headers: { 'content-type': 'image/png' } });
+      if (url.pathname === '/og/demo-spa.png' || url.pathname === '/og/spa-real.png') return new Response('PNG', { headers: { 'content-type': 'image/png' } });
       if (url.pathname === '/assets/app.js') return new Response('console.log(1)', { headers: { 'content-type': 'text/javascript' } });
       return new Response(INDEX, { headers: { 'content-type': 'text/html; charset=utf-8', ...SEGURIDAD } });
     },
@@ -67,6 +80,50 @@ await prueba('negocio con agenda: título, descripción e imagen propios', async
   assert.equal(respuesta.headers.get('x-content-type-options'), 'nosniff');
   assert.ok(html.includes('<div id="root">'), 'la app sigue ahí');
   assert.ok(!html.includes('noindex'));
+});
+
+const datosGoogle = html => {
+  const m = /<script type="application\/ld\+json">(.*?)<\/script>/s.exec(html);
+  return m ? JSON.parse(m[1]) : null;
+};
+
+await prueba('portada del negocio: datos para Google (tipo, teléfono, dirección, redes)', async () => {
+  const { html } = await pedir('/spa-real');
+  const dato = datosGoogle(html);
+  assert.ok(dato, 'hay JSON-LD');
+  assert.equal(dato['@type'], 'DaySpa');
+  assert.equal(dato.name, 'Sereno Spa');
+  assert.equal(dato.url, 'https://app.balamlogic.com/spa-real');
+  assert.equal(dato.image, 'https://app.balamlogic.com/og/spa-real.png');
+  assert.equal(dato.telephone, '55 1234 5678');
+  assert.equal(dato.address.streetAddress, 'Calle Hidalgo 12, Naucalpan, Estado de México');
+  assert.equal(dato.address.addressCountry, 'MX');
+  assert.deepEqual(dato.sameAs, ['https://instagram.com/serenospa'], 'solo perfiles https; la página principal de la red, los vacíos y javascript: no entran');
+  assert.equal(dato.hasMap, 'https://maps.google.com/?q=sereno');
+});
+
+await prueba('datos para Google: solo en la portada y sin campos vacíos', async () => {
+  assert.equal(datosGoogle((await pedir('/spa-real/booking')).html), null);
+  assert.equal(datosGoogle((await pedir('/spa-real/about')).html), null);
+  assert.ok(datosGoogle((await pedir('/spa-real/')).html), 'con diagonal al final también');
+  const tours = datosGoogle((await pedir('/tours-x')).html);
+  assert.equal(tours['@type'], 'TravelAgency');
+  for (const campo of ['telephone', 'address', 'sameAs', 'hasMap', 'description']) assert.ok(!(campo in tours), `sin ${campo}`);
+  assert.equal(datosGoogle((await pedir('/raro')).html)['@type'], 'LocalBusiness', 'giro desconocido usa el genérico');
+});
+
+await prueba('las demos no mandan datos a Google (sus direcciones son de ejemplo)', async () => {
+  assert.ok(esDemo('demo-spa') && !esDemo('spa-real'));
+  assert.equal(datosGoogle((await pedir('/demo-spa')).html), null);
+  assert.equal(datosGoogle((await pedir('/demo-spa-basica')).html), null);
+});
+
+await prueba('datos para Google: un nombre con </script> no puede romper la página', async () => {
+  NEGOCIOS.malo = { slug: 'malo', name: 'X</script><script>alert(1)</script>', category: 'otro', plan: 'completa', tagline: '</script>' };
+  const { html } = await pedir('/malo');
+  assert.ok(!html.includes('<script>alert(1)'), 'no se coló un script');
+  assert.equal(datosGoogle(html).name, 'X</script><script>alert(1)</script>', 'el nombre sale completo al leer el JSON');
+  delete NEGOCIOS.malo;
 });
 
 await prueba('plan básica y tours cambian el texto del título', async () => {
