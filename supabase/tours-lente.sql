@@ -51,11 +51,11 @@ begin
     display_phone = '55 1690 0586',
     address = 'Centro Histórico, Ciudad de México',
     instagram_url = 'https://www.instagram.com/mexicoatravesdeunalente/',
-    facebook_url = '',
+    facebook_url = 'https://www.facebook.com/share/1CBiEaCioe/',
     tiktok_url = '',
     perks = array['Cronista caracterizado', 'Galería fotográfica del recorrido', 'Recorridos de 2 horas', 'Cupo limitado'],
     promotions = '[]'::jsonb,
-    theme = '', brand_color = '', logo_url = '', active = true
+    theme = '', brand_color = '', logo_url = 'demos/lente-angel.webp', active = true
   where id = v_id;
 
   -- Condiciones que el cliente acepta al reservar (ejemplo: él las ajusta en Configuración)
