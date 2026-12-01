@@ -46,6 +46,48 @@ export const tituloDe = negocio => {
 export const descripcionDe = negocio =>
   recortar(negocio.tagline, 155) || 'Elige tu servicio, tu fecha y tu hora desde el celular.';
 
+// Tipo de negocio para Google (schema.org). Si el giro no está aquí, se usa el genérico "LocalBusiness".
+const TIPOS = {
+  barberia: 'HairSalon',
+  spa: 'DaySpa',
+  estetica: 'BeautySalon',
+  dentista: 'Dentist',
+  nutriologo: 'HealthAndBeautyBusiness',
+  medico: 'Physician',
+  estudio: 'SportsActivityLocation',
+  tatuajes: 'TattooParlor',
+  tours: 'TravelAgency',
+};
+
+const esEnlace = texto => /^https?:\/\/[^\s"<>]+$/i.test(String(texto ?? '').trim());
+// Un perfil de red social de verdad (instagram.com/negocio), no solo la página principal (instagram.com)
+const esPerfil = texto => esEnlace(texto) && /^https?:\/\/[^/]+\/[^/?#]+/i.test(String(texto).trim());
+
+// Los negocios de demostración (demo-...) tienen direcciones y redes de ejemplo: no se le dicen a Google
+export const esDemo = slug => String(slug).startsWith('demo-');
+
+// Datos del negocio para Google (dirección, teléfono, redes), con lo que el negocio ya muestra en su página.
+// Se escribe como JSON; el "<" se cambia por \u003c para que ningún texto pueda cerrar la etiqueta <script>.
+export const datosEstructurados = ({ negocio, origen, ruta, imagen }) => {
+  const dato = {
+    '@context': 'https://schema.org',
+    '@type': TIPOS[negocio.category] || 'LocalBusiness',
+    name: negocio.name,
+    url: origen + ruta.replace(/\/+$/, ''),
+    image: imagen,
+  };
+  const descripcion = recortar(negocio.tagline, 200);
+  if (descripcion) dato.description = descripcion;
+  const telefono = recortar(negocio.display_phone, 30);
+  if (telefono) dato.telephone = telefono;
+  const direccion = recortar(negocio.address, 200);
+  if (direccion) dato.address = { '@type': 'PostalAddress', streetAddress: direccion, addressCountry: 'MX' };
+  const redes = [negocio.instagram_url, negocio.facebook_url, negocio.tiktok_url].filter(esPerfil).map(e => e.trim());
+  if (redes.length) dato.sameAs = redes;
+  if (esEnlace(negocio.maps_url)) dato.hasMap = negocio.maps_url.trim();
+  return JSON.stringify(dato).replace(/</g, '\\u003c');
+};
+
 // Las páginas de administración y de cuenta del cliente no deben salir en Google
 const privada = ruta => /^\/[^/]+\/(admin|success|mis-reservas)(\/|$)/.test(ruta);
 
@@ -74,6 +116,10 @@ export const etiquetas = ({ negocio, origen, ruta, imagen }) => {
     `<meta name="twitter:image" content="${foto}" />`,
   ];
   if (privada(ruta)) lineas.push('<meta name="robots" content="noindex, nofollow" />');
+  // Solo en la portada de un negocio real (no en reservar, acerca de, etc. ni en las demos)
+  if (!esDemo(negocio.slug) && ruta.replace(/\/+$/, '') === `/${negocio.slug}`) {
+    lineas.push(`<script type="application/ld+json">${datosEstructurados({ negocio, origen, ruta, imagen })}</script>`);
+  }
   return `<!--vista-previa-->\n    ${lineas.join('\n    ')}\n    <!--/vista-previa-->`;
 };
 
@@ -81,7 +127,7 @@ export const etiquetas = ({ negocio, origen, ruta, imagen }) => {
 async function buscarNegocio(slug) {
   const direccion =
     `${SUPABASE_URL}/rest/v1/businesses?slug=eq.${encodeURIComponent(slug)}` +
-    `&select=slug,name,category,tagline,plan&limit=1`;
+    `&select=slug,name,category,tagline,plan,address,display_phone,maps_url,instagram_url,facebook_url,tiktok_url&limit=1`;
   const respuesta = await fetch(direccion, {
     headers: { apikey: SUPABASE_KEY, Accept: 'application/json' },
     signal: AbortSignal.timeout(TIEMPO_MAXIMO_MS),
