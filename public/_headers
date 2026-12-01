@@ -1,11 +1,12 @@
 # Encabezados de seguridad de la app. Cloudflare los agrega a todas las páginas y archivos.
 # - Content-Security-Policy: la página solo puede cargar lo que está en esta lista (la app misma,
-#   las letras de Google Fonts, Tailwind, los mapas de Google y la base de datos de Supabase).
+#   las letras de Google Fonts, Tailwind, los mapas de Google, la base de datos de Supabase y el CAPTCHA
+#   de Cloudflare Turnstile).
 #   Si algún día se agrega otro servicio externo, hay que agregarlo aquí o el navegador lo bloquea.
 # - frame-ancestors: solo balamlogic.com puede mostrar la app dentro de su página (la demo en vivo).
 #   Cualquier otro sitio queda fuera, así nadie puede "disfrazar" el panel de administración.
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.tailwindcss.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self' https://hiyxtvjgcycltbmusfem.supabase.co; frame-src https://maps.google.com https://www.google.com; frame-ancestors 'self' https://balamlogic.com https://www.balamlogic.com; form-action 'self'; base-uri 'self'; object-src 'none'; manifest-src 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.tailwindcss.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self' https://hiyxtvjgcycltbmusfem.supabase.co; frame-src https://maps.google.com https://www.google.com https://challenges.cloudflare.com; frame-ancestors 'self' https://balamlogic.com https://www.balamlogic.com; form-action 'self'; base-uri 'self'; object-src 'none'; manifest-src 'self'
   Strict-Transport-Security: max-age=31536000
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin

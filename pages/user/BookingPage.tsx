@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Service, Booking, BusinessLocation, BusinessSettings, MyBooking, Professional, RescheduleState, TicketState } from '../../types';
 import { getServices, createBooking, rescheduleMyBooking, getTakenSlots, getBusinessSettings, getProfessionals } from '../../services/dataService';
@@ -9,6 +9,8 @@ import { formatMXN, formatDateShort, formatTime, isValidMexicanPhone, dateToNoon
 import { ticketDateText } from '../../services/ticket';
 import { effectiveSchedule, generateTimeSlots, freeSpots, toMinutes } from '../../services/slots';
 import ProAvatar from '../../components/ProAvatar';
+import Captcha, { CaptchaHandle } from '../../components/Captcha';
+import { isCaptchaEnabled } from '../../services/turnstile';
 import { Clock, Calendar as CalendarIcon, ChevronLeft, ChevronRight, User, Users, Ban, Loader2, MapPin, RefreshCw } from 'lucide-react';
 
 // Pasos de la reserva: sucursal (solo si hay varias) -> servicios -> profesional (solo si el negocio tiene) -> fecha y hora -> datos
@@ -59,6 +61,7 @@ const BookingPage: React.FC = () => {
   const [customerName, setCustomerName] = useState(reschedule?.customerName ?? routeState?.prefill?.customerName ?? '');
   const [customerPhone, setCustomerPhone] = useState(reschedule?.phone ?? routeState?.prefill?.phone ?? '');
   const [loading, setLoading] = useState(false);
+  const captchaRef = useRef<CaptchaHandle>(null);
   const [formError, setFormError] = useState('');
 
   // Horarios disponibles y configuración
@@ -276,6 +279,8 @@ const BookingPage: React.FC = () => {
       setFormError('');
       setLoading(true);
       try {
+        // Comprobación anti-bots (Turnstile): casi siempre ya está lista; si no, espera unos segundos
+        const captchaToken = isCaptchaEnabled() ? await captchaRef.current?.getToken() : undefined;
         const created = await createBooking(business.id, {
           customerName: customerName.trim(),
           customerPhone: customerPhone.trim(),
@@ -286,7 +291,7 @@ const BookingPage: React.FC = () => {
           timeSlot: selectedTime,
           locationId: selectedLocation?.id ?? null,
           professionalId: assignedPro?.id ?? null
-        }, waiverAccepted);
+        }, waiverAccepted, captchaToken);
 
         // Ir al ticket de la cita
         const ticket: MyBooking = {
@@ -357,10 +362,13 @@ const BookingPage: React.FC = () => {
           );
         } else if (code === 'rate_limited') {
           setFormError('Están entrando muchas citas en este momento. Espera unos minutos e intenta de nuevo.');
+        } else if (code === 'captcha_failed' || code === 'captcha_required' || code === 'captcha_unavailable') {
+          setFormError('No pudimos comprobar que eres una persona. Revisa tu internet e intenta de nuevo; si sigue igual, recarga la página.');
         } else {
           setFormError('No pudimos guardar tu cita. Revisa tu internet e intenta de nuevo.');
         }
       } finally {
+        captchaRef.current?.reset(); // cada comprobación sirve una sola vez
         setLoading(false);
       }
     };
@@ -887,6 +895,8 @@ const BookingPage: React.FC = () => {
                  <span className="font-bold text-xl text-amber-500">{formatMXN(totalPrice)}</span>
              </div>
         </div>
+
+        {isCaptchaEnabled() && <Captcha ref={captchaRef} />}
 
         {formError && (
             <p className="text-red-500 text-sm text-center bg-red-500/10 py-3 rounded-xl border border-red-500/20">{formError}</p>

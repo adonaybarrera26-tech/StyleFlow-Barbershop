@@ -2216,3 +2216,31 @@ begin
   end if;
 end;
 $$;
+
+
+-- =====================================================================
+-- 13) CAPTCHA EN LAS RESERVAS (Cloudflare Turnstile)  -- ACTIVAR AL FINAL
+-- =====================================================================
+-- Con el CAPTCHA activo, las reservas del público ya no llaman directo a la base de datos: pasan por la
+-- función supabase/functions/reservar, que confirma con Cloudflare que las hizo una persona y luego
+-- llama a create_booking / create_tour_booking con la llave de servicio.
+--
+-- Orden (importa: si se cierra la base antes de que la app nueva esté en vivo, las reservas fallan):
+--   1. Crear el widget en Cloudflare › Turnstile (modo Managed, con el dominio de la app).
+--   2. Guardar el secreto en Supabase › Edge Functions › Secrets con el nombre TURNSTILE_SECRET_KEY.
+--   3. Publicar la función supabase/functions/reservar SIN verificación JWT.
+--   4. Poner la llave del sitio en TURNSTILE_SITE_KEY (constants.ts) y desplegar la app.
+--      Probar una reserva de verdad en el celular.
+--   5. Solo entonces, correr esto para cerrar la puerta directa:
+--
+--   revoke execute on function public.create_booking(uuid, text, text, uuid[], date, text, uuid, boolean, uuid)
+--     from public, anon, authenticated;
+--   revoke execute on function public.create_tour_booking(uuid, text, text, uuid, integer, integer, boolean)
+--     from public, anon, authenticated;
+--
+-- Para volver atrás (por ejemplo, si Cloudflare tiene una falla), se devuelve el permiso:
+--
+--   grant execute on function public.create_booking(uuid, text, text, uuid[], date, text, uuid, boolean, uuid)
+--     to anon, authenticated;
+--   grant execute on function public.create_tour_booking(uuid, text, text, uuid, integer, integer, boolean)
+--     to anon, authenticated;

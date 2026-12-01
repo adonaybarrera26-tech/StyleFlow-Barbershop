@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ChevronLeft, Loader2, Minus, Plus, Ticket, MapPin, Clock, Users, CalendarDays, Camera } from 'lucide-react';
 import { useBusiness } from '../../services/BusinessContext';
@@ -21,6 +21,8 @@ import {
 } from '../../services/tours';
 import { BusinessSettings, Departure, MyBooking, Service, TicketState } from '../../types';
 import CitySkyline from '../../components/CitySkyline';
+import Captcha, { CaptchaHandle } from '../../components/Captcha';
+import { isCaptchaEnabled } from '../../services/turnstile';
 
 // Reservar un tour: recorrido -> fecha de salida -> boletos (adultos y niños) -> datos.
 // Cada boleto ocupa un lugar de la salida; la base de datos no deja apartar más lugares de los que quedan.
@@ -97,6 +99,7 @@ const TourBookingPage: React.FC = () => {
   const [customerPhone, setCustomerPhone] = useState(routeState?.prefill?.phone ?? '');
   const [waiverAccepted, setWaiverAccepted] = useState(false);
   const [saving, setSaving] = useState(false);
+  const captchaRef = useRef<CaptchaHandle>(null);
   const [formError, setFormError] = useState('');
 
   const load = async () => {
@@ -213,10 +216,13 @@ const TourBookingPage: React.FC = () => {
     setFormError('');
     setSaving(true);
     try {
+      // Comprobación anti-bots (Turnstile): casi siempre ya está lista; si no, espera unos segundos
+      const captchaToken = isCaptchaEnabled() ? await captchaRef.current?.getToken() : undefined;
       const created = await createTourBooking(
         business.id,
         { customerName: customerName.trim(), customerPhone: customerPhone.trim(), departure, tour, adults, children },
-        waiverAccepted
+        waiverAccepted,
+        captchaToken
       );
       const ticket: MyBooking = {
         id: created.id,
@@ -266,10 +272,13 @@ const TourBookingPage: React.FC = () => {
         ));
       } else if (code === 'rate_limited') {
         setFormError(tr('Están entrando muchas reservas en este momento. Espera unos minutos e intenta de nuevo.', 'Many bookings are coming in right now. Please wait a few minutes and try again.'));
+      } else if (code === 'captcha_failed' || code === 'captcha_required' || code === 'captcha_unavailable') {
+        setFormError(tr('No pudimos comprobar que eres una persona. Revisa tu internet e intenta de nuevo; si sigue igual, recarga la página.', "We couldn't confirm you're a person. Check your connection and try again; if it keeps happening, reload the page."));
       } else {
         setFormError(tr('No pudimos guardar tu reserva. Revisa tu internet e intenta de nuevo.', "We couldn't save your booking. Check your connection and try again."));
       }
     } finally {
+      captchaRef.current?.reset(); // cada comprobación sirve una sola vez
       setSaving(false);
     }
   };
@@ -545,6 +554,8 @@ const TourBookingPage: React.FC = () => {
             <Camera size={14} className="mt-0.5 shrink-0 text-amber-500" aria-hidden="true" />
             {tr('El pago se acuerda por WhatsApp con el organizador. Al reservar apartas tus lugares.', 'Payment is arranged on WhatsApp with the organizer. Booking holds your spots.')}
           </p>
+
+          {isCaptchaEnabled() && <Captcha ref={captchaRef} language={language === 'en' ? 'en' : 'es'} />}
 
           <button
             type="button"
