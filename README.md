@@ -178,7 +178,7 @@ npm run dev
 
 ## 🧰 Tecnologías
 
-React 18, TypeScript, Vite 5, Tailwind CSS (CDN), React Router, Motion, Lucide React y xlsx.
+React 18, TypeScript, Vite 5, Tailwind CSS (se compila al construir la app), React Router, Motion, Lucide React y xlsx.
 
 ## 📄 Licencia y créditos
 
