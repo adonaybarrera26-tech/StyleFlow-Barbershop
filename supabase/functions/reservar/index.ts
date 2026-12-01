@@ -12,7 +12,9 @@
 // Necesita el secreto TURNSTILE_SECRET_KEY (Supabase › Edge Functions › Secrets). El secreto nunca
 // se escribe en el código ni se manda al navegador.
 //
-// GET  → revisa que todo esté configurado (no muestra ningún secreto).
+// GET (o HEAD) → revisa que todo esté configurado (no muestra ningún secreto). Responde 200 si la base de datos
+//        contesta y el secreto del CAPTCHA está puesto, y 503 si algo falla: así un monitor de caídas
+//        (UptimeRobot) avisa con solo revisar el código de respuesta.
 // POST → { kind: 'booking' | 'tour', token, args: { p_... } } y responde lo mismo que la base de datos
 //        (el id de la reserva, o el error con el mismo texto de siempre: slot_taken, rate_limited...).
 //        Si Turnstile no aprueba: 400 con message = captcha_failed (o captcha_required si no hay token).
@@ -26,7 +28,7 @@ const SITEVERIFY = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'apikey, authorization, content-type, x-client-info',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, HEAD, POST, OPTIONS',
   'Access-Control-Max-Age': '86400',
 };
 
@@ -55,7 +57,7 @@ const serviceHeaders = (): Record<string, string> => {
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
 
-  if (req.method === 'GET') {
+  if (req.method === 'GET' || req.method === 'HEAD') {
     let databaseOk = false;
     try {
       const res = await fetch(`${SUPABASE_URL}/rest/v1/businesses?select=id&limit=1`, { headers: serviceHeaders() });
@@ -63,7 +65,8 @@ Deno.serve(async (req: Request) => {
     } catch {
       databaseOk = false;
     }
-    return json(200, { captcha_secret_set: TURNSTILE_SECRET.length > 0, database_ok: databaseOk });
+    const secretSet = TURNSTILE_SECRET.length > 0;
+    return json(databaseOk && secretSet ? 200 : 503, { captcha_secret_set: secretSet, database_ok: databaseOk });
   }
 
   if (req.method !== 'POST') return json(405, { message: 'method_not_allowed' });
