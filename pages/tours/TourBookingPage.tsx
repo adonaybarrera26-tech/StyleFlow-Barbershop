@@ -264,6 +264,8 @@ const TourBookingPage: React.FC = () => {
           `Ya tienes ${settings.maxBookingsPerPhone} reservas próximas con este número, que es el máximo. Cancela una en "Mis reservas" o espera a que pase.`,
           `You already have ${settings.maxBookingsPerPhone} upcoming bookings with this number, the maximum. Cancel one in "My bookings" or wait until it has passed.`
         ));
+      } else if (code === 'rate_limited') {
+        setFormError(tr('Están entrando muchas reservas en este momento. Espera unos minutos e intenta de nuevo.', 'Many bookings are coming in right now. Please wait a few minutes and try again.'));
       } else {
         setFormError(tr('No pudimos guardar tu reserva. Revisa tu internet e intenta de nuevo.', "We couldn't save your booking. Check your connection and try again."));
       }

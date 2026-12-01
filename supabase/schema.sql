@@ -1519,13 +1519,13 @@ as $$
   select public.cancel_my_booking(public.legacy_business_id(), p_booking_id, p_phone);
 $$;
 
+-- Dic 2026: la página ya no usa estas funciones de la versión anterior, así que se dejan cerradas
+-- (nadie puede llamarlas desde internet). Siguen existiendo por si hace falta consultarlas.
+revoke all on function public.is_admin() from public, anon, authenticated;
+revoke all on function public.get_taken_slots(date) from public, anon, authenticated;
+revoke all on function public.create_booking(text, text, uuid[], date, text) from public, anon, authenticated;
 revoke all on function public.get_my_bookings(text) from public, anon, authenticated;
 revoke all on function public.cancel_my_booking(uuid, text) from public, anon, authenticated;
-grant execute on function public.is_admin() to anon, authenticated;
-grant execute on function public.get_taken_slots(date) to anon, authenticated;
-grant execute on function public.create_booking(text, text, uuid[], date, text) to anon, authenticated;
-grant execute on function public.get_my_bookings(text) to anon, authenticated;
-grant execute on function public.cancel_my_booking(uuid, text) to anon, authenticated;
 
 -- Ya no se usa: ahora el aviso lleva el negocio
 drop function if exists public.send_telegram(text);
@@ -2166,6 +2166,53 @@ begin
     create trigger bookings_block_tour_reschedule
       before delete on public.bookings
       for each row execute function public.bookings_block_tour_reschedule();
+  end if;
+end;
+$$;
+
+-- 12) SEGURIDAD (dic 2026) ---------------------------------------------------
+-- Funciones con la ruta de búsqueda fija (que nadie pueda "disfrazar" una tabla)
+alter function public.bookings_set_confirmed_at() set search_path = public, pg_temp;
+alter function public.bookings_block_tour_reschedule() set search_path = public, pg_temp;
+alter function public.party_line_es(integer, integer) set search_path = public, pg_temp;
+
+-- Freno contra citas falsas en masa: máximo 40 citas (o reservas de tour) nuevas por negocio cada
+-- 10 minutos, y máximo 20 servicios por cita. La pantalla muestra "Están entrando muchas citas...".
+-- Se agrega al principio de las dos funciones que crean citas; se puede correr varias veces.
+create index if not exists bookings_business_created_idx on public.bookings (business_id, created_at desc);
+
+do $$
+declare
+  d text;
+  anchor text := E'    raise exception ''business_not_found'';\n  end if;';
+begin
+  d := pg_get_functiondef('public.create_booking(uuid,text,text,uuid[],date,text,uuid,boolean,uuid)'::regprocedure);
+  if position('rate_limited' in d) = 0 then
+    if position(anchor in d) = 0 then
+      raise exception 'No encontre el punto de insercion en create_booking';
+    end if;
+    d := replace(d, anchor, anchor || E'\n\n'
+      || E'  if cardinality(coalesce(p_service_ids, ''{}''::uuid[])) > 20 then\n'
+      || E'    raise exception ''invalid_services'';\n'
+      || E'  end if;\n\n'
+      || E'  -- Freno anti-abuso: maximo 40 citas nuevas por negocio cada 10 minutos\n'
+      || E'  if (select count(*) from public.bookings b0 where b0.business_id = p_business and b0.created_at > now() - interval ''10 minutes'') >= 40 then\n'
+      || E'    raise exception ''rate_limited'';\n'
+      || E'  end if;');
+    execute d;
+  end if;
+
+  d := pg_get_functiondef('public.create_tour_booking(uuid,text,text,uuid,integer,integer,boolean)'::regprocedure);
+  if position('rate_limited' in d) = 0 then
+    if position(anchor in d) = 0 then
+      raise exception 'No encontre el punto de insercion en create_tour_booking';
+    end if;
+    d := replace(d, anchor, anchor || E'\n\n'
+      || E'  -- Freno anti-abuso: maximo 40 reservas nuevas por negocio cada 10 minutos\n'
+      || E'  if (select count(*) from public.bookings b0 where b0.business_id = p_business and b0.created_at > now() - interval ''10 minutes'') >= 40 then\n'
+      || E'    raise exception ''rate_limited'';\n'
+      || E'  end if;');
+    execute d;
   end if;
 end;
 $$;

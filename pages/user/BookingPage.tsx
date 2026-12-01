@@ -355,6 +355,8 @@ const BookingPage: React.FC = () => {
             `Ya tienes ${max === 1 ? '1 cita próxima' : `${max} citas próximas`} con este número, que es el máximo. ` +
             'Cancela una en "Mis reservas" o espera a que pase.'
           );
+        } else if (code === 'rate_limited') {
+          setFormError('Están entrando muchas citas en este momento. Espera unos minutos e intenta de nuevo.');
         } else {
           setFormError('No pudimos guardar tu cita. Revisa tu internet e intenta de nuevo.');
         }
