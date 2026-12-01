@@ -2244,3 +2244,14 @@ $$;
 --     to anon, authenticated;
 --   grant execute on function public.create_tour_booking(uuid, text, text, uuid, integer, integer, boolean)
 --     to anon, authenticated;
+
+
+-- =====================================================================
+-- 14) ÍNDICES PARA LAS SEDES (location_id)
+-- =====================================================================
+-- Hacen más rápido borrar o consultar una sede cuando ya hay muchas citas, servicios o salidas.
+-- Es seguro repetirlo.
+create index if not exists bookings_location_idx      on public.bookings (location_id);
+create index if not exists departures_location_idx    on public.departures (location_id);
+create index if not exists professionals_location_idx on public.professionals (location_id);
+create index if not exists services_location_idx      on public.services (location_id);

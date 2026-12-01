@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
+import './index.css';
 import { captureAuthRedirect } from './services/supabase';
 
 // Si se llegó desde el enlace del correo de contraseña, se atiende antes de abrir la app
