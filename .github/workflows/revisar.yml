@@ -19,3 +19,5 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      # Las etiquetas de vista previa de cada negocio las cambia worker/index.js; esto avisa si se rompen
+      - run: node worker/probar.mjs

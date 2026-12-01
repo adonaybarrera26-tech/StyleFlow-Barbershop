@@ -3,8 +3,14 @@
   // "npm run build" y sube la carpeta dist. El nombre de abajo debe ser igual al nombre del proyecto en Cloudflare.
   "name": "balamlogic-app",
   "compatibility_date": "2026-11-28",
+  // El Worker (worker/index.js) cambia el título, la descripción y la imagen de cada negocio cuando se comparte su enlace
+  "main": "worker/index.js",
   "assets": {
     "directory": "./dist",
+    // Los archivos de la página los entrega Cloudflare; el Worker los pide por este nombre
+    "binding": "ASSETS",
+    // Todas las visitas pasan primero por el Worker (él deja pasar los archivos sin tocarlos)
+    "run_worker_first": true,
     // Las direcciones que no son archivos (por ejemplo /demo-spa/booking) abren index.html y la app decide qué mostrar
     "not_found_handling": "single-page-application"
   }
