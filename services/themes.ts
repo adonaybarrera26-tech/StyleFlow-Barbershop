@@ -11,7 +11,7 @@ import { getCategory } from './categories';
 //   amber-500 = color principal         black = texto sobre el color principal
 // (los nombres "slate" y "amber" son heredados del diseño original de la barbería).
 
-export type ThemeKey = 'barberia' | 'spa' | 'clinica' | 'natural' | 'esencia' | 'tinta' | 'lente';
+export type ThemeKey = 'barberia' | 'spa' | 'clinica' | 'natural' | 'esencia' | 'tinta' | 'lente' | 'balam';
 export type HeroArt = 'vinyl' | 'ripple' | 'tooth' | 'plate' | 'logo' | 'skyline';
 
 type Ramp = Record<50 | 100 | 200 | 300 | 400 | 500 | 600 | 700 | 800 | 900, string>;
@@ -378,12 +378,53 @@ export const THEMES: Record<ThemeKey, ThemePreset> = {
     leadFont: 'var(--font-body)',
     logo: { radius: '9999px', ring: '0 0 0 1px rgb(var(--accent-500) / 0.7)' },
   },
+
+  // Portada de la plataforma (app.balamlogic.com sin negocio): los colores del logo de Balam Logic.
+  // Azul marino #071627, cian #19D3E6 y Montserrat, igual que balamlogic.com. No es un look para negocios.
+  balam: {
+    key: 'balam',
+    label: 'Balam Logic',
+    mode: 'dark',
+    surface: {
+      50: '#F3F8FC', 100: '#EAF6FB', 200: '#C9D9E8', 300: '#AFC3D6', 400: '#93A9BF', 500: '#5E7893',
+      600: '#3A5470', 700: '#1C3958', 800: '#12314F', 900: '#0A1E33', 950: '#071627',
+    },
+    accent: {
+      50: '#E8FBFD', 100: '#C6F5FA', 200: '#9EEFF7', 300: '#7FE9F5', 400: '#4DDEEE',
+      500: '#19D3E6', 600: '#12B6C9', 700: '#0E9BB5', 800: '#0B6F80', 900: '#07434E',
+    },
+    ink: '#FFFFFF',
+    fonts: {
+      display: "'Montserrat', system-ui, sans-serif",
+      body: "'Montserrat', system-ui, sans-serif",
+      href: 'https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap',
+    },
+    radius: { lg: '0.5rem', xl: '0.75rem', '2xl': '1rem', '3xl': '1.25rem' },
+    caps: false,
+    headingWeight: 800,
+    headingLeading: 1.05,
+    hard: false,
+    ticker: { bg: 'rgb(var(--accent-500))', fg: 'rgb(var(--on-accent))', border: '0', style: 'normal', size: '0.9rem', tracking: '0.04em', family: 'var(--font-display)' },
+    pole: 'linear-gradient(135deg, rgb(var(--accent-700)) 0%, rgb(var(--accent-500)) 100%)',
+    grain: 0,
+    stamp: 'var(--accent-500)',
+    art: ['rgb(var(--accent-500))', 'rgb(var(--accent-300))', '#071627'],
+    bgImage: 'radial-gradient(80% 45% at 50% -8%, rgb(var(--accent-500) / 0.16) 0%, transparent 70%), radial-gradient(60% 40% at 100% 100%, rgb(var(--slate-800) / 0.7) 0%, transparent 70%)',
+    glass: true,
+    ornament: false,
+    btnGradient: 'none',
+    leadFont: 'var(--font-body)',
+    logo: { radius: '0.625rem', ring: '0 0 0 1px rgb(var(--accent-500) / 0.3)' },
+  },
 };
 
 export const DEFAULT_THEME: ThemeKey = 'barberia';
 
 // Look de las pantallas que no son de un negocio (portada de la plataforma, errores)
 export const DEFAULT_LOOK = { theme: DEFAULT_THEME, category: 'barberia', brandColor: '' };
+
+// Look de la portada de la plataforma (pages/Welcome.tsx)
+export const PLATFORM_LOOK = { theme: 'balam', category: 'otro', brandColor: '' };
 
 // Tema de un negocio: el que se eligió para él o, si no, el de su giro
 export const resolveThemeKey = (business: Pick<Business, 'theme' | 'category'>): ThemeKey => {
