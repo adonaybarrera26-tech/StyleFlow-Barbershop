@@ -57,6 +57,7 @@ export interface DemoBusiness {
   slug: string;
   name: string;
   kind: string;
+  real?: boolean; // negocio real (no demo): en la portada lleva la etiqueta "Cliente real"
 }
 
 // Plan Completa: con agenda (los clientes reservan solos)
@@ -67,7 +68,7 @@ export const DEMO_BUSINESSES: DemoBusiness[] = [
   { slug: 'demo-nutriologo', name: 'Raíz Nutrición', kind: 'Nutriólogo' },
   { slug: 'demo-pole', name: 'Pole Essence', kind: 'Estudio de pole' },
   { slug: 'demo-tattoo', name: 'Tinta Viva Tattoo', kind: 'Estudio de tatuajes' },
-  { slug: 'mexico-a-traves-de-una-lente', name: 'México a través de una lente', kind: 'Tours y recorridos' },
+  { slug: 'mexico-a-traves-de-una-lente', name: 'México a través de una lente', kind: 'Tours y recorridos', real: true },
 ];
 
 // Plan Básica: sin agenda (datos de contacto, servicios con precios, promos y QR)
