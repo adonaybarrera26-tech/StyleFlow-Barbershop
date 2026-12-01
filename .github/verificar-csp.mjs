@@ -67,6 +67,26 @@ for (const url of PAGES) {
   const r = await page.evaluate(() => ({ csp: window.__csp, inline: !!window.__inline }));
   log(`CONTROL script en línea: se ejecutó=${r.inline} bloqueos=${JSON.stringify(r.csp)}  (debe ser false y con bloqueo)`);
 
+  // 3b) Turnstile como lo carga la app (script con ?render=explicit y el widget en un div)
+  const turnstile = await page.evaluate(async () => {
+    window.__csp.length = 0;
+    const errores = [];
+    window.addEventListener('error', e => errores.push(String(e.message).slice(0, 120)));
+    await new Promise((ok, fallo) => {
+      const s = document.createElement('script');
+      s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      s.async = true; s.defer = true; s.onload = ok; s.onerror = () => fallo(new Error('no cargo'));
+      document.head.appendChild(s);
+    }).catch(e => errores.push(e.message));
+    if (!window.turnstile) return { cargo: false, errores, csp: window.__csp };
+    const caja = document.createElement('div');
+    document.body.appendChild(caja);
+    window.turnstile.render(caja, { sitekey: '0x4AAAAAAGbXadbFRXxn1oOi', size: 'normal', callback: () => {}, 'error-callback': () => true });
+    await new Promise(r => setTimeout(r, 6000));
+    return { cargo: true, iframes: [...document.querySelectorAll('iframe')].map(i => i.src.slice(0, 70)), errores, csp: window.__csp };
+  });
+  log(`TURNSTILE bajo el CSP nuevo: ${JSON.stringify(turnstile)}`);
+
   // 4) Ventana de impresión como la que arma la app: document.write con <style>, sin <script>
   const resultado = await page.evaluate(async () => {
     const w = window.open('', '_blank');
