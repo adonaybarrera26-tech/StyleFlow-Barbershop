@@ -135,4 +135,4 @@ export const SUPABASE_CONFIG = {
 // La llave del sitio es pública (la ve cualquier navegador); el secreto vive solo en Supabase
 // (secreto TURNSTILE_SECRET_KEY de la función supabase/functions/reservar).
 // Vacía = sin CAPTCHA: la reserva llama directo a la base de datos, como antes.
-export const TURNSTILE_SITE_KEY = '';
+export const TURNSTILE_SITE_KEY = '0x4AAAAAAGbXadbFRXxn1oOi';
