@@ -383,29 +383,40 @@ const randomFolio = (taken: Set<string>): string => {
   return Math.random().toString(36).slice(2, 7).toUpperCase();
 };
 
+// Con CAPTCHA (captchaToken), la reserva pasa por la función reservar de Supabase, que confirma el token
+// con Cloudflare Turnstile y llama a la base de datos; sin token, llama directo a la base de datos.
+const callBookingRpc = (
+  kind: 'booking' | 'tour',
+  rpc: 'create_booking' | 'create_tour_booking',
+  params: Record<string, unknown>,
+  captchaToken?: string
+): Promise<string> =>
+  captchaToken
+    ? supabaseRequest<string>('/functions/v1/reservar', { method: 'POST', body: { kind, token: captchaToken, args: params } })
+    : supabaseRequest<string>(`/rest/v1/rpc/${rpc}`, { method: 'POST', body: params });
+
 // waiverAccepted: el cliente marcó que acepta el deslinde (el servidor lo exige si el negocio lo pide)
+// captchaToken: la comprobación de Turnstile (solo cuando el CAPTCHA está activo)
 // Regresa el id de la cita y su folio (el folio queda vacío si no se pudo leer; la cita sí se guardó).
 export const createBooking = async (
   businessId: string,
   booking: Omit<Booking, 'id' | 'createdAt'>,
-  waiverAccepted = false
+  waiverAccepted = false,
+  captchaToken?: string
 ): Promise<{ id: string; folio?: string }> => {
   if (isSupabaseEnabled()) {
     // El precio y la duración los calcula el servidor a partir de los servicios elegidos
-    const id = await supabaseRequest<string>('/rest/v1/rpc/create_booking', {
-      method: 'POST',
-      body: {
-        p_business: businessId,
-        p_name: booking.customerName,
-        p_phone: booking.customerPhone,
-        p_service_ids: booking.selectedServices.map(s => s.id),
-        p_date: toDateString(new Date(booking.date)),
-        p_time_slot: booking.timeSlot,
-        p_location: booking.locationId || null,
-        p_waiver: waiverAccepted,
-        p_professional: booking.professionalId || null
-      }
-    });
+    const id = await callBookingRpc('booking', 'create_booking', {
+      p_business: businessId,
+      p_name: booking.customerName,
+      p_phone: booking.customerPhone,
+      p_service_ids: booking.selectedServices.map(s => s.id),
+      p_date: toDateString(new Date(booking.date)),
+      p_time_slot: booking.timeSlot,
+      p_location: booking.locationId || null,
+      p_waiver: waiverAccepted,
+      p_professional: booking.professionalId || null
+    }, captchaToken);
     // El folio lo genera la base de datos: se lee de la cita recién creada
     let folio: string | undefined;
     try {
@@ -850,21 +861,19 @@ export const deleteDeparture = async (businessId: string, id: string): Promise<v
 export const createTourBooking = async (
   businessId: string,
   data: { customerName: string; customerPhone: string; departure: Departure; tour: Service; adults: number; children: number },
-  waiverAccepted = false
+  waiverAccepted = false,
+  captchaToken?: string
 ): Promise<{ id: string; folio?: string }> => {
   if (isSupabaseEnabled()) {
-    const id = await supabaseRequest<string>('/rest/v1/rpc/create_tour_booking', {
-      method: 'POST',
-      body: {
-        p_business: businessId,
-        p_name: data.customerName,
-        p_phone: data.customerPhone,
-        p_departure: data.departure.id,
-        p_adults: data.adults,
-        p_children: data.children,
-        p_waiver: waiverAccepted
-      }
-    });
+    const id = await callBookingRpc('tour', 'create_tour_booking', {
+      p_business: businessId,
+      p_name: data.customerName,
+      p_phone: data.customerPhone,
+      p_departure: data.departure.id,
+      p_adults: data.adults,
+      p_children: data.children,
+      p_waiver: waiverAccepted
+    }, captchaToken);
     let folio: string | undefined;
     try {
       const mine = await getMyBookings(businessId, data.customerPhone);

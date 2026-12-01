@@ -130,3 +130,9 @@ export const SUPABASE_CONFIG = {
   url: 'https://hiyxtvjgcycltbmusfem.supabase.co',
   anonKey: 'sb_publishable_CCzzeqXSqsGYiy9VZuanHA_yn62TZqY' // Llave pública (publishable)
 };
+
+// CAPTCHA de Cloudflare Turnstile en las pantallas de reservar (frena las citas falsas hechas por scripts).
+// La llave del sitio es pública (la ve cualquier navegador); el secreto vive solo en Supabase
+// (secreto TURNSTILE_SECRET_KEY de la función supabase/functions/reservar).
+// Vacía = sin CAPTCHA: la reserva llama directo a la base de datos, como antes.
+export const TURNSTILE_SITE_KEY = '';
