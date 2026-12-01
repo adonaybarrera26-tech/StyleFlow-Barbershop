@@ -200,8 +200,10 @@ const AdminDepartures: React.FC<Props> = ({ businessId, businessName, tours, loc
       <body><h1>${escapeHtml(tourName(d.serviceId))}</h1>
       <p>${escapeHtml(businessName)} · ${escapeHtml(longDate(d, 'es'))} · ${escapeHtml(formatTime(d.timeSlot))}${placeName(d) ? ` · ${escapeHtml(placeName(d))}` : ''} · ${d.seatsTaken} de ${d.capacity} lugares</p>
       <table><thead><tr><th></th><th>Folio</th><th>Nombre</th><th>Celular</th><th>Personas</th><th>Total</th><th>Estado</th></tr></thead><tbody>${rows || '<tr><td colspan="7">Sin reservas</td></tr>'}</tbody></table>
-      <script>window.onload=()=>window.print()</script></body></html>`);
+      </body></html>`);
     w.document.close();
+    // La política de seguridad no deja correr scripts dentro de la ventana nueva: la impresión se pide desde aquí
+    setTimeout(() => { w.focus(); w.print(); }, 300);
   };
 
   const input = 'w-full p-3 bg-slate-950 border border-slate-700 rounded-lg text-white focus:border-amber-500 outline-none';

@@ -259,14 +259,12 @@ const AdminDashboard: React.FC = () => {
                           </div>
                       `;
                   }).join('')}
-
-                  <script>
-                      window.onload = function() { window.print(); }
-                  </script>
               </body>
               </html>
           `);
           printWindow.document.close();
+          // La política de seguridad no deja correr scripts dentro de la ventana nueva: la impresión se pide desde aquí
+          setTimeout(() => { printWindow.focus(); printWindow.print(); }, 300);
       }
   };
 
