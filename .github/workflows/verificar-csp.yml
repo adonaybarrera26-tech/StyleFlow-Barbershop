@@ -1,0 +1,33 @@
+name: Verificar CSP (temporal)
+
+# TEMPORAL: solo vive en la rama verificar-csp. No se une a main.
+on:
+  push:
+    branches: [verificar-csp]
+
+permissions:
+  contents: read
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: nuevo
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci && npm run build
+        working-directory: nuevo
+      - name: Instalar Playwright
+        run: |
+          mkdir tools && cd tools
+          npm init -y >/dev/null
+          npm i playwright
+          npx playwright install --with-deps chromium
+          cp ../nuevo/.github/verificar-csp.mjs .
+      - name: Verificar
+        working-directory: tools
+        run: node verificar-csp.mjs
