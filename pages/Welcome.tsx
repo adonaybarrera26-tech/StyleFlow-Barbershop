@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useLayoutEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { DEMO_BUSINESSES, DEMO_BUSINESSES_BASICA, PLATFORM, DemoBusiness } from '../constants';
+import { applyTheme, DEFAULT_LOOK, PLATFORM_LOOK } from '../services/themes';
 
 // Portada general: se ve al abrir el sitio sin el nombre de un negocio.
 // La ven dos tipos de personas: dueños de negocio que quieren ver la app (los ejemplos)
@@ -102,7 +103,7 @@ const DemoCard: React.FC<{ demo: DemoBusiness }> = ({ demo }) => (
           <p className="font-semibold leading-snug text-white">{demo.name}</p>
           <p className="text-sm text-slate-400">
             {demo.kind}
-            {demo.real && <span className="ml-2 rounded-full bg-amber-500 px-2 py-0.5 text-xs font-bold text-black sm:hidden">Cliente real</span>}
+            {demo.real && <span className="ml-2 inline-block whitespace-nowrap rounded-full bg-amber-500 px-2 py-0.5 text-xs font-bold text-black sm:hidden">Cliente real</span>}
           </p>
         </div>
         <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-amber-500">
@@ -114,6 +115,14 @@ const DemoCard: React.FC<{ demo: DemoBusiness }> = ({ demo }) => (
 );
 
 const Welcome: React.FC = () => {
+  // Esta página lleva los colores de Balam Logic (azul marino, cian y Montserrat); al salir se regresa al look base
+  useLayoutEffect(() => {
+    applyTheme(PLATFORM_LOOK);
+    return () => {
+      applyTheme(DEFAULT_LOOK);
+    };
+  }, []);
+
   const [params, setParams] = useSearchParams();
   // El plan se guarda en la dirección (?plan=basica) para poder mandar el enlace directo
   const planId: PlanId = params.get('plan') === 'basica' ? 'basica' : 'completa';
@@ -128,12 +137,22 @@ const Welcome: React.FC = () => {
 
   return (
     <div className="min-h-screen text-slate-200">
-      {/* Encabezado */}
-      <header className="border-b border-slate-800">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-5 py-4">
-          <span className="font-display text-xl uppercase tracking-wide text-white">
-            {PLATFORM.name || 'Citas en línea'}
-          </span>
+      {/* Encabezado con el logo de Balam Logic (jaguar y nombre, como en balamlogic.com) */}
+      <header className="glass-bar sticky top-0 z-30 border-b border-slate-800">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-5 py-3">
+          <a href={PLATFORM.url || '/'} className="flex items-center gap-3" aria-label={PLATFORM.name || 'Inicio'}>
+            <img
+              src={`${BASE}brand/jaguar.webp`}
+              alt=""
+              width={40}
+              height={41}
+              className="h-10 w-10 rounded-lg object-cover ring-1 ring-amber-500/30"
+            />
+            <span className="leading-none">
+              <span className="block text-lg font-extrabold text-amber-500">Balam</span>
+              <span className="mt-0.5 block text-[0.6rem] font-semibold tracking-[0.42em] text-white">LOGIC</span>
+            </span>
+          </a>
           {PLATFORM.name && (
             <a href={PLATFORM.url} className="text-sm font-semibold text-amber-500 hover:underline">
               Ir al sitio
@@ -148,7 +167,9 @@ const Welcome: React.FC = () => {
           <p className="mb-4 inline-block rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-1 text-xs font-bold uppercase tracking-widest text-amber-400">
             Web app de citas
           </p>
-          <h1 className="text-5xl leading-none text-white sm:text-7xl">Citas en línea</h1>
+          <h1 className="text-[2.6rem] leading-tight text-white sm:text-7xl">
+            Citas <span className="text-amber-500">en línea</span>
+          </h1>
           <p className="mx-auto mt-5 max-w-xl text-lg leading-relaxed text-slate-300">
             Así se ve la página de reservas de un negocio. Abre un ejemplo y pruébala como si fueras su cliente.
           </p>
