@@ -1,0 +1,47 @@
+name: Comparar estilos (temporal)
+
+# TEMPORAL: solo vive en la rama verificar-tailwind. Construye la app vieja (main) y la nueva (PR 42),
+# abre las mismas páginas en las dos y cuenta cuántos pixeles cambian. No se une a main.
+on:
+  push:
+    branches: [verificar-tailwind]
+
+permissions:
+  contents: read
+
+jobs:
+  comparar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: nuevo
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: viejo
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Construir la app nueva
+        run: npm ci && npm run build
+        working-directory: nuevo
+      - name: Construir la app vieja
+        run: npm ci && npm run build
+        working-directory: viejo
+      - name: Instalar herramientas de captura
+        run: |
+          mkdir tools && cd tools
+          npm init -y >/dev/null
+          npm i playwright pixelmatch@5.3.0 pngjs
+          npx playwright install --with-deps chromium
+          cp ../nuevo/.github/comparar.mjs .
+      - name: Comparar
+        working-directory: tools
+        run: node comparar.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: comparacion
+          path: tools/out
