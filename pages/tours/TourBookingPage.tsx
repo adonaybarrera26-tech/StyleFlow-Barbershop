@@ -9,6 +9,7 @@ import { assetUrl } from '../../services/themes';
 import {
   dateBlock,
   formatDuration,
+  formatAmount,
   formatPrice,
   formatSlot,
   longDate,
@@ -326,7 +327,7 @@ const TourBookingPage: React.FC = () => {
         {departure.note && <p className="text-sm text-amber-300">{departure.note}</p>}
         <div className="flex items-center justify-between border-t border-dashed border-slate-700 pt-3">
           <span className="text-sm text-slate-400">{tr('Total', 'Total')}</span>
-          <span className="font-display text-3xl text-amber-400">{formatPrice(total, language)}</span>
+          <span className="font-display text-3xl text-amber-400">{formatAmount(total)} <span className="exif align-top text-[11px] text-slate-400">MXN</span></span>
         </div>
       </div>
     </div>
@@ -388,8 +389,8 @@ const TourBookingPage: React.FC = () => {
                   <span className="flex flex-1 flex-col p-4">
                     <span className="font-display text-2xl leading-tight text-white">{pick(s.title, s.titleEn)}</span>
                     <span className="exif mt-1 text-[11px] text-slate-400">
-                      {formatDuration(s.durationMinutes)} · {formatPrice(s.price, 'es')}
-                      {s.childPrice != null ? ` · ${tr('niño', 'child')} ${formatPrice(s.childPrice, 'es')}` : ''}
+                      {formatDuration(s.durationMinutes)} · {formatPrice(s.price)}
+                      {s.childPrice != null ? ` · ${tr('niño', 'child')} ${formatPrice(s.childPrice)}` : ''}
                     </span>
                     <span className={`mt-3 text-xs font-semibold ${count > 0 ? 'text-amber-400' : 'text-slate-500'}`}>
                       {count > 0
@@ -467,7 +468,7 @@ const TourBookingPage: React.FC = () => {
           </p>
           <Counter
             label={tr('Adultos', 'Adults')}
-            price={formatPrice(tour.price, language)}
+            price={formatPrice(tour.price)}
             value={adults}
             min={hasChildTicket ? 0 : 1}
             canAdd={party < maxParty}
@@ -479,7 +480,7 @@ const TourBookingPage: React.FC = () => {
             <Counter
               label={tr('Niños', 'Children')}
               hint={tour.childLabel || undefined}
-              price={formatPrice(tour.childPrice || 0, language)}
+              price={formatPrice(tour.childPrice || 0)}
               value={children}
               min={0}
               canAdd={party < maxParty}
@@ -494,7 +495,7 @@ const TourBookingPage: React.FC = () => {
             disabled={party < 1 || party > maxParty}
             className="sticker flex w-full items-center justify-center gap-2 rounded-xl bg-amber-500 py-4 font-display text-2xl uppercase tracking-wider text-black hover:bg-amber-400 disabled:opacity-40"
           >
-            {tr('Continuar', 'Continue')} · {formatPrice(total, 'es')}
+            {tr('Continuar', 'Continue')} · {formatPrice(total)}
           </button>
         </div>
       )}

@@ -48,11 +48,12 @@ export const formatSlot = (slot: string, lang: Lang): string => {
   return `${hour12}:${String(m).padStart(2, '0')} ${suffix}`;
 };
 
-// "$200" en pesos (en inglés se aclara MXN)
-export const formatPrice = (amount: number, lang: Lang): string => {
-  const text = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 }).format(amount);
-  return lang === 'en' ? `${text} MXN` : text;
-};
+// "$200": solo la cantidad, sin moneda
+export const formatAmount = (amount: number): string =>
+  new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 }).format(amount);
+
+// "$200 MXN": siempre se aclara la moneda, en español y en inglés
+export const formatPrice = (amount: number): string => `${formatAmount(amount)} MXN`;
 
 // "2 h", "1 h 30 min"
 export const formatDuration = (minutes: number): string => {
