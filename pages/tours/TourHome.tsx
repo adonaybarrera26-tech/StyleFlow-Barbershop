@@ -9,6 +9,7 @@ import { buildWhatsAppLink, buildCallLink, buildMapsLink } from '../../services/
 import {
   dateBlock,
   formatDuration,
+  formatAmount,
   formatPrice,
   formatSlot,
   meetingPoint,
@@ -71,6 +72,13 @@ const TourCover: React.FC<{ tour: Service; index: number; total: number }> = ({ 
       {String(index + 1).padStart(2, '0')} / {String(total).padStart(2, '0')}
     </span>
   </div>
+);
+
+// Precio grande: la cantidad en grande y "MXN" chiquito al lado, para que no desacomode
+const BigPrice = ({ amount, className }: { amount: number; className: string }) => (
+  <p className={className}>
+    {formatAmount(amount)} <span className="exif align-top text-[11px] text-slate-400">MXN</span>
+  </p>
 );
 
 const TourHome: React.FC = () => {
@@ -191,7 +199,7 @@ const TourHome: React.FC = () => {
               </div>
               <div>
                 <dt>{tr('DESDE', 'FROM')}</dt>
-                <dd className="mt-1 font-display text-3xl text-white">{formatPrice(minPrice, 'es')}</dd>
+                <BigPrice amount={minPrice} className="mt-1 font-display text-3xl text-white" />
               </div>
               <div>
                 <dt>{tr('DURACIÓN', 'LENGTH')}</dt>
@@ -227,8 +235,9 @@ const TourHome: React.FC = () => {
             </div>
           ) : (
             <div className="-mx-4 mt-6 overflow-x-auto px-4 pb-2 md:mx-0 md:px-0 [scrollbar-width:thin]">
-              <div className="film-strip h-3 min-w-max bg-amber-500/90" aria-hidden="true" />
-              <ul className="flex min-w-max gap-3 bg-amber-500/90 px-3 py-1">
+              <div className="w-max min-w-full">
+              <div className="film-strip h-3 bg-amber-500/90" aria-hidden="true" />
+              <ul className="flex gap-3 bg-amber-500/90 px-3 py-1">
                 {upcoming.map(d => {
                   const tour = tourById.get(d.serviceId)!;
                   const block = dateBlock(d, language);
@@ -259,7 +268,7 @@ const TourHome: React.FC = () => {
                           <SeatBar departure={d} />
                           <div className="flex items-center justify-between text-xs">
                             <span className={`font-semibold ${levelColor[seatLevel(d)]}`}>{seatText(d, language)}</span>
-                            <span className="font-bold text-amber-400">{formatPrice(tour.price, 'es')}</span>
+                            <span className="font-bold text-amber-400">{formatPrice(tour.price)}</span>
                           </div>
                         </div>
                       </Link>
@@ -267,7 +276,8 @@ const TourHome: React.FC = () => {
                   );
                 })}
               </ul>
-              <div className="film-strip h-3 min-w-max bg-amber-500/90" aria-hidden="true" />
+              <div className="film-strip h-3 bg-amber-500/90" aria-hidden="true" />
+              </div>
             </div>
           )}
         </section>
@@ -338,12 +348,12 @@ const TourHome: React.FC = () => {
                         <div className="flex gap-6">
                           <div>
                             <p className="exif text-[10px] text-slate-500">{tr('ADULTO', 'ADULT')}</p>
-                            <p className="font-display text-3xl leading-none text-amber-400">{formatPrice(tour.price, 'es')}</p>
+                            <BigPrice amount={tour.price} className="font-display text-3xl leading-none text-amber-400" />
                           </div>
                           {tour.childPrice != null && (
                             <div>
                               <p className="exif text-[10px] text-slate-500">{tr('NIÑO', 'CHILD')}{tour.childLabel ? ` · ${tour.childLabel}` : ''}</p>
-                              <p className="font-display text-3xl leading-none text-amber-400">{formatPrice(tour.childPrice, 'es')}</p>
+                              <BigPrice amount={tour.childPrice} className="font-display text-3xl leading-none text-amber-400" />
                             </div>
                           )}
                         </div>
