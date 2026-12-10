@@ -1,12 +1,16 @@
 // MCP de DEMO de Balam Logic.
 //
-// Qué es: un servidor MCP (Model Context Protocol) de solo lectura que deja a Claude, ChatGPT u otra IA
-// consultar la agenda, ventas y clientes de UN negocio de prueba: "StyleFlow Barbería" (slug demo-barberia).
+// Qué es: un servidor MCP (Model Context Protocol) que deja a Claude, ChatGPT u otra IA consultar la agenda,
+// ventas y clientes de UN negocio de prueba, "StyleFlow Barbería" (slug demo-barberia), y cancelar o reagendar
+// sus citas como lo haría el dueño desde el panel.
 //
 // Por qué así:
 // - Está amarrado a un solo negocio (BUSINESS_ID fijo). Ninguna herramienta recibe un negocio como dato,
 //   así que nadie puede pedir datos de otro cliente.
-// - Solo lee. No crea, cambia ni borra nada.
+// - Casi todo solo lee. Las dos acciones (cancelar_cita y reagendar_cita) usan las mismas funciones de la base
+//   que el panel (cancel_booking_core y reschedule_booking_core): mismas reglas de horario y agenda, mismo folio
+//   y aviso al Telegram del negocio ("desde la IA"). Van marcadas como acciones para que la IA pida permiso.
+//   No crean citas nuevas ni tocan otros datos.
 // - Los teléfonos de los clientes salen ocultos (solo los últimos 4 dígitos).
 // - Se publica SIN verificación JWT porque los conectores de IA llaman a la URL sin llave de Supabase.
 //   La versión para clientes reales llevará inicio de sesión (OAuth) y filtrará por el negocio de quien entra.
@@ -24,13 +28,19 @@ const BUSINESS_ID = 'f28fdec4-44e3-49f4-b832-e0caf3c1024b'; // StyleFlow Barber�
 const SUPPORTED_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const DEFAULT_VERSION = '2025-06-18';
 
-const SERVER_INFO = { name: 'balam-logic-demo', title: 'Balam Logic · Demo barbería', version: '0.1.0' };
+const SERVER_INFO = { name: 'balam-logic-demo', title: 'Balam Logic · Demo barbería', version: '0.2.0' };
+
+// Dirección de la web app de citas (para el enlace del mensaje al cliente)
+const APP_URL = 'https://app.balamlogic.com';
 
 const INSTRUCTIONS =
   'Este conector es una DEMO de Balam Logic con datos de ejemplo de "StyleFlow Barbería". ' +
   'Todas las fechas y horas son de la Ciudad de México; usa info_negocio para saber la fecha de hoy antes de ' +
   'interpretar "hoy", "mañana" o "esta semana". Los ingresos son estimados con el precio de las citas reservadas. ' +
-  'Los teléfonos de clientes salen ocultos. Contesta en español, breve y en el tono de un asistente del dueño.';
+  'Los teléfonos de clientes salen ocultos. Contesta en español, breve y en el tono de un asistente del dueño. ' +
+  'Puedes cancelar y reagendar citas por folio (ver_agenda da el folio). Antes de hacerlo, confirma con el usuario ' +
+  'qué cita es (cliente, día y hora) y, al reagendar, el horario nuevo; usa horarios_disponibles para proponer horas. ' +
+  'Después dale el mensaje de WhatsApp para el cliente que regresa la herramienta.';
 
 const CORS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
@@ -40,6 +50,7 @@ const CORS: Record<string, string> = {
 };
 
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
 // ---------- utilidades ----------
 
@@ -68,13 +79,22 @@ const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 const fromMin = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
 const norm = (s: string) =>
-  s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+  s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
 const maskPhone = (p: string) => (p ? `termina en ${p.slice(-4)}` : '');
 
 const fechaLarga = (date: string) => `${DIAS[dow(date)]} ${date}`;
 
+// Para los mensajes al cliente: "lunes 14 de diciembre" y "3:30 p.m."
+const fechaTexto = (date: string) => `${DIAS[dow(date)]} ${Number(date.slice(8, 10))} de ${MESES[Number(date.slice(5, 7)) - 1]}`;
+const hora12 = (t: string) => {
+  const h = Number(t.slice(0, 2));
+  return `${h % 12 === 0 ? 12 : h % 12}:${t.slice(3, 5)} ${h < 12 ? 'a.m.' : 'p.m.'}`;
+};
+
 class ToolError extends Error {}
+// Error que regresa la base de datos (el mensaje es el código, por ejemplo slot_taken)
+class DbError extends Error {}
 
 // ---------- datos (siempre filtrados por BUSINESS_ID) ----------
 
@@ -90,10 +110,31 @@ async function rest(path: string): Promise<any[]> {
   return await res.json();
 }
 
+// Llama a una función de la base (solo cancel_booking_core y reschedule_booking_core, siempre con BUSINESS_ID)
+async function rpc(fn: string, body: Record<string, unknown>): Promise<any> {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
+    method: 'POST',
+    headers: { ...serviceHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const text = await res.text();
+  let data: any = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = text;
+  }
+  if (!res.ok) {
+    const code = data && typeof data === 'object' && typeof data.message === 'string' ? data.message : '';
+    throw code ? new DbError(code) : new Error(`database ${res.status}`);
+  }
+  return data;
+}
+
 const B = `business_id=eq.${BUSINESS_ID}`;
 
 const loadBusiness = async () =>
-  (await rest(`businesses?id=eq.${BUSINESS_ID}&select=name,category,tagline,address,display_phone`))[0] ?? {};
+  (await rest(`businesses?id=eq.${BUSINESS_ID}&select=name,slug,category,tagline,address,display_phone`))[0] ?? {};
 const loadSettings = async () =>
   (await rest(`settings?${B}&select=work_start,work_end,break_start,break_end,off_days,slot_interval`))[0] ?? {
     work_start: '10:00', work_end: '20:00', break_start: null, break_end: null, off_days: [0], slot_interval: 30,
@@ -147,6 +188,69 @@ function dateRange(desde: unknown, hasta: unknown, maxDays: number) {
   return { desde: d, hasta: h };
 }
 
+// ---------- acciones: cancelar y reagendar ----------
+
+const BOOKING_FIELDS =
+  'id,booking_date,time_slot,customer_name,customer_phone,services,total_price,total_duration,status,folio,professional_id,location_id,departure_id';
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const firstName = (name: string) => String(name ?? '').trim().split(/\s+/)[0];
+
+// Todos los profesionales (también los ocultos), para poner nombre a citas viejas
+const loadProNames = async () =>
+  new Map<string, string>((await rest(`professionals?${B}&select=id,name`)).map((p) => [p.id, p.name]));
+
+const hasTelegram = async () => (await rest(`notify_chats?${B}&select=id&limit=1`)).length > 0;
+const telegramNote = (on: boolean) =>
+  on ? 'Le llegó el aviso al Telegram del negocio.' : 'El negocio no tiene Telegram conectado: no hubo aviso automático.';
+
+// Cita de hoy en adelante por su folio (el folio es único dentro del negocio)
+async function findUpcomingByFolio(folio: unknown) {
+  if (typeof folio !== 'string' || !/^[A-Za-z0-9]{2,8}$/.test(folio.trim())) {
+    throw new ToolError('Escribe el folio de la cita (por ejemplo IA32). Sale en ver_agenda.');
+  }
+  const f = folio.trim().toUpperCase();
+  const row = (await rest(`bookings?${B}&folio=eq.${f}&select=${BOOKING_FIELDS}`))[0];
+  if (!row) throw new ToolError(`No encontré una cita con folio ${f}. Revisa el folio en ver_agenda.`);
+  if (row.booking_date < nowMx().date) {
+    throw new ToolError(`La cita ${f} ya pasó (${fechaLarga(row.booking_date)}). Solo se cambian citas de hoy en adelante.`);
+  }
+  return row;
+}
+
+// Qué decirle a la IA cuando la base no deja reagendar
+function rescheduleError(code: string, x: { fecha: string; hora: string; pro?: string }): string {
+  switch (code) {
+    case 'slot_taken':
+      return `El ${fechaTexto(x.fecha)} a las ${hora12(x.hora)} ya está ocupado${x.pro ? ` con ${x.pro}` : ''}. Usa horarios_disponibles para ver horas libres. La cita quedó igual.`;
+    case 'day_off':
+      return `${x.pro ? `${x.pro} no trabaja` : 'El negocio no abre'} el ${DIAS[dow(x.fecha)]}. Elige otro día${x.pro ? ' u otro profesional' : ''}. La cita quedó igual.`;
+    case 'invalid_time':
+      return `Las ${hora12(x.hora)} están fuera del horario${x.pro ? ` de ${x.pro}` : ''} o en su pausa. Usa horarios_disponibles. La cita quedó igual.`;
+    case 'past_time':
+    case 'past_date':
+      return 'Esa fecha u hora ya pasó. La cita quedó igual.';
+    case 'same_slot':
+      return 'La cita ya está en ese día, a esa hora y con ese profesional.';
+    case 'booking_not_found':
+      return 'La cita ya no existe o ya pasó.';
+    case 'tour_reschedule':
+      return 'Las reservas de tour no se reagendan: se cancelan y se aparta otra salida.';
+    case 'invalid_professional':
+      return `${x.pro ?? 'Ese profesional'} no atiende en la sucursal de esta cita. La cita quedó igual.`;
+    case 'professional_required':
+      return 'Esta cita necesita un profesional: indica con quién. La cita quedó igual.';
+    case 'too_many_bookings':
+      return 'El cliente ya tiene el máximo de citas próximas permitido. La cita quedó igual.';
+    case 'invalid_services':
+      return 'Uno de los servicios de la cita ya no existe: hay que cancelarla y reservar de nuevo.';
+    case 'rate_limited':
+      return 'Hubo demasiados cambios en pocos minutos. Intenta en un rato.';
+    default:
+      return 'No se pudo reagendar. La cita quedó igual.';
+  }
+}
+
 // ---------- herramientas ----------
 
 type Tool = {
@@ -154,10 +258,12 @@ type Tool = {
   title: string;
   description: string;
   inputSchema: Record<string, unknown>;
+  write?: boolean; // cambia datos: la IA debe pedir permiso antes
   run: (args: Record<string, unknown>) => Promise<unknown>;
 };
 
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+const WRITE = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false };
 const NO_ARGS = { type: 'object', properties: {}, additionalProperties: false };
 
 const TOOLS: Tool[] = [
@@ -431,7 +537,7 @@ const TOOLS: Tool[] = [
     name: 'horarios_disponibles',
     title: 'Horarios disponibles',
     description:
-      'Horarios libres de un día, por profesional, tomando en cuenta su horario, días de descanso y citas ya agendadas. Opcional: servicio (para usar su duración) y profesional.',
+      'Horarios libres de un día, por profesional, tomando en cuenta su horario, días de descanso y citas ya agendadas. Opcional: servicio (para usar su duración) y profesional. Úsala antes de reagendar_cita.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -485,14 +591,135 @@ const TOOLS: Tool[] = [
       return { fecha: fechaLarga(fecha), servicio, duracion_min: dur, disponibilidad: result };
     },
   },
+  {
+    name: 'cancelar_cita',
+    title: 'Cancelar cita',
+    write: true,
+    description:
+      'Cancela una cita de hoy en adelante por su folio (sale en ver_agenda). La cita se borra, el horario queda libre y el negocio recibe aviso por Telegram. No se puede deshacer: confirma con el usuario antes. Regresa un mensaje de WhatsApp listo para avisarle al cliente.',
+    inputSchema: {
+      type: 'object',
+      properties: { folio: { type: 'string', description: 'Folio de la cita, por ejemplo IA32' } },
+      required: ['folio'],
+      additionalProperties: false,
+    },
+    run: async (a) => {
+      const row = await findUpcomingByFolio(a.folio);
+      const [names, biz, tg] = await Promise.all([loadProNames(), loadBusiness(), hasTelegram()]);
+      const done = await rpc('cancel_booking_core', { p_business: BUSINESS_ID, p_booking_id: row.id, p_by: 'desde la IA' });
+      if (done !== true) throw new ToolError(`No pude cancelar la cita ${row.folio}: ya no existe o ya pasó.`);
+      const servicios = serviceTitles(row);
+      const url = `${APP_URL}/${biz.slug ?? 'demo-barberia'}`;
+      return {
+        hecho: 'Cita cancelada',
+        folio: row.folio,
+        cliente: row.customer_name,
+        fecha: fechaLarga(row.booking_date),
+        hora: row.time_slot,
+        servicios,
+        profesional: row.professional_id ? names.get(row.professional_id) ?? 'sin asignar' : 'sin asignar',
+        horario: 'quedó libre',
+        aviso_negocio: telegramNote(tg),
+        mensaje_para_el_cliente: {
+          para: maskPhone(row.customer_phone),
+          por: 'WhatsApp, desde el número del negocio',
+          texto:
+            `Hola ${firstName(row.customer_name)}, te escribimos de ${biz.name}. Tu cita con folio ${row.folio} del ` +
+            `${fechaTexto(row.booking_date)} a las ${hora12(row.time_slot)} (${servicios.join(', ')}) se canceló. ` +
+            `Si quieres, puedes apartar otra aquí: ${url} ¡Gracias!`,
+        },
+      };
+    },
+  },
+  {
+    name: 'reagendar_cita',
+    title: 'Reagendar cita',
+    write: true,
+    description:
+      'Cambia el día y la hora (y, si se indica, el profesional) de una cita de hoy en adelante, por su folio. Sigue las reglas de la agenda: horario, pausa, días de descanso y citas ya agendadas; si el horario no se puede, la cita queda igual. Conserva folio y servicios, y la cita vuelve a pendiente. Antes usa horarios_disponibles para elegir una hora libre y confirma el cambio con el usuario. Regresa un mensaje de WhatsApp listo para el cliente.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        folio: { type: 'string', description: 'Folio de la cita, por ejemplo IA32' },
+        fecha: { type: 'string', description: 'Nuevo día, formato AAAA-MM-DD' },
+        hora: { type: 'string', description: 'Nueva hora en formato de 24 horas HH:MM, por ejemplo 15:30' },
+        profesional: { type: 'string', description: 'Con quién, si cambia (opcional; si no se da, sigue con el mismo)' },
+      },
+      required: ['folio', 'fecha', 'hora'],
+      additionalProperties: false,
+    },
+    run: async (a) => {
+      const row = await findUpcomingByFolio(a.folio);
+      if (row.departure_id) throw new ToolError(rescheduleError('tour_reschedule', { fecha: '', hora: '' }));
+      if (!isDate(a.fecha)) throw new ToolError('"fecha" debe tener el formato AAAA-MM-DD.');
+      const fecha = a.fecha;
+      const hm = typeof a.hora === 'string' ? a.hora.trim().match(/^(\d{1,2}):(\d{2})$/) : null;
+      if (!hm || Number(hm[1]) > 23 || Number(hm[2]) > 59) {
+        throw new ToolError('"hora" debe ir en formato de 24 horas HH:MM, por ejemplo 15:30.');
+      }
+      const hora = `${hm[1].padStart(2, '0')}:${hm[2]}`;
+
+      const [pros, names, biz, tg] = await Promise.all([loadPros(), loadProNames(), loadBusiness(), hasTelegram()]);
+      let proId: string | null = null; // null = sigue con el mismo
+      const hit = findPro(pros, a.profesional);
+      if (hit) {
+        if (hit.length > 1) {
+          throw new ToolError(`"${a.profesional}" coincide con varios: ${hit.map((p) => p.name).join(', ')}. Escribe el nombre completo.`);
+        }
+        if (hit[0].id !== row.professional_id) proId = hit[0].id;
+      }
+      const oldPro: string | undefined = row.professional_id ? names.get(row.professional_id) : undefined;
+      const newPro: string | undefined = names.get(proId ?? row.professional_id ?? '');
+
+      try {
+        await rpc('reschedule_booking_core', {
+          p_business: BUSINESS_ID,
+          p_booking_id: row.id,
+          p_date: fecha,
+          p_time_slot: hora,
+          p_professional: proId,
+          p_by: 'desde la IA',
+        });
+      } catch (e) {
+        if (e instanceof DbError) throw new ToolError(rescheduleError(e.message, { fecha, hora, pro: newPro }));
+        throw e;
+      }
+
+      const servicios = serviceTitles(row);
+      const url = `${APP_URL}/${biz.slug ?? 'demo-barberia'}`;
+      const proChanged = !!oldPro && !!newPro && oldPro !== newPro;
+      return {
+        hecho: 'Cita reagendada',
+        folio: row.folio,
+        cliente: row.customer_name,
+        antes: { fecha: fechaLarga(row.booking_date), hora: row.time_slot, profesional: oldPro ?? 'sin asignar' },
+        ahora: { fecha: fechaLarga(fecha), hora, profesional: newPro ?? 'sin asignar' },
+        servicios,
+        estado: 'pendiente: vuelve a "Por confirmar" hasta que el cliente acepte el cambio',
+        aviso_negocio: telegramNote(tg),
+        mensaje_para_el_cliente: {
+          para: maskPhone(row.customer_phone),
+          por: 'WhatsApp, desde el número del negocio',
+          texto:
+            `Hola ${firstName(row.customer_name)}, te escribimos de ${biz.name}. Cambiamos tu cita:\n` +
+            `• Folio: ${row.folio}\n` +
+            `• Antes: ${cap(fechaTexto(row.booking_date))}, ${hora12(row.time_slot)}${proChanged ? ` con ${oldPro}` : ''}\n` +
+            `• Ahora: ${cap(fechaTexto(fecha))}, ${hora12(hora)}\n` +
+            `• Servicios: ${servicios.join(', ')}\n` +
+            (newPro ? `• Con: ${newPro}\n` : '') +
+            `¿Te queda bien? Si no, respóndenos y buscamos otro horario. También la ves en Mis reservas: ${url}/mis-reservas ¡Gracias!`,
+        },
+      };
+    },
+  },
 ];
 
-const TOOL_LIST = TOOLS.map(({ name, title, description, inputSchema }) => ({
+const TOOL_LIST = TOOLS.map(({ name, title, description, inputSchema, write }) => ({
   name,
   title,
   description,
   inputSchema,
-  annotations: { title, ...READ_ONLY },
+  annotations: { title, ...(write ? WRITE : READ_ONLY) },
 }));
 
 // ---------- JSON-RPC ----------
@@ -536,7 +763,11 @@ async function handleMessage(msg: any): Promise<unknown | null> {
         return ok(id, { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] });
       } catch (e) {
         const text =
-          e instanceof ToolError ? e.message : 'No pude leer los datos en este momento. Intenta de nuevo en un minuto.';
+          e instanceof ToolError
+            ? e.message
+            : tool.write
+              ? 'No pude hacer el cambio en este momento. Revisa la agenda con ver_agenda antes de intentarlo de nuevo.'
+              : 'No pude leer los datos en este momento. Intenta de nuevo en un minuto.';
         if (!(e instanceof ToolError)) console.error('tool error', params.name, e);
         return ok(id, { content: [{ type: 'text', text }], isError: true });
       }
