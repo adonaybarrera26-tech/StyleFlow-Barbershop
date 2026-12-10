@@ -134,3 +134,8 @@ begin
   where not exists (select 1 from public.admins where business_id = v_basica and email = lower(trim(v_admin)));
 end;
 $$;
+
+-- Reseñas en Google (dic 2026): las demos no tienen Perfil de Negocio de Google, así que su enlace de reseñas
+-- abre una página de ejemplo que explica lo que vería el cliente de un negocio real (public/demos/resena-de-ejemplo.html).
+update public.settings set google_review_url = 'https://app.balamlogic.com/demos/resena-de-ejemplo.html'
+where business_id in (select id from public.businesses where slug like 'demo-%');

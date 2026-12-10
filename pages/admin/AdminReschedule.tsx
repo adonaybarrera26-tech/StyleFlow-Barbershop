@@ -131,7 +131,8 @@ const AdminReschedule: React.FC<Props> = ({
         timeSlot: time,
         professionalId: selectedPro?.id ?? booking.professionalId ?? null,
         status: 'pending',
-        remindedAt: null
+        remindedAt: null,
+        reviewRequestedAt: null
       });
       onDone();
     } catch (e) {

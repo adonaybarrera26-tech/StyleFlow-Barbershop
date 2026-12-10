@@ -1,8 +1,8 @@
 // MCP de DEMO de Balam Logic.
 //
 // Qué es: un servidor MCP (Model Context Protocol) que deja a Claude, ChatGPT u otra IA consultar la agenda,
-// ventas y clientes de UN negocio de prueba, "StyleFlow Barbería" (slug demo-barberia), y cancelar o reagendar
-// sus citas como lo haría el dueño desde el panel.
+// ventas y clientes de UN negocio de prueba, "StyleFlow Barbería" (slug demo-barberia), cancelar o reagendar
+// sus citas como lo haría el dueño desde el panel, y preparar el mensaje para pedir la reseña en Google.
 //
 // Por qué así:
 // - Está amarrado a un solo negocio (BUSINESS_ID fijo). Ninguna herramienta recibe un negocio como dato,
@@ -11,6 +11,8 @@
 //   que el panel (cancel_booking_core y reschedule_booking_core): mismas reglas de horario y agenda, mismo folio
 //   y aviso al Telegram del negocio ("desde la IA"). Van marcadas como acciones para que la IA pida permiso.
 //   No crean citas nuevas ni tocan otros datos.
+// - pedir_resena solo marca la cita como "reseña pedida" (como el botón del panel) y regresa el mensaje de
+//   WhatsApp con el enlace de Google del negocio; el dueño lo manda desde su WhatsApp.
 // - Los teléfonos de los clientes salen ocultos (solo los últimos 4 dígitos).
 // - Se publica SIN verificación JWT porque los conectores de IA llaman a la URL sin llave de Supabase.
 //   La versión para clientes reales llevará inicio de sesión (OAuth) y filtrará por el negocio de quien entra.
@@ -28,7 +30,7 @@ const BUSINESS_ID = 'f28fdec4-44e3-49f4-b832-e0caf3c1024b'; // StyleFlow Barber�
 const SUPPORTED_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const DEFAULT_VERSION = '2025-06-18';
 
-const SERVER_INFO = { name: 'balam-logic-demo', title: 'Balam Logic · Demo barbería', version: '0.2.0' };
+const SERVER_INFO = { name: 'balam-logic-demo', title: 'Balam Logic · Demo barbería', version: '0.3.0' };
 
 // Dirección de la web app de citas (para el enlace del mensaje al cliente)
 const APP_URL = 'https://app.balamlogic.com';
@@ -40,7 +42,10 @@ const INSTRUCTIONS =
   'Los teléfonos de clientes salen ocultos. Contesta en español, breve y en el tono de un asistente del dueño. ' +
   'Puedes cancelar y reagendar citas por folio (ver_agenda da el folio). Antes de hacerlo, confirma con el usuario ' +
   'qué cita es (cliente, día y hora) y, al reagendar, el horario nuevo; usa horarios_disponibles para proponer horas. ' +
-  'Después dale el mensaje de WhatsApp para el cliente que regresa la herramienta.';
+  'Después dale el mensaje de WhatsApp para el cliente que regresa la herramienta. ' +
+  'Para las reseñas en Google: resenas_por_pedir dice qué clientes ya terminaron su cita y aún no reciben el mensaje, ' +
+  'y pedir_resena prepara el mensaje con el enlace de Google del negocio y marca la cita como "reseña pedida". ' +
+  'Se pide a todos por igual: no ofrezcas nada a cambio ni pidas solo buenas calificaciones.';
 
 const CORS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
@@ -131,6 +136,17 @@ async function rpc(fn: string, body: Record<string, unknown>): Promise<any> {
   return data;
 }
 
+// Cambia filas (solo la marca de reseña pedida, siempre con el filtro del negocio en la dirección)
+async function patch(path: string, body: Record<string, unknown>): Promise<any[]> {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+    method: 'PATCH',
+    headers: { ...serviceHeaders(), 'Content-Type': 'application/json', Prefer: 'return=representation' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`database ${res.status}`);
+  return await res.json();
+}
+
 const B = `business_id=eq.${BUSINESS_ID}`;
 
 const loadBusiness = async () =>
@@ -144,7 +160,9 @@ const loadServices = () =>
 const loadPros = () =>
   rest(`professionals?${B}&active=eq.true&select=id,name,title,work_start,work_end,break_start,break_end,off_days&order=sort_order.asc,name.asc`);
 const loadBookings = () =>
-  rest(`bookings?${B}&select=booking_date,time_slot,customer_name,customer_phone,services,total_price,total_duration,status,folio,professional_id&order=booking_date.asc,time_slot.asc&limit=5000`);
+  rest(`bookings?${B}&select=booking_date,time_slot,customer_name,customer_phone,services,total_price,total_duration,status,folio,professional_id,review_requested_at&order=booking_date.asc,time_slot.asc&limit=5000`);
+const loadReviewUrl = async (): Promise<string> =>
+  String((await rest(`settings?${B}&select=google_review_url`))[0]?.google_review_url ?? '').trim();
 
 const serviceTitles = (b: any): string[] =>
   Array.isArray(b.services) ? b.services.map((s: any) => String(s?.title ?? '')).filter(Boolean) : [];
@@ -251,6 +269,37 @@ function rescheduleError(code: string, x: { fecha: string; hora: string; pro?: s
   }
 }
 
+// ---------- reseñas en Google ----------
+
+// ¿La cita ya terminó? (día + hora de inicio + duración, en hora de Ciudad de México)
+const hasEnded = (b: any, now = nowMx()) =>
+  b.booking_date < now.date ||
+  (b.booking_date === now.date && toMin(b.time_slot) + Math.max(Number(b.total_duration) || 0, 0) <= now.minutes);
+
+const last10 = (p: string) => String(p ?? '').replace(/\D/g, '').slice(-10);
+
+// "10 dic" a partir de una fecha y hora (timestamptz) en hora de Ciudad de México
+const diaCorto = (iso: string) => {
+  const d = new Date(Date.parse(iso) - 6 * 3600 * 1000);
+  return `${d.getUTCDate()} ${MESES[d.getUTCMonth()].slice(0, 3)}`;
+};
+
+// El mismo mensaje que arma el panel (services/ticket.ts › buildReviewRequestMessage)
+function reviewMessage(row: any, businessName: string, reviewUrl: string, proName?: string) {
+  const tour = row.departure_id ? serviceTitles(row).join(', ') : '';
+  const thanks = row.departure_id
+    ? `gracias por acompañarnos${tour ? ` en el tour ${tour}` : ' en el tour'} con ${businessName}`
+    : `gracias por visitarnos en ${businessName}`;
+  const pro = proName ? firstName(proName) : '';
+  return (
+    `Hola ${firstName(row.customer_name)}, ${thanks} 🙌\n` +
+    `¿Nos cuentas en Google cómo te fue${pro ? ` con ${pro}` : ''}? ` +
+    `Solo toma un minuto y nos ayuda mucho a que más personas nos conozcan:\n` +
+    `${reviewUrl}\n` +
+    `¡Gracias!`
+  );
+}
+
 // ---------- herramientas ----------
 
 type Tool = {
@@ -259,11 +308,14 @@ type Tool = {
   description: string;
   inputSchema: Record<string, unknown>;
   write?: boolean; // cambia datos: la IA debe pedir permiso antes
+  hints?: Record<string, boolean>; // anotaciones propias (si no, las de lectura o las de acción)
   run: (args: Record<string, unknown>) => Promise<unknown>;
 };
 
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 const WRITE = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false };
+// Solo marca algo, no borra nada (pedir_resena)
+const MARK = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 const NO_ARGS = { type: 'object', properties: {}, additionalProperties: false };
 
 const TOOLS: Tool[] = [
@@ -712,14 +764,121 @@ const TOOLS: Tool[] = [
       };
     },
   },
+  {
+    name: 'resenas_por_pedir',
+    title: 'Reseñas por pedir',
+    description:
+      'Clientes cuya cita ya terminó en los últimos N días (por defecto 7) y a los que todavía no se les pide la reseña en Google. Con incluir_pedidas también salen las que ya se pidieron. Dice si a ese cliente ya se le pidió antes en otra visita. Después usa pedir_resena con el folio.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        dias: { type: 'integer', minimum: 1, maximum: 30, description: 'Días hacia atrás (por defecto 7)' },
+        incluir_pedidas: { type: 'boolean', description: 'También mostrar las citas a las que ya se les pidió (por defecto no)' },
+      },
+      additionalProperties: false,
+    },
+    run: async (a) => {
+      const dias = a.dias === undefined ? 7 : Number(a.dias);
+      if (!Number.isInteger(dias) || dias < 1 || dias > 30) throw new ToolError('"dias" debe ser un número entre 1 y 30.');
+      const todas = a.incluir_pedidas === true;
+      const now = nowMx();
+      const desde = addDays(now.date, -dias);
+      const [bk, names, url] = await Promise.all([loadBookings(), loadProNames(), loadReviewUrl()]);
+      const pedidaPorCel = new Map<string, string>();
+      for (const b of bk) {
+        if (!b.review_requested_at) continue;
+        const k = last10(b.customer_phone);
+        const prev = pedidaPorCel.get(k);
+        if (!prev || b.review_requested_at > prev) pedidaPorCel.set(k, b.review_requested_at);
+      }
+      const ended = bk.filter((b) => b.booking_date >= desde && hasEnded(b, now));
+      const rows = (todas ? ended : ended.filter((b) => !b.review_requested_at)).reverse();
+      return {
+        enlace_de_google: url ? 'configurado' : 'FALTA: el dueño lo pega en Panel › Configuración › Reseñas en Google',
+        criterio: `citas que terminaron desde el ${fechaTexto(desde)}${todas ? '' : ' y sin reseña pedida'}`,
+        por_pedir: ended.filter((b) => !b.review_requested_at).length,
+        ya_pedidas: ended.filter((b) => b.review_requested_at).length,
+        citas: rows.map((b) => {
+          const antes = pedidaPorCel.get(last10(b.customer_phone));
+          return {
+            folio: b.folio,
+            cliente: b.customer_name,
+            telefono: maskPhone(b.customer_phone),
+            fecha: fechaLarga(b.booking_date),
+            hora: b.time_slot,
+            servicios: serviceTitles(b),
+            profesional: b.professional_id ? names.get(b.professional_id) ?? 'sin asignar' : 'sin asignar',
+            resena_pedida: b.review_requested_at ? diaCorto(b.review_requested_at) : 'no',
+            ya_se_le_pidio_en_otra_visita: !b.review_requested_at && antes ? diaCorto(antes) : undefined,
+          };
+        }),
+      };
+    },
+  },
+  {
+    name: 'pedir_resena',
+    title: 'Pedir reseña en Google',
+    write: true,
+    hints: MARK,
+    description:
+      'Prepara el mensaje de WhatsApp para pedirle al cliente su reseña en Google (con el enlace del negocio) y marca la cita como "reseña pedida" en el panel. Solo para citas que ya terminaron, por folio (sale en resenas_por_pedir o ver_agenda). No borra ni cambia nada más. El dueño manda el mensaje desde su WhatsApp.',
+    inputSchema: {
+      type: 'object',
+      properties: { folio: { type: 'string', description: 'Folio de la cita, por ejemplo IA12' } },
+      required: ['folio'],
+      additionalProperties: false,
+    },
+    run: async (a) => {
+      if (typeof a.folio !== 'string' || !/^[A-Za-z0-9]{2,8}$/.test(a.folio.trim())) {
+        throw new ToolError('Escribe el folio de la cita (por ejemplo IA12). Sale en resenas_por_pedir.');
+      }
+      const f = a.folio.trim().toUpperCase();
+      const [rows, url, names, biz] = await Promise.all([
+        rest(`bookings?${B}&folio=eq.${f}&select=${BOOKING_FIELDS},review_requested_at`),
+        loadReviewUrl(),
+        loadProNames(),
+        loadBusiness(),
+      ]);
+      const row = rows[0];
+      if (!row) throw new ToolError(`No encontré una cita con folio ${f}. Revisa el folio en resenas_por_pedir.`);
+      if (!url) {
+        throw new ToolError('El negocio todavía no pone su enlace de reseñas de Google. Se agrega en el panel: Configuración › Reseñas en Google.');
+      }
+      if (!hasEnded(row)) {
+        throw new ToolError(`La cita ${f} todavía no termina (${fechaLarga(row.booking_date)} a las ${row.time_slot}). La reseña se pide cuando el cliente ya fue atendido.`);
+      }
+      const yaPedida: string | null = row.review_requested_at ?? null;
+      if (!yaPedida) {
+        const done = await patch(`bookings?${B}&id=eq.${row.id}`, { review_requested_at: new Date().toISOString() });
+        if (!done.length) throw new ToolError(`No pude marcar la cita ${f}: ya no existe.`);
+      }
+      const pro = row.professional_id ? names.get(row.professional_id) : undefined;
+      return {
+        hecho: yaPedida
+          ? `Ya se le había pedido la reseña el ${diaCorto(yaPedida)}; aquí está el mensaje otra vez (la marca no cambió).`
+          : 'Cita marcada como "reseña pedida" en el panel',
+        folio: row.folio,
+        cliente: row.customer_name,
+        fecha: fechaLarga(row.booking_date),
+        hora: row.time_slot,
+        servicios: serviceTitles(row),
+        profesional: pro ?? 'sin asignar',
+        mensaje_para_el_cliente: {
+          para: maskPhone(row.customer_phone),
+          por: 'WhatsApp, desde el número del negocio',
+          texto: reviewMessage(row, biz.name, url, pro),
+        },
+      };
+    },
+  },
 ];
 
-const TOOL_LIST = TOOLS.map(({ name, title, description, inputSchema, write }) => ({
+const TOOL_LIST = TOOLS.map(({ name, title, description, inputSchema, write, hints }) => ({
   name,
   title,
   description,
   inputSchema,
-  annotations: { title, ...(write ? WRITE : READ_ONLY) },
+  annotations: { title, ...(hints ?? (write ? WRITE : READ_ONLY)) },
 }));
 
 // ---------- JSON-RPC ----------

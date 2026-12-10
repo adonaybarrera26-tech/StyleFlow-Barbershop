@@ -95,6 +95,34 @@ export const buildReminderMessage = (
   );
 };
 
+// Pedir la reseña en Google cuando el cliente ya fue atendido (se abre en WhatsApp con el texto ya escrito).
+// Se le pide a todos por igual: sin ofrecer nada a cambio ni pedir solo buenas calificaciones (reglas de Google).
+export const buildReviewRequestMessage = (
+  b: Pick<Booking, 'customerName' | 'selectedServices' | 'departureId'>,
+  ctx: { businessName: string; reviewUrl: string; professionalName?: string }
+): string => {
+  const firstName = b.customerName.trim().split(/\s+/)[0];
+  const proFirstName = ctx.professionalName?.trim().split(/\s+/)[0];
+  const tour = b.departureId ? b.selectedServices.map(s => s.title).filter(Boolean).join(', ') : '';
+  const thanks = b.departureId
+    ? `gracias por acompañarnos${tour ? ` en el tour ${tour}` : ' en el tour'} con ${ctx.businessName}`
+    : `gracias por visitarnos en ${ctx.businessName}`;
+  return (
+    `Hola ${firstName}, ${thanks} 🙌\n` +
+    `¿Nos cuentas en Google cómo te fue${proFirstName ? ` con ${proFirstName}` : ''}? ` +
+    `Solo toma un minuto y nos ayuda mucho a que más personas nos conozcan:\n` +
+    `${ctx.reviewUrl}\n` +
+    `¡Gracias!`
+  );
+};
+
+// El mismo mensaje sin nombre, para mandárselo a cualquier contacto (alguien que llegó sin cita, por ejemplo)
+export const buildGenericReviewMessage = (ctx: { businessName: string; reviewUrl: string; tours?: boolean }): string =>
+  `Hola, ${ctx.tours ? `gracias por acompañarnos en el tour con ${ctx.businessName}` : `gracias por visitarnos en ${ctx.businessName}`} 🙌\n` +
+  `¿Nos cuentas en Google cómo te fue? Solo toma un minuto y nos ayuda mucho a que más personas nos conozcan:\n` +
+  `${ctx.reviewUrl}\n` +
+  `¡Gracias!`;
+
 // Lo que el negocio le manda al cliente cuando le cambia la cita: qué horario tenía y cuál tiene ahora
 export const buildBusinessRescheduleMessage = (
   b: Booking,

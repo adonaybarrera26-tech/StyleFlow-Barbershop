@@ -8,6 +8,7 @@
 -- los días de descanso: el negocio cierra en domingo, Marco descansa en lunes y Dani en miércoles.
 -- Lo ideal es correrlo el día de la demo o uno antes.
 --
+-- Las citas de hace más de una semana quedan con la reseña de Google ya pedida (ver el final).
 -- No manda avisos de Telegram (app.skip_notify). Solo toca citas de demo-barberia con folio IA%;
 -- las citas de prueba con otros folios se quedan. Nombres y teléfonos (55000001xx) son inventados.
 --
@@ -79,5 +80,14 @@ from base b,
   ('IA40', 'Alejandro Núñez', '5500000107', 8, '18:30', '[{"id": "23bca803-3435-441d-9826-36deafcabf55", "price": 150, "title": "Corte de cabello", "description": "Clásico o moderno, con máquina y tijera", "durationMinutes": 30}, {"id": "4ad66d58-1c40-4180-aa03-115154eb9a20", "price": 250, "title": "Limpieza facial", "description": "", "durationMinutes": 45}]', 400, 75, '92140f97-f8c5-42ff-98ef-36fe78670ebc', 'confirmed', 8),
   ('IA41', 'Emilio Rojas', '5500000108', 9, '12:30', '[{"id": "23bca803-3435-441d-9826-36deafcabf55", "price": 150, "title": "Corte de cabello", "description": "Clásico o moderno, con máquina y tijera", "durationMinutes": 30}]', 150, 30, '4fd0ffa2-2b26-40af-a864-0b79487ae4f9', 'pending', 9)
 ) as v(folio, nombre, tel, dias, hora, servicios, total, duracion, profesional, estado, antes);
+
+-- Reseñas en Google: a las citas de hace más de una semana ya se les pidió la reseña (al día siguiente, a mediodía).
+-- Así "Pedir reseña" (panel y resenas_por_pedir) deja por pedir solo las recientes y muestra
+-- "Ya se la pediste ... en otra visita" a los clientes que repiten.
+update public.bookings
+set review_requested_at = ((booking_date + 1) + time '12:00') at time zone 'America/Mexico_City'
+where business_id = (select id from public.businesses where slug = 'demo-barberia')
+  and folio like 'IA%'
+  and booking_date < (now() at time zone 'America/Mexico_City')::date - 7;
 
 commit;

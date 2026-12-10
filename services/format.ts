@@ -84,6 +84,10 @@ export const toWhatsAppNumber = (phone: string): string => {
 export const buildCustomerWhatsAppLink = (phone: string, message: string): string =>
   `https://wa.me/${toWhatsAppNumber(phone)}?text=${encodeURIComponent(message)}`;
 
+// Enlace para abrir WhatsApp con un mensaje ya escrito y elegir ahí a quién mandárselo
+export const buildShareWhatsAppLink = (message: string): string =>
+  `https://wa.me/?text=${encodeURIComponent(message)}`;
+
 // Para insertar texto del usuario en HTML (ventana de impresión) sin riesgos
 export const escapeHtml = (text: string): string =>
   text

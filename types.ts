@@ -120,6 +120,7 @@ export interface Booking {
   professionalName?: string; // nombre del profesional, para mostrarlo sin buscarlo
   status?: BookingStatus; // pendiente (por defecto) o confirmada por el negocio
   remindedAt?: string | null; // cuándo se le mandó el recordatorio por WhatsApp (vacío = todavía no)
+  reviewRequestedAt?: string | null; // cuándo se le pidió la reseña en Google (vacío = todavía no)
   departureId?: string | null; // salida del tour (vacío = es una cita normal)
   adults?: number; // tours: boletos de adulto
   children?: number; // tours: boletos de niño
@@ -186,4 +187,5 @@ export interface BusinessSettings {
   capacity: number; // lugares por horario: cuántas citas pueden coincidir (1 = una a la vez)
   waiverEnabled: boolean; // si pide aceptar un deslinde antes de reservar
   waiverText: string; // texto del deslinde (en blanco = uno general)
+  googleReviewUrl: string; // enlace para que los clientes califiquen al negocio en Google (en blanco = no lo ha puesto)
 }
