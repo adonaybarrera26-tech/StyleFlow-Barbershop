@@ -2444,3 +2444,23 @@ revoke all on function public.cancel_booking_core(uuid, uuid, text) from public,
 grant execute on function public.cancel_booking_core(uuid, uuid, text) to service_role;
 revoke all on function public.admin_reschedule_booking(uuid, uuid, date, text, uuid) from public, anon;
 grant execute on function public.admin_reschedule_booking(uuid, uuid, date, text, uuid) to authenticated;
+
+-- =====================================================================
+-- 16) PEDIR RESEÑA EN GOOGLE (panel y conector de IA)
+-- =====================================================================
+-- google_review_url: enlace para que los clientes califiquen al negocio en Google. Lo pega el dueño en
+--   Configuración › Reseñas en Google (en su Perfil de Negocio: "Pedir reseñas" y copiar el enlace).
+--   Es público como el resto de la configuración (la app lo necesita para armar el mensaje).
+-- review_requested_at: cuándo el negocio le pidió la reseña al cliente de esa cita (vacío = todavía no).
+--   El panel la marca al tocar "Pedir reseña" (se abre WhatsApp con el mensaje listo) y el conector de IA
+--   con pedir_resena. Al reagendar, la cita nueva nace sin marcar.
+-- Migración `pedir_resenas` (aplicada en vivo el 10 dic 2026). Es seguro repetirlo.
+
+alter table public.settings add column if not exists google_review_url text not null default '';
+alter table public.settings drop constraint if exists settings_google_review_url_check;
+alter table public.settings add constraint settings_google_review_url_check
+  check (google_review_url = '' or (google_review_url ~* '^https://[^[:space:]]+$' and char_length(google_review_url) <= 500));
+grant update (google_review_url) on public.settings to authenticated;
+
+alter table public.bookings add column if not exists review_requested_at timestamptz;
+grant update (review_requested_at) on public.bookings to authenticated;

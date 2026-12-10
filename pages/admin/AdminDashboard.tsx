@@ -1,18 +1,19 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Booking, BookingStatus, BusinessLocation, Professional, Service, BusinessSettings } from '../../types';
-import { getBookings, getServices, getLocations, getProfessionals, saveService, deleteService, deleteBooking, getBusinessSettings, saveBusinessSettings, cleanupOldBookings, isAdminLoggedIn, logoutAdmin, setBookingStatus, setBookingReminded } from '../../services/dataService';
-import { Download, Plus, Trash2, Edit2, Clock, CalendarCheck, CalendarDays, Printer, Filter, Settings, Save, CheckCircle2, XCircle, X, RefreshCw, MessageCircle, MapPin, User, Search } from 'lucide-react';
+import { getBookings, getServices, getLocations, getProfessionals, saveService, deleteService, deleteBooking, getBusinessSettings, saveBusinessSettings, cleanupOldBookings, isAdminLoggedIn, logoutAdmin, setBookingStatus, setBookingReminded, setBookingReviewRequested } from '../../services/dataService';
+import { Download, Plus, Trash2, Edit2, Clock, CalendarCheck, CalendarDays, Printer, Filter, Settings, Save, CheckCircle2, XCircle, X, RefreshCw, MessageCircle, MapPin, User, Search, Star, ExternalLink, Share2 } from 'lucide-react';
 import { DEFAULT_SETTINGS, DEFAULT_WAIVER_TEXT } from '../../constants';
 import { useBusiness } from '../../services/BusinessContext';
 import { isSupabaseEnabled } from '../../services/supabase';
-import { formatMXN, formatTime, formatDateTimeShort, getDateParts, escapeHtml, buildCustomerWhatsAppLink } from '../../services/format';
+import { formatMXN, formatTime, formatDateTimeShort, getDateParts, escapeHtml, buildCustomerWhatsAppLink, buildShareWhatsAppLink } from '../../services/format';
 import AdminSummary from './AdminSummary';
 import AdminLocations, { WEEK_DAYS } from './AdminLocations';
 import AdminProfessionals from './AdminProfessionals';
 import AdminAccount from './AdminAccount';
 import AdminCustomers from './AdminCustomers';
 import AdminReminders from './AdminReminders';
+import AdminReviews from './AdminReviews';
 import AdminTelegram from './AdminTelegram';
 import AdminQr from './AdminQr';
 import AdminDepartures from './AdminDepartures';
@@ -21,7 +22,8 @@ import AdminReschedule from './AdminReschedule';
 import { isTours } from '../../services/categories';
 import { partyText } from '../../services/tours';
 import StatusChip from '../../components/StatusChip';
-import { buildBookingConfirmedMessage } from '../../services/ticket';
+import { buildBookingConfirmedMessage, buildGenericReviewMessage, buildReviewRequestMessage } from '../../services/ticket';
+import { hasEnded, isValidReviewUrl } from '../../services/reviews';
 
 const AdminDashboard: React.FC = () => {
   const { business, path, url: businessUrl, refreshLocations, hasAgenda } = useBusiness();
@@ -42,6 +44,8 @@ const AdminDashboard: React.FC = () => {
   const [search, setSearch] = useState('');
   const [pendingOnly, setPendingOnly] = useState(false);
   const [settings, setSettings] = useState<BusinessSettings>(DEFAULT_SETTINGS);
+  // Enlace de reseñas de Google ya guardado (lo que se usa en los mensajes; el de Configuración puede estar sin guardar)
+  const [savedReviewUrl, setSavedReviewUrl] = useState('');
   const [editingService, setEditingService] = useState<Partial<Service> | null>(null);
   const [showTodayOnly, setShowTodayOnly] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
@@ -131,6 +135,7 @@ const AdminDashboard: React.FC = () => {
         setProfessionals(pros);
         // La actualización automática no toca la configuración: así no borra lo que se esté editando sin guardar
         if (!silent) setSettings(config);
+        setSavedReviewUrl(isValidReviewUrl(config.googleReviewUrl) ? config.googleReviewUrl.trim() : '');
     } catch (error) {
         console.error("No se pudieron cargar los datos", error);
         handleActionError(error, 'No se pudieron cargar los datos. Revisa tu internet e intenta de nuevo.', silent);
@@ -347,9 +352,16 @@ const AdminDashboard: React.FC = () => {
   };
 
   const handleSaveSettings = async () => {
+    const reviewUrl = settings.googleReviewUrl.trim();
+    if (reviewUrl && !isValidReviewUrl(reviewUrl)) {
+      setNotification({ type: 'error', message: 'El enlace de reseñas debe empezar con https:// y no llevar espacios.' });
+      return;
+    }
     setSavingSettings(true);
     try {
-      await saveBusinessSettings(business.id, settings);
+      await saveBusinessSettings(business.id, { ...settings, googleReviewUrl: reviewUrl });
+      setSettings(current => ({ ...current, googleReviewUrl: reviewUrl }));
+      setSavedReviewUrl(reviewUrl);
       setNotification({ type: 'success', message: 'Configuración guardada correctamente.' });
     } catch (e) {
       handleActionError(e, 'No se pudo guardar la configuración. Intenta de nuevo.');
@@ -449,6 +461,26 @@ const AdminDashboard: React.FC = () => {
           handleActionError(e, 'No se pudo guardar el recordatorio. Intenta de nuevo.');
       }
   };
+
+  // Marca (o quita) que ya se le pidió la reseña en Google al cliente (se ve al instante; si falla, regresa como estaba)
+  const changeReviewRequested = async (b: Booking, requested: boolean) => {
+      const previous = b.reviewRequestedAt ?? null;
+      const next = requested ? new Date().toISOString() : null;
+      setBookings(list => list.map(x => (x.id === b.id ? { ...x, reviewRequestedAt: next } : x)));
+      try {
+          await setBookingReviewRequested(business.id, b.id, next);
+      } catch (e) {
+          setBookings(list => list.map(x => (x.id === b.id ? { ...x, reviewRequestedAt: previous } : x)));
+          handleActionError(e, 'No se pudo guardar la reseña pedida. Intenta de nuevo.');
+      }
+  };
+
+  // Mensaje de WhatsApp para pedirle la reseña en Google al cliente de una cita que ya terminó
+  const buildReviewLink = (b: Booking): string =>
+      buildCustomerWhatsAppLink(
+          b.customerPhone,
+          buildReviewRequestMessage(b, { businessName: business.name, reviewUrl: savedReviewUrl, professionalName: proName(b) || undefined })
+      );
 
   const getDisplayedBookings = () => {
       const inLocation = (b: Booking) =>
@@ -764,6 +796,16 @@ const AdminDashboard: React.FC = () => {
             onRemind={b => changeReminded(b, true)}
             onUndo={b => changeReminded(b, false)}
           />
+          <AdminReviews
+            bookings={bookings}
+            businessName={business.name}
+            reviewUrl={savedReviewUrl}
+            professionals={professionals}
+            tours={tours}
+            onMark={b => changeReviewRequested(b, true)}
+            onUndo={b => changeReviewRequested(b, false)}
+            onOpenSettings={() => setActiveTab('settings')}
+          />
           <AdminSummary bookings={bookings} onOpenBookings={() => setActiveTab('bookings')} />
         </>
       )}
@@ -993,6 +1035,42 @@ const AdminDashboard: React.FC = () => {
                                                         className="inline-flex items-center gap-1.5 whitespace-nowrap bg-green-600 hover:bg-green-700 text-paper text-xs font-bold px-3 py-1.5 rounded-lg transition-colors"
                                                     >
                                                         <MessageCircle size={14} aria-hidden="true" /> Confirmar y avisar
+                                                    </a>
+                                                )}
+                                            </div>
+                                        )}
+                                        {savedReviewUrl && hasEnded(booking) && (
+                                            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+                                                {booking.reviewRequestedAt ? (
+                                                    <>
+                                                        <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-bold text-green-400">
+                                                            <Star size={14} aria-hidden="true" /> Reseña pedida
+                                                        </span>
+                                                        <a
+                                                            href={buildReviewLink(booking)}
+                                                            target="_blank"
+                                                            rel="noreferrer"
+                                                            className="text-xs text-slate-300 underline underline-offset-2 hover:text-white"
+                                                        >
+                                                            Mandar otra vez
+                                                        </a>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => changeReviewRequested(booking, false)}
+                                                            className="text-xs text-slate-500 underline underline-offset-2 hover:text-slate-300"
+                                                        >
+                                                            Deshacer
+                                                        </button>
+                                                    </>
+                                                ) : (
+                                                    <a
+                                                        href={buildReviewLink(booking)}
+                                                        target="_blank"
+                                                        rel="noreferrer"
+                                                        onClick={() => changeReviewRequested(booking, true)}
+                                                        className="inline-flex items-center gap-1.5 whitespace-nowrap border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 text-xs font-bold px-3 py-1.5 rounded-lg transition-colors"
+                                                    >
+                                                        <Star size={14} aria-hidden="true" /> Pedir reseña
                                                     </a>
                                                 )}
                                             </div>
@@ -1385,6 +1463,56 @@ const AdminDashboard: React.FC = () => {
               </div>
 
               </>)}
+
+              {/* Reseñas en Google (todos los planes) */}
+              <div className="mt-8 pt-6 border-t border-slate-800">
+                  <h3 className="font-bold text-white text-lg mb-2 flex items-center gap-2">
+                      <Star size={20} className="text-amber-500" aria-hidden="true" /> Reseñas en Google
+                  </h3>
+                  <p className="text-slate-400 text-sm mb-4">
+                      Pega el enlace para que tus clientes te califiquen. En tu Perfil de Negocio de Google toca
+                      {' '}<strong className="text-slate-200">“Pedir reseñas”</strong> (o “Obtener más reseñas”), copia el enlace y pégalo aquí.
+                      {hasAgenda && ' Después, en Resumen y en cada cita que ya terminó, tendrás el botón “Pedir reseña”.'}
+                  </p>
+                  <label htmlFor="enlace-resenas" className="block text-slate-400 text-sm mb-2">Enlace de reseñas</label>
+                  <input
+                    id="enlace-resenas"
+                    type="url"
+                    inputMode="url"
+                    autoComplete="off"
+                    maxLength={500}
+                    value={settings.googleReviewUrl}
+                    placeholder="https://g.page/r/.../review"
+                    onChange={(e) => setSettings({...settings, googleReviewUrl: e.target.value})}
+                    className="w-full p-3 bg-slate-950 border border-slate-700 rounded-xl text-white outline-none focus:border-amber-500 text-sm"
+                  />
+                  {settings.googleReviewUrl.trim() !== '' && !isValidReviewUrl(settings.googleReviewUrl) && (
+                      <p className="text-xs text-red-400 mt-2">El enlace debe empezar con https:// y no llevar espacios.</p>
+                  )}
+                  {isValidReviewUrl(settings.googleReviewUrl) && (
+                      <div className="mt-3 flex flex-wrap gap-3">
+                          <a
+                            href={settings.googleReviewUrl.trim()}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-bold text-white hover:bg-slate-700"
+                          >
+                              <ExternalLink size={14} aria-hidden="true" /> Probar enlace
+                          </a>
+                          <a
+                            href={buildShareWhatsAppLink(buildGenericReviewMessage({ businessName: business.name, reviewUrl: settings.googleReviewUrl.trim(), tours }))}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-2 rounded-lg bg-green-600 px-3 py-2 text-xs font-bold text-paper hover:bg-green-700"
+                          >
+                              <Share2 size={14} aria-hidden="true" /> Mandarlo por WhatsApp
+                          </a>
+                      </div>
+                  )}
+                  <p className="text-xs text-slate-500 mt-3">
+                      Pídela a todos tus clientes por igual y sin regalos ni descuentos a cambio: Google puede quitar las reseñas que no siguen sus reglas.
+                  </p>
+              </div>
 
               {/* Botón de guardar */}
               <div className="mt-8 pt-6 border-t border-slate-800 flex justify-end">

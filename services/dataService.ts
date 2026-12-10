@@ -130,6 +130,7 @@ const mapBooking = (row: any): Booking => ({
   professionalId: row.professional_id ?? null,
   status: row.status === 'confirmed' ? 'confirmed' : 'pending',
   remindedAt: row.reminded_at ?? null,
+  reviewRequestedAt: row.review_requested_at ?? null,
   departureId: row.departure_id ?? null,
   adults: row.adults ?? undefined,
   children: row.children ?? undefined,
@@ -146,7 +147,8 @@ const mapSettings = (row: any): BusinessSettings => ({
   maxBookingsPerPhone: row.max_bookings_per_phone ?? DEFAULT_SETTINGS.maxBookingsPerPhone,
   capacity: row.capacity ?? DEFAULT_SETTINGS.capacity,
   waiverEnabled: row.waiver_enabled === true,
-  waiverText: row.waiver_text || ''
+  waiverText: row.waiver_text || '',
+  googleReviewUrl: row.google_review_url || ''
 });
 
 const mapPromotion = (raw: any, index: number): Promotion => ({
@@ -479,6 +481,17 @@ export const setBookingReminded = async (businessId: string, id: string, reminde
   saveToStorage(storageKey('bookings', businessId), bookings.map(b => (b.id === id ? { ...b, remindedAt } : b)));
 };
 
+// El negocio marca que ya le pidió la reseña en Google al cliente de esa cita (o lo quita con null)
+export const setBookingReviewRequested = async (businessId: string, id: string, requestedAt: string | null): Promise<void> => {
+  if (isSupabaseEnabled()) {
+    await mutate(`/rest/v1/bookings?id=eq.${id}&business_id=eq.${businessId}`, 'PATCH', { review_requested_at: requestedAt });
+    return;
+  }
+
+  const bookings = await getBookings(businessId);
+  saveToStorage(storageKey('bookings', businessId), bookings.map(b => (b.id === id ? { ...b, reviewRequestedAt: requestedAt } : b)));
+};
+
 // El negocio cambia el día, la hora y, si quiere, el profesional de una cita (professionalId null = el mismo).
 // Sigue las mismas reglas que una reserva nueva; conserva folio, servicios y sucursal, y la cita vuelve a
 // "Por confirmar". Si el horario nuevo no se puede, la cita queda como estaba. Regresa el id nuevo de la cita.
@@ -521,7 +534,8 @@ export const adminRescheduleBooking = async (
     professionalId: pro,
     professionalName: pro === (old.professionalId ?? null) ? old.professionalName : undefined,
     status: 'pending',
-    remindedAt: null
+    remindedAt: null,
+    reviewRequestedAt: null
   };
   saveToStorage(key, bookings);
   return id;
@@ -649,7 +663,7 @@ export const rescheduleMyBooking = async (
     throw new Error('same_slot');
   }
   // Al cambiar el horario, el negocio tiene que confirmarla otra vez
-  bookings[index] = { ...bookings[index], date: date.toISOString(), timeSlot, status: 'pending', remindedAt: null };
+  bookings[index] = { ...bookings[index], date: date.toISOString(), timeSlot, status: 'pending', remindedAt: null, reviewRequestedAt: null };
   saveToStorage(key, bookings);
   return id;
 };
@@ -683,7 +697,8 @@ export const saveBusinessSettings = async (businessId: string, settings: Busines
       max_bookings_per_phone: settings.maxBookingsPerPhone,
       capacity: settings.capacity,
       waiver_enabled: settings.waiverEnabled,
-      waiver_text: settings.waiverText
+      waiver_text: settings.waiverText,
+      google_review_url: settings.googleReviewUrl.trim()
     });
     return;
   }

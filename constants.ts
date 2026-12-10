@@ -113,7 +113,8 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   maxBookingsPerPhone: 3, // citas próximas que puede tener un mismo celular
   capacity: 1, // lugares por horario (barbería con 3 sillas = 3; estudio con 6 tubos = 6)
   waiverEnabled: false,
-  waiverText: ''
+  waiverText: '',
+  googleReviewUrl: ''
 };
 
 // Deslinde que se muestra cuando el negocio lo activa y no escribió el suyo
