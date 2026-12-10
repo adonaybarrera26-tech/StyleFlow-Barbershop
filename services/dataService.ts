@@ -479,6 +479,54 @@ export const setBookingReminded = async (businessId: string, id: string, reminde
   saveToStorage(storageKey('bookings', businessId), bookings.map(b => (b.id === id ? { ...b, remindedAt } : b)));
 };
 
+// El negocio cambia el día, la hora y, si quiere, el profesional de una cita (professionalId null = el mismo).
+// Sigue las mismas reglas que una reserva nueva; conserva folio, servicios y sucursal, y la cita vuelve a
+// "Por confirmar". Si el horario nuevo no se puede, la cita queda como estaba. Regresa el id nuevo de la cita.
+// Errores: slot_taken, day_off, invalid_time, past_time, past_date, same_slot, booking_not_found,
+// invalid_professional, professional_required, too_many_bookings, invalid_services, not_allowed.
+export const adminRescheduleBooking = async (
+  businessId: string,
+  id: string,
+  date: Date,
+  timeSlot: string,
+  professionalId: string | null
+): Promise<string> => {
+  if (isSupabaseEnabled()) {
+    return supabaseRequest<string>('/rest/v1/rpc/admin_reschedule_booking', {
+      method: 'POST',
+      asAdmin: true,
+      body: {
+        p_business: businessId,
+        p_booking_id: id,
+        p_date: toDateString(date),
+        p_time_slot: timeSlot,
+        p_professional: professionalId
+      }
+    });
+  }
+
+  const key = storageKey('bookings', businessId);
+  const bookings = getFromStorage<Booking[]>(key, []);
+  const index = bookings.findIndex(b => b.id === id);
+  if (index < 0) throw new Error('booking_not_found');
+  const old = bookings[index];
+  const pro = professionalId ?? old.professionalId ?? null;
+  if (toDateString(new Date(old.date)) === toDateString(date) && old.timeSlot === timeSlot && pro === (old.professionalId ?? null)) {
+    throw new Error('same_slot');
+  }
+  bookings[index] = {
+    ...old,
+    date: dateStringToIso(toDateString(date)),
+    timeSlot,
+    professionalId: pro,
+    professionalName: pro === (old.professionalId ?? null) ? old.professionalName : undefined,
+    status: 'pending',
+    remindedAt: null
+  };
+  saveToStorage(key, bookings);
+  return id;
+};
+
 export const deleteBooking = async (businessId: string, id: string): Promise<void> => {
   if (isSupabaseEnabled()) {
     await mutate(`/rest/v1/bookings?id=eq.${id}&business_id=eq.${businessId}`, 'DELETE');

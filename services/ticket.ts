@@ -95,6 +95,30 @@ export const buildReminderMessage = (
   );
 };
 
+// Lo que el negocio le manda al cliente cuando le cambia la cita: qué horario tenía y cuál tiene ahora
+export const buildBusinessRescheduleMessage = (
+  b: Booking,
+  previous: { date: string; timeSlot: string; professionalName?: string },
+  ctx: { businessName: string; siteUrl: string; locationName?: string; locationAddress?: string; professionalName?: string }
+): string => {
+  const when = (date: string, timeSlot: string) => {
+    const { weekday, full } = getDateParts(dayFromIso(date));
+    return `${weekday}, ${full}, ${formatTime(timeSlot)}`;
+  };
+  const firstName = b.customerName.trim().split(/\s+/)[0];
+  const proChanged = !!previous.professionalName && !!ctx.professionalName && previous.professionalName !== ctx.professionalName;
+  return (
+    `Hola ${firstName}, te escribimos de ${ctx.businessName}. Cambiamos tu cita:\n` +
+    (b.folio ? `• Folio: ${b.folio}\n` : '') +
+    `• Antes: ${when(previous.date, previous.timeSlot)}${proChanged ? ` con ${previous.professionalName}` : ''}\n` +
+    `• Ahora: ${when(b.date, b.timeSlot)}\n` +
+    whatLines(bookingWhat(b)) +
+    (ctx.professionalName ? `• Con: ${ctx.professionalName}\n` : '') +
+    (ctx.locationName ? `• Sucursal: ${ctx.locationName}${ctx.locationAddress ? ` (${ctx.locationAddress})` : ''}\n` : '') +
+    `¿Te queda bien? Si no, respóndenos y buscamos otro horario. También la ves en Mis reservas: ${ctx.siteUrl}/mis-reservas ¡Gracias!`
+  );
+};
+
 // Mensaje cuando la persona reagenda: dice qué horario tenía y cuál tiene ahora (no "acabo de reservar")
 export const buildRescheduleMessage = (
   t: MyBooking,

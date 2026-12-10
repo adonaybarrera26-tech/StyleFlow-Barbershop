@@ -2255,3 +2255,192 @@ create index if not exists bookings_location_idx      on public.bookings (locati
 create index if not exists departures_location_idx    on public.departures (location_id);
 create index if not exists professionals_location_idx on public.professionals (location_id);
 create index if not exists services_location_idx      on public.services (location_id);
+
+
+-- =====================================================================
+-- 15) EL NEGOCIO REAGENDA Y CANCELA (panel y conector de IA)
+-- =====================================================================
+-- reschedule_booking_core y cancel_booking_core hacen el trabajo y mandan el aviso de Telegram.
+-- Nadie las puede llamar desde la app: el panel usa admin_reschedule_booking (revisa que quien llama
+-- sea administrador de ese negocio) y el conector de IA (función mcp-demo) las llama con la llave de servicio.
+--
+-- Reagendar sigue las mismas reglas que una reserva nueva (create_booking): horario, descanso, días libres,
+-- lugares y agenda de cada profesional. Conserva folio, servicios, sucursal y deslinde, y se puede cambiar
+-- de profesional. La cita vuelve a "Por confirmar" (es una fila nueva, igual que cuando reagenda el cliente).
+-- Si el horario nuevo no se puede, la cita queda como estaba. Las reservas de tour no se reagendan.
+-- Es seguro repetirlo.
+
+create or replace function public.reschedule_booking_core(
+  p_business uuid,
+  p_booking_id uuid,
+  p_date date,
+  p_time_slot text,
+  p_professional uuid default null,
+  p_by text default 'por el negocio'
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_old public.bookings%rowtype;
+  v_new uuid;
+  v_pro uuid;
+  v_name text;
+  v_old_pro text;
+  v_new_pro text;
+  v_now timestamp := now() at time zone 'America/Mexico_City';
+begin
+  select * into v_old
+  from public.bookings b
+  where b.id = p_booking_id
+    and b.business_id = p_business
+    and b.booking_date >= v_now::date
+  for update;
+
+  if not found then
+    raise exception 'booking_not_found';
+  end if;
+
+  if v_old.departure_id is not null then
+    raise exception 'tour_reschedule';
+  end if;
+
+  if p_date is null or p_time_slot is null or p_time_slot !~ '^[0-2][0-9]:[0-5][0-9]$' then
+    raise exception 'invalid_time';
+  end if;
+
+  -- Para hoy, solo a una hora que todavía no pasa
+  if p_date = v_now::date
+     and split_part(p_time_slot, ':', 1)::integer * 60 + split_part(p_time_slot, ':', 2)::integer
+         <= extract(hour from v_now)::integer * 60 + extract(minute from v_now)::integer then
+    raise exception 'past_time';
+  end if;
+
+  v_pro := coalesce(p_professional, v_old.professional_id);
+
+  if v_old.booking_date = p_date and v_old.time_slot = p_time_slot
+     and v_pro is not distinct from v_old.professional_id then
+    raise exception 'same_slot';
+  end if;
+
+  -- create_booking avisaría "Nueva cita"; aquí se manda un solo aviso de reagendado
+  perform set_config('app.skip_notify', '1', true);
+
+  delete from public.bookings where id = v_old.id;
+
+  -- p_waiver = true porque la cita ya existía; abajo se le deja la fecha de deslinde que tenía
+  v_new := public.create_booking(
+    p_business,
+    v_old.customer_name,
+    v_old.customer_phone,
+    coalesce(array(select (e ->> 'id')::uuid from jsonb_array_elements(v_old.services) e), '{}'::uuid[]),
+    p_date,
+    p_time_slot,
+    v_old.location_id,
+    true,
+    v_pro
+  );
+
+  update public.bookings
+  set folio = coalesce(v_old.folio, folio),
+      waiver_accepted_at = v_old.waiver_accepted_at
+  where id = v_new;
+
+  perform set_config('app.skip_notify', '0', true);
+
+  select name into v_name from public.businesses where id = p_business;
+  select name into v_old_pro from public.professionals where id = v_old.professional_id;
+  select name into v_new_pro from public.professionals where id = v_pro;
+
+  perform public.send_telegram(
+    p_business,
+    E'🔁 Cita reagendada ' || coalesce(p_by, '') || E' · ' || coalesce(v_name, '') || E'\n' ||
+    E'👤 ' || v_old.customer_name || E'\n' ||
+    E'Antes: ' || public.format_slot_es(v_old.booking_date, v_old.time_slot) ||
+      case when v_old_pro is not null and v_pro is distinct from v_old.professional_id then ' con ' || v_old_pro else '' end || E'\n' ||
+    E'Ahora: ' || public.format_slot_es(p_date, p_time_slot) || E'\n' ||
+    E'✂️ ' || coalesce((select string_agg(e ->> 'title', ', ') from jsonb_array_elements(v_old.services) e), '') || E'\n' ||
+    coalesce(E'📍 ' || (select l.name from public.locations l where l.id = v_old.location_id) || E'\n', '') ||
+    coalesce(E'🧑 Con ' || v_new_pro || E'\n', '') ||
+    coalesce(E'🎟 Folio ' || v_old.folio || E'\n', '') ||
+    E'📱 ' || v_old.customer_phone
+  );
+
+  return v_new;
+end;
+$$;
+
+create or replace function public.cancel_booking_core(
+  p_business uuid,
+  p_booking_id uuid,
+  p_by text default 'por el negocio'
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_row public.bookings%rowtype;
+  v_name text;
+begin
+  delete from public.bookings b
+  where b.id = p_booking_id
+    and b.business_id = p_business
+    and b.booking_date >= (now() at time zone 'America/Mexico_City')::date
+  returning b.* into v_row;
+
+  if not found then
+    return false;
+  end if;
+
+  select name into v_name from public.businesses where id = p_business;
+
+  perform public.send_telegram(
+    p_business,
+    case when v_row.departure_id is not null then E'❌ Reserva cancelada ' else E'❌ Cita cancelada ' end ||
+      coalesce(p_by, '') || E' · ' || coalesce(v_name, '') || E'\n' ||
+    E'👤 ' || v_row.customer_name || E'\n' ||
+    E'📅 ' || public.format_slot_es(v_row.booking_date, v_row.time_slot) || E'\n' ||
+    case when v_row.departure_id is not null then E'🗺 ' else E'✂️ ' end ||
+      coalesce((select string_agg(e ->> 'title', ', ') from jsonb_array_elements(v_row.services) e), '') || E'\n' ||
+    case when v_row.departure_id is not null then E'👥 ' || public.party_line_es(v_row.adults, v_row.children) || E'\n' else '' end ||
+    coalesce(E'📍 ' || (select l.name from public.locations l where l.id = v_row.location_id) || E'\n', '') ||
+    coalesce(E'🧑 Con ' || (select pr.name from public.professionals pr where pr.id = v_row.professional_id) || E'\n', '') ||
+    coalesce(E'🎟 Folio ' || v_row.folio || E'\n', '') ||
+    E'📱 ' || v_row.customer_phone
+  );
+
+  return true;
+end;
+$$;
+
+-- Lo que llama el panel: solo un administrador de ese negocio
+create or replace function public.admin_reschedule_booking(
+  p_business uuid,
+  p_booking_id uuid,
+  p_date date,
+  p_time_slot text,
+  p_professional uuid default null
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.is_business_admin(p_business) then
+    raise exception 'not_allowed';
+  end if;
+  return public.reschedule_booking_core(p_business, p_booking_id, p_date, p_time_slot, p_professional, 'por el negocio');
+end;
+$$;
+
+revoke all on function public.reschedule_booking_core(uuid, uuid, date, text, uuid, text) from public, anon, authenticated;
+grant execute on function public.reschedule_booking_core(uuid, uuid, date, text, uuid, text) to service_role;
+revoke all on function public.cancel_booking_core(uuid, uuid, text) from public, anon, authenticated;
+grant execute on function public.cancel_booking_core(uuid, uuid, text) to service_role;
+revoke all on function public.admin_reschedule_booking(uuid, uuid, date, text, uuid) from public, anon;
+grant execute on function public.admin_reschedule_booking(uuid, uuid, date, text, uuid) to authenticated;

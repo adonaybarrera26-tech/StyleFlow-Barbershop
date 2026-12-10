@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Booking, BookingStatus, BusinessLocation, Professional, Service, BusinessSettings } from '../../types';
 import { getBookings, getServices, getLocations, getProfessionals, saveService, deleteService, deleteBooking, getBusinessSettings, saveBusinessSettings, cleanupOldBookings, isAdminLoggedIn, logoutAdmin, setBookingStatus, setBookingReminded } from '../../services/dataService';
-import { Download, Plus, Trash2, Edit2, Clock, CalendarCheck, Printer, Filter, Settings, Save, CheckCircle2, XCircle, X, RefreshCw, MessageCircle, MapPin, User, Search } from 'lucide-react';
+import { Download, Plus, Trash2, Edit2, Clock, CalendarCheck, CalendarDays, Printer, Filter, Settings, Save, CheckCircle2, XCircle, X, RefreshCw, MessageCircle, MapPin, User, Search } from 'lucide-react';
 import { DEFAULT_SETTINGS, DEFAULT_WAIVER_TEXT } from '../../constants';
 import { useBusiness } from '../../services/BusinessContext';
 import { isSupabaseEnabled } from '../../services/supabase';
@@ -17,6 +17,7 @@ import AdminTelegram from './AdminTelegram';
 import AdminQr from './AdminQr';
 import AdminDepartures from './AdminDepartures';
 import AdminTourFields from './AdminTourFields';
+import AdminReschedule from './AdminReschedule';
 import { isTours } from '../../services/categories';
 import { partyText } from '../../services/tours';
 import StatusChip from '../../components/StatusChip';
@@ -55,6 +56,8 @@ const AdminDashboard: React.FC = () => {
   const [bookingToDelete, setBookingToDelete] = useState<Booking | null>(null);
   // Cita recién cancelada (para ofrecer avisarle al cliente por WhatsApp)
   const [cancelledBooking, setCancelledBooking] = useState<Booking | null>(null);
+  // Cita que se está reagendando (ventana para elegir día, con quién y hora)
+  const [bookingToReschedule, setBookingToReschedule] = useState<Booking | null>(null);
 
   const navigate = useNavigate();
 
@@ -612,6 +615,23 @@ const AdminDashboard: React.FC = () => {
           </div>
       )}
 
+      {/* Ventana para reagendar una cita */}
+      {bookingToReschedule && (
+          <AdminReschedule
+              booking={bookingToReschedule}
+              bookings={bookings}
+              settings={settings}
+              locations={locations}
+              professionals={professionals}
+              businessId={business.id}
+              businessName={business.name}
+              siteUrl={businessUrl}
+              onClose={() => setBookingToReschedule(null)}
+              onDone={() => loadData(true)}
+              onError={(e, message) => { setBookingToReschedule(null); handleActionError(e, message); }}
+          />
+      )}
+
       {/* Ventana para confirmar la cancelación de una cita */}
       {bookingToDelete && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim/60 backdrop-blur-sm animate-in fade-in duration-200">
@@ -916,7 +936,7 @@ const AdminDashboard: React.FC = () => {
                                     <th className="p-4">Cliente</th>
                                     <th className="p-4">Servicios</th>
                                     <th className="p-4">Total</th>
-                                    <th className="p-4 w-16"><span className="sr-only">Acciones</span></th>
+                                    <th className="p-4 w-24"><span className="sr-only">Acciones</span></th>
                                 </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-800">
@@ -996,6 +1016,17 @@ const AdminDashboard: React.FC = () => {
                                         {formatMXN(booking.totalPrice)}
                                     </td>
                                     <td className="p-4">
+                                        <div className="flex items-center gap-1">
+                                        {isUpcoming(booking) && !booking.departureId && (
+                                            <button
+                                                onClick={() => setBookingToReschedule(booking)}
+                                                aria-label={`Reagendar la cita de ${booking.customerName}`}
+                                                title="Reagendar cita"
+                                                className="p-2 rounded-lg text-slate-500 hover:text-amber-500 hover:bg-amber-500/10 transition-colors"
+                                            >
+                                                <CalendarDays size={18} />
+                                            </button>
+                                        )}
                                         <button
                                             onClick={() => setBookingToDelete(booking)}
                                             aria-label={`Cancelar la cita de ${booking.customerName}`}
@@ -1004,6 +1035,7 @@ const AdminDashboard: React.FC = () => {
                                         >
                                             <Trash2 size={18} />
                                         </button>
+                                        </div>
                                     </td>
                                     </tr>
                                 ))}
