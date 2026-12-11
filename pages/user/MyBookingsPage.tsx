@@ -11,6 +11,7 @@ import { buildWhatsAppLink, formatMXN, formatTime, getDateParts, isValidMexicanP
 import { buildCancelMessage } from '../../services/ticket';
 import { CancelConfirmModal, CancelledNotice } from '../../components/CancelDialogs';
 import StatusChip from '../../components/StatusChip';
+import { canReschedule, policyNotice } from '../../services/policy';
 
 const MyBookingsPage: React.FC = () => {
   const { business, path } = useBusiness();
@@ -203,7 +204,7 @@ const MyBookingsPage: React.FC = () => {
                   </div>
                 </div>
 
-                <div className={`grid gap-3 ${isTour ? 'grid-cols-1' : 'grid-cols-2'}`}>
+                <div className={`grid gap-3 ${isTour || !canReschedule(business) ? 'grid-cols-1' : 'grid-cols-2'}`}>
                   <button
                     onClick={() => openTicket(b)}
                     className="py-3 rounded-xl font-bold text-slate-200 bg-slate-800 hover:bg-slate-700 transition-colors flex items-center justify-center gap-2 text-sm"
@@ -211,7 +212,7 @@ const MyBookingsPage: React.FC = () => {
                     <Ticket size={16} aria-hidden="true" />
                     {tr('Ver ticket', 'View ticket')}
                   </button>
-                  {!isTour && <button
+                  {!isTour && canReschedule(business) && <button
                     onClick={() => openReschedule(b)}
                     className="py-3 rounded-xl font-bold text-slate-200 bg-slate-800 hover:bg-slate-700 transition-colors flex items-center justify-center gap-2 text-sm"
                   >
@@ -225,6 +226,9 @@ const MyBookingsPage: React.FC = () => {
                 >
                   {isTour ? tr('Cancelar reserva', 'Cancel booking') : 'Cancelar cita'}
                 </button>
+                {policyNotice(business) && (
+                  <p className="text-slate-400 text-xs text-center">{policyNotice(business)}</p>
+                )}
               </div>
             );
           })}

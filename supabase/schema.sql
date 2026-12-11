@@ -2464,3 +2464,101 @@ grant update (google_review_url) on public.settings to authenticated;
 
 alter table public.bookings add column if not exists review_requested_at timestamptz;
 grant update (review_requested_at) on public.bookings to authenticated;
+
+
+-- =====================================================================
+-- 17. REGLAS DE RESERVA POR NEGOCIO: reagendar y compromiso de pago
+-- =====================================================================
+-- businesses.allow_reschedule (por defecto true): si es false, el cliente ya no puede reagendar por su cuenta.
+--   La app oculta el botón "Reagendar" y la base lo exige: reschedule_my_booking responde 'reschedule_disabled'.
+--   El negocio sí puede reagendar desde su panel (admin_reschedule_booking no se toca).
+-- businesses.commits_payment (por defecto false): si es true, la app avisa al cliente que apartar compromete
+--   el pago aunque cancele o no asista (aviso en reservar, en el ticket, en Mis reservas y al cancelar).
+--   La app no cobra: el pago se acuerda por WhatsApp con el negocio. Cancelar sigue disponible.
+-- Las fija Balam Logic por negocio (Table Editor › businesses); el dueño no las cambia desde su panel.
+-- Migración `politica_reservas` (aplicada en vivo el 11 dic 2026; Pole Essence: false y true). Es seguro repetirlo.
+
+alter table public.businesses add column if not exists allow_reschedule boolean not null default true;
+alter table public.businesses add column if not exists commits_payment boolean not null default false;
+
+create or replace function public.reschedule_my_booking(p_business uuid, p_booking_id uuid, p_phone text, p_date date, p_time_slot text, p_waiver boolean default false)
+returns uuid
+language plpgsql
+security definer
+set search_path to 'public'
+as $function$
+declare
+  v_digits text;
+  v_old public.bookings%rowtype;
+  v_new uuid;
+  v_name text;
+begin
+  v_digits := regexp_replace(coalesce(p_phone, ''), '\D', '', 'g');
+  if length(v_digits) < 10 or length(v_digits) > 15 then
+    raise exception 'invalid_phone';
+  end if;
+
+  -- Hay negocios que no dejan reagendar al cliente (solo ellos mueven la cita desde su panel)
+  if not coalesce((select b.allow_reschedule from public.businesses b where b.id = p_business), true) then
+    raise exception 'reschedule_disabled';
+  end if;
+
+  select * into v_old
+  from public.bookings b
+  where b.id = p_booking_id
+    and b.business_id = p_business
+    and right(regexp_replace(b.customer_phone, '\D', '', 'g'), 10) = right(v_digits, 10)
+    and b.booking_date >= (now() at time zone 'America/Mexico_City')::date
+  for update;
+
+  if not found then
+    raise exception 'booking_not_found';
+  end if;
+
+  if v_old.booking_date = p_date and v_old.time_slot = p_time_slot then
+    raise exception 'same_slot';
+  end if;
+
+  perform set_config('app.skip_notify', '1', true);
+
+  delete from public.bookings where id = v_old.id;
+
+  v_new := public.create_booking(
+    p_business,
+    v_old.customer_name,
+    v_old.customer_phone,
+    coalesce(array(select (e ->> 'id')::uuid from jsonb_array_elements(v_old.services) e), '{}'::uuid[]),
+    p_date,
+    p_time_slot,
+    v_old.location_id,
+    coalesce(p_waiver, false) or v_old.waiver_accepted_at is not null,
+    v_old.professional_id
+  );
+
+  if v_old.folio is not null then
+    update public.bookings set folio = v_old.folio where id = v_new;
+  end if;
+
+  perform set_config('app.skip_notify', '0', true);
+
+  select name into v_name from public.businesses where id = p_business;
+
+  perform public.send_telegram(
+    p_business,
+    E'🔁 Cita reagendada · ' || coalesce(v_name, '') || E'\n' ||
+    E'👤 ' || v_old.customer_name || E'\n' ||
+    E'Antes: ' || public.format_slot_es(v_old.booking_date, v_old.time_slot) || E'\n' ||
+    E'Ahora: ' || public.format_slot_es(p_date, p_time_slot) || E'\n' ||
+    E'✂️ ' || coalesce((select string_agg(e ->> 'title', ', ') from jsonb_array_elements(v_old.services) e), '') || E'\n' ||
+    coalesce(E'📍 ' || (select l.name from public.locations l where l.id = v_old.location_id) || E'\n', '') ||
+    coalesce(E'🧑 Con ' || (select pr.name from public.professionals pr where pr.id = v_old.professional_id) || E'\n', '') ||
+    coalesce(E'🎟 Folio ' || v_old.folio || E'\n', '') ||
+    E'📱 ' || v_old.customer_phone
+  );
+
+  return v_new;
+end;
+$function$;
+
+-- Para un negocio con estas reglas (ejemplo):
+--   update public.businesses set allow_reschedule = false, commits_payment = true where slug = 'pole-essence';
