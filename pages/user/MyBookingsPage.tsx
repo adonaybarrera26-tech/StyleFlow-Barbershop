@@ -12,6 +12,7 @@ import { buildCancelMessage } from '../../services/ticket';
 import { CancelConfirmModal, CancelledNotice } from '../../components/CancelDialogs';
 import StatusChip from '../../components/StatusChip';
 import { canReschedule, policyNotice } from '../../services/policy';
+import { w } from '../../services/words';
 
 const MyBookingsPage: React.FC = () => {
   const { business, path } = useBusiness();
@@ -27,7 +28,7 @@ const MyBookingsPage: React.FC = () => {
     const n = value.replace(/\D/g, '').length;
     return n >= 10 && n <= 15;
   };
-  const noun = tours ? tr('reservas', 'bookings') : 'citas';
+  const noun = tours ? tr('reservas', 'bookings') : w('citas');
   const navigate = useNavigate();
   const { icon: CategoryIcon } = getCategory(business.category);
   const [phone, setPhone] = useState('');
@@ -142,7 +143,7 @@ const MyBookingsPage: React.FC = () => {
             to={path('/booking')}
             className="sticker inline-block bg-amber-500 text-black px-6 py-3 rounded-xl font-extrabold hover:bg-amber-400"
           >
-            {tours ? tr('Reservar un tour', 'Book a tour') : 'Reservar una cita'}
+            {tours ? tr('Reservar un tour', 'Book a tour') : w('Reservar una cita')}
           </Link>
         </div>
       )}
@@ -224,7 +225,7 @@ const MyBookingsPage: React.FC = () => {
                   onClick={() => setBookingToCancel(b)}
                   className="w-full py-3 rounded-xl font-bold text-red-400 bg-red-500/10 border border-red-500/20 hover:bg-red-500/20 transition-colors"
                 >
-                  {isTour ? tr('Cancelar reserva', 'Cancel booking') : 'Cancelar cita'}
+                  {isTour ? tr('Cancelar reserva', 'Cancel booking') : w('Cancelar cita')}
                 </button>
                 {policyNotice(business) && (
                   <p className="text-slate-400 text-xs text-center">{policyNotice(business)}</p>

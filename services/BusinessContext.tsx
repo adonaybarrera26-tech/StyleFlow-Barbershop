@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useMemo } from 'react';
 import { Business, BusinessLocation } from '../types';
 import { USE_HASH_ROUTER } from '../constants';
+import { nounFor, setBookingNoun } from './words';
 
 // El negocio que se está viendo (el que va en la dirección: .../<slug>) y una ayuda para armar sus rutas.
 interface BusinessContextType {
@@ -26,6 +27,8 @@ export const BusinessProvider: React.FC<{
   children: React.ReactNode;
 }> = ({ business, locations = [], refreshLocations = async () => {}, children }) => {
   const slug = business.slug;
+  // La palabra que dice este negocio (cita o clase) se fija antes de dibujar sus pantallas
+  setBookingNoun(nounFor(business.category));
 
   const path = useCallback(
     (to: string = '/'): string => {

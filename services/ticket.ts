@@ -1,6 +1,7 @@
 import { Booking, MyBooking } from '../types';
 import { formatMXN, formatTime, getDateParts } from './format';
 import { partyText } from './tours';
+import { w } from './words';
 
 // Renglones de "qué se reservó": servicios de una cita, o tour y personas de una reserva de tour
 const whatLines = (x: { services: { title: string }[]; departureId?: string | null; adults?: number; children?: number }): string =>
@@ -47,7 +48,7 @@ export const relativeDayText = (t: MyBooking, now: Date = new Date()): string =>
 export const buildConfirmMessage = (t: MyBooking, businessName: string, customerName?: string): string => {
   const { weekday, full } = getDateParts(ticketDay(t));
   return (
-    `Hola${customerName ? `, soy ${customerName}` : ''}. Acabo de reservar ${t.departureId ? 'un tour' : 'una cita'} en ${businessName}:\n` +
+    `Hola${customerName ? `, soy ${customerName}` : ''}. Acabo de reservar ${t.departureId ? 'un tour' : w('una cita')} en ${businessName}:\n` +
     (t.folio ? `• Folio: ${t.folio}\n` : '') +
     (t.locationName ? `• ${placeLabel(t)}: ${t.locationName}\n` : '') +
     (t.professionalName ? `• Con: ${t.professionalName}\n` : '') +
@@ -67,7 +68,7 @@ export const buildBookingConfirmedMessage = (
   const { weekday, full } = getDateParts(dayFromIso(b.date));
   const firstName = b.customerName.trim().split(/\s+/)[0];
   return (
-    `Hola ${firstName}, te escribimos de ${ctx.businessName}. ${b.departureId ? 'Tu reserva quedó confirmada' : 'Tu cita quedó confirmada'} ✅\n` +
+    `Hola ${firstName}, te escribimos de ${ctx.businessName}. ${b.departureId ? 'Tu reserva quedó confirmada' : w('Tu cita quedó confirmada')} ✅\n` +
     (b.folio ? `• Folio: ${b.folio}\n` : '') +
     `• Fecha: ${weekday}, ${full}\n` +
     `• Hora: ${formatTime(b.timeSlot)}\n` +
@@ -85,7 +86,7 @@ export const buildReminderMessage = (
 ): string => {
   const firstName = b.customerName.trim().split(/\s+/)[0];
   return (
-    `Hola ${firstName}, te recordamos tu ${b.departureId ? 'tour' : 'cita'} de ${ctx.when} en ${ctx.businessName}:\n` +
+    `Hola ${firstName}, te recordamos tu ${b.departureId ? 'tour' : w('cita')} de ${ctx.when} en ${ctx.businessName}:\n` +
     (b.folio ? `• Folio: ${b.folio}\n` : '') +
     `• Hora: ${formatTime(b.timeSlot)}\n` +
     whatLines(bookingWhat(b)) +
@@ -136,7 +137,7 @@ export const buildBusinessRescheduleMessage = (
   const firstName = b.customerName.trim().split(/\s+/)[0];
   const proChanged = !!previous.professionalName && !!ctx.professionalName && previous.professionalName !== ctx.professionalName;
   return (
-    `Hola ${firstName}, te escribimos de ${ctx.businessName}. Cambiamos tu cita:\n` +
+    `Hola ${firstName}, te escribimos de ${ctx.businessName}. Cambiamos ${w('tu cita')}:\n` +
     (b.folio ? `• Folio: ${b.folio}\n` : '') +
     `• Antes: ${when(previous.date, previous.timeSlot)}${proChanged ? ` con ${previous.professionalName}` : ''}\n` +
     `• Ahora: ${when(b.date, b.timeSlot)}\n` +
@@ -159,7 +160,7 @@ export const buildRescheduleMessage = (
     return `${weekday}, ${full}, ${formatTime(timeSlot)}`;
   };
   return (
-    `Hola${customerName ? `, soy ${customerName}` : ''}. Reagendé mi cita en ${businessName}:\n` +
+    `Hola${customerName ? `, soy ${customerName}` : ''}. Reagendé ${w('mi cita')} en ${businessName}:\n` +
     (t.folio ? `• Folio: ${t.folio}\n` : '') +
     (t.locationName ? `• ${placeLabel(t)}: ${t.locationName}\n` : '') +
     (t.professionalName ? `• Con: ${t.professionalName}\n` : '') +
@@ -173,7 +174,7 @@ export const buildRescheduleMessage = (
 export const buildCancelMessage = (t: MyBooking, businessName: string): string => {
   const { weekday, full } = getDateParts(ticketDay(t));
   return (
-    `Hola, cancelé mi ${t.departureId ? 'reserva' : 'cita'} en ${businessName}:\n` +
+    `Hola, cancelé mi ${t.departureId ? 'reserva' : w('cita')} en ${businessName}:\n` +
     (t.folio ? `• Folio: ${t.folio}\n` : '') +
     (t.locationName ? `• ${placeLabel(t)}: ${t.locationName}\n` : '') +
     (t.professionalName ? `• Con: ${t.professionalName}\n` : '') +
@@ -234,17 +235,17 @@ export const buildIcs = (t: MyBooking, ctx: TicketContext): string => {
     `DTSTAMP:${stamp}`,
     `DTSTART:${icsLocal(start)}`,
     `DTEND:${icsLocal(end)}`,
-    `SUMMARY:${icsText(`Cita en ${ctx.businessName}`)}`,
+    `SUMMARY:${icsText(`${w('Cita')} en ${ctx.businessName}`)}`,
     `LOCATION:${icsText(ctx.address)}`,
     `DESCRIPTION:${icsText(description)}`,
     'BEGIN:VALARM',
     'ACTION:DISPLAY',
-    'DESCRIPTION:Tu cita es mañana',
+    w('DESCRIPTION:Tu cita es mañana'),
     'TRIGGER:-P1D',
     'END:VALARM',
     'BEGIN:VALARM',
     'ACTION:DISPLAY',
-    'DESCRIPTION:Tu cita es en una hora',
+    w('DESCRIPTION:Tu cita es en una hora'),
     'TRIGGER:-PT1H',
     'END:VALARM',
     'END:VEVENT',
@@ -394,7 +395,7 @@ export const buildTicketImage = async (t: MyBooking, ctx2: TicketContext): Promi
     let y = cardY + 170 + 80;
     c.fillStyle = muted;
     c.font = `600 32px ${body}`;
-    c.fillText('FOLIO DE TU CITA', W / 2, y);
+    c.fillText(w('FOLIO DE TU CITA'), W / 2, y);
     y += 175;
     c.fillStyle = accent;
     c.font = `400 140px ${display}`;
@@ -469,7 +470,7 @@ export const saveTicketImage = async (t: MyBooking, ctx: TicketContext): Promise
 
   if (nav.canShare && nav.canShare({ files: [file] }) && typeof nav.share === 'function') {
     try {
-      await nav.share({ files: [file], title: `Cita en ${ctx.businessName}` });
+      await nav.share({ files: [file], title: `${w('Cita')} en ${ctx.businessName}` });
       return 'shared';
     } catch (e) {
       // Si la persona cerró el menú, no se descarga nada

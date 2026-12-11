@@ -10,6 +10,7 @@ import { buildWhatsAppLink, buildCallLink, buildMapsLink, formatMXN } from '../s
 import { getBusinessSettings, getServices } from '../services/dataService';
 import { effectiveSchedule } from '../services/slots';
 import { describeHours } from '../services/hours';
+import { w, bookCta } from '../services/words';
 import { BusinessLocation, BusinessSettings, Service } from '../types';
 import QrCode, { copyText } from '../components/QrCode';
 
@@ -129,7 +130,7 @@ const Home: React.FC = () => {
             to={path('/booking')}
             className="sticker mt-10 inline-flex items-center justify-center bg-amber-500 text-black font-display uppercase tracking-wider text-2xl px-10 py-4 rounded-xl hover:bg-amber-400"
           >
-            Reserva tu cita
+            {w('Reserva tu cita')}
           </Link>
 
           <a
@@ -337,7 +338,7 @@ const Home: React.FC = () => {
               className="sticker mx-auto flex max-w-md items-center justify-center gap-2 rounded-xl bg-amber-500 py-3 font-display text-xl uppercase tracking-wider text-black hover:bg-amber-400"
             >
               <Calendar size={20} aria-hidden="true" />
-              Agendar cita
+              {bookCta()}
             </Link>
           ) : (
             <a
