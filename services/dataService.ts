@@ -181,7 +181,9 @@ const mapBusiness = (row: any): Business => ({
   logoUrl: row.logo_url || '',
   gallery: Array.isArray(row.gallery) ? row.gallery.map(String).filter(Boolean) : [],
   english: row.english === true,
-  taglineEn: row.tagline_en || ''
+  taglineEn: row.tagline_en || '',
+  allowReschedule: row.allow_reschedule !== false,
+  commitsPayment: row.commits_payment === true
 });
 
 // Cambios (PATCH / DELETE): si no se modificó ninguna fila, algo falló (por ejemplo, falta de permisos)

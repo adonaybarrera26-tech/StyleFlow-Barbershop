@@ -17,6 +17,7 @@ import {
 import { CancelConfirmModal, CancelledNotice } from '../../components/CancelDialogs';
 import StatusChip from '../../components/StatusChip';
 import { useLanguage } from '../../services/LanguageContext';
+import { canReschedule, policyNotice } from '../../services/policy';
 import { formatSlot, longDate, partyText, relativeDay } from '../../services/tours';
 import { Users } from 'lucide-react';
 
@@ -237,8 +238,8 @@ const SuccessPage: React.FC = () => {
         </a>
 
         {/* Reagendar y cancelar */}
-        <div className={`grid gap-3 ${isTour ? 'grid-cols-1' : 'grid-cols-2'}`}>
-          {!isTour && <button
+        <div className={`grid gap-3 ${isTour || !canReschedule(business) ? 'grid-cols-1' : 'grid-cols-2'}`}>
+          {!isTour && canReschedule(business) && <button
             onClick={reschedule}
             className="py-3 rounded-xl font-bold text-slate-200 bg-slate-900 border border-slate-700 hover:bg-slate-800 transition-colors flex items-center justify-center gap-2 text-sm"
           >
@@ -252,6 +253,9 @@ const SuccessPage: React.FC = () => {
             {isTour ? tr('Cancelar reserva', 'Cancel booking') : 'Cancelar cita'}
           </button>
         </div>
+        {policyNotice(business) && (
+          <p className="text-slate-300 text-sm text-center bg-slate-900/50 py-3 px-4 rounded-xl border border-slate-700">{policyNotice(business)}</p>
+        )}
         {cancelError && (
           <p className="text-red-500 text-sm text-center bg-red-500/10 py-3 px-4 rounded-xl border border-red-500/20" role="alert">{cancelError}</p>
         )}

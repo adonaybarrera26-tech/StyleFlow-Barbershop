@@ -4,6 +4,8 @@ import { MyBooking } from '../types';
 import { formatTime } from '../services/format';
 import { ticketDateText } from '../services/ticket';
 import { useLanguage } from '../services/LanguageContext';
+import { useBusiness } from '../services/BusinessContext';
+import { commitsPayment } from '../services/policy';
 import { formatSlot, longDate } from '../services/tours';
 
 // Fecha y hora en el idioma de la página (las reservas de tours pueden verse en inglés)
@@ -29,6 +31,7 @@ interface ConfirmProps {
 // Ventana para confirmar la cancelación de una cita
 export const CancelConfirmModal: React.FC<ConfirmProps> = ({ ticket, busy, onKeep, onConfirm }) => {
   const { tr, isTour, date, time } = useWhen(ticket);
+  const { business } = useBusiness();
   return (
   <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim/60 backdrop-blur-sm animate-in fade-in duration-200">
     <div
@@ -54,6 +57,9 @@ export const CancelConfirmModal: React.FC<ConfirmProps> = ({ ticket, busy, onKee
           {date}, {time}
         </p>
         <p className="text-slate-400 text-sm">{isTour ? tr('Tus lugares se le ofrecen a alguien más.', 'Your spots will be offered to someone else.') : 'La hora se le ofrece a alguien más.'}</p>
+        {commitsPayment(business) && (
+          <p className="text-amber-500 text-sm font-semibold">El pago de tu lugar sigue vigente aunque canceles.</p>
+        )}
         <div className="flex gap-3 w-full">
           <button
             onClick={onKeep}
@@ -87,6 +93,7 @@ interface CancelledProps {
 // Lo que se ve cuando la cita ya quedó cancelada: la fecha tachada y cómo apartar otra hora
 export const CancelledNotice: React.FC<CancelledProps> = ({ ticket, whatsappHref, onRebook, onClose, closeLabel }) => {
   const { tr, isTour, date, time } = useWhen(ticket);
+  const { business } = useBusiness();
   return (
   <div className="flex flex-col items-center text-center gap-4">
     <div className="w-16 h-16 rounded-full flex items-center justify-center bg-slate-800 text-slate-300">
@@ -99,6 +106,9 @@ export const CancelledNotice: React.FC<CancelledProps> = ({ ticket, whatsappHref
       {ticket.folio && <p className="line-through text-xs mt-1 tracking-[0.3em]">{ticket.folio}</p>}
     </div>
     <p className="text-slate-400 text-sm">{isTour ? tr('Tus lugares quedaron libres. ¿Quieres apartar otra fecha?', 'Your spots are free again. Want to book another date?') : 'El horario ya quedó libre. ¿Quieres apartar otro?'}</p>
+    {commitsPayment(business) && (
+      <p className="text-amber-500 text-sm font-semibold">Recuerda: el pago de tu lugar sigue vigente.</p>
+    )}
 
     <button
       onClick={onRebook}

@@ -49,6 +49,7 @@ Con la base de datos activa (siguiente sección), cada negocio nuevo toma un min
    - **Authentication → URL Configuration:** en *Site URL* la dirección de la app (por ejemplo `https://adonaybarrera26-tech.github.io/StyleFlow-Barbershop/`) y en *Redirect URLs* la misma con `**` al final.
    - **Authentication → Emails → SMTP Settings:** un servicio de correo propio (Resend, Brevo, etc.). Sin eso Supabase solo manda correos a los miembros de tu organización y con límite muy bajo.
 4. Para lo demás (teléfono visible, frase de portada, Instagram, Facebook, TikTok, mapa, etiquetas y promociones), abre **Table Editor → businesses** y llena las columnas del negocio.
+   - Reglas de reserva (opcionales, solo las cambia Balam Logic): `allow_reschedule` en `false` quita el botón "Reagendar" al cliente y la base lo rechaza (el negocio sí reagenda desde su panel); `commits_payment` en `true` avisa al cliente que apartar compromete el pago aunque cancele o no asista (la app no cobra: se acuerda por WhatsApp).
 
 ### Varias sucursales, clases con cupo y deslinde
 

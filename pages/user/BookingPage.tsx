@@ -11,6 +11,7 @@ import { effectiveSchedule, generateTimeSlots, freeSpots, toMinutes } from '../.
 import ProAvatar from '../../components/ProAvatar';
 import Captcha, { CaptchaHandle } from '../../components/Captcha';
 import { isCaptchaEnabled } from '../../services/turnstile';
+import { policyNotice } from '../../services/policy';
 import { Clock, Calendar as CalendarIcon, ChevronLeft, ChevronRight, User, Users, Ban, Loader2, MapPin, RefreshCw } from 'lucide-react';
 
 // Pasos de la reserva: sucursal (solo si hay varias) -> servicios -> profesional (solo si el negocio tiene) -> fecha y hora -> datos
@@ -437,6 +438,8 @@ const BookingPage: React.FC = () => {
           setFormError('No encontramos tu cita. Puede que ya se haya cancelado o que ya haya pasado.');
         } else if (code === 'waiver_required') {
           setFormError('Para reagendar necesitas aceptar el deslinde.');
+        } else if (code === 'reschedule_disabled') {
+          setFormError('Este negocio no reagenda citas. Escríbele por WhatsApp si necesitas un cambio.');
         } else {
           setFormError('No pudimos reagendar tu cita. Revisa tu internet e intenta de nuevo.');
         }
@@ -875,6 +878,10 @@ const BookingPage: React.FC = () => {
         </div>
 
         {settings.waiverEnabled && waiverBlock}
+
+        {!reschedule && policyNotice(business) && (
+          <p className="text-slate-300 text-sm bg-slate-900/50 p-4 rounded-2xl border border-slate-700">{policyNotice(business)}</p>
+        )}
 
         <div className="bg-slate-900/50 p-6 rounded-2xl border border-slate-800 space-y-4">
              <h3 className="font-bold text-white mb-2">Resumen de tu cita</h3>

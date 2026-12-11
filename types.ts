@@ -98,6 +98,8 @@ export interface Business {
   gallery: string[]; // fotos de sus trabajos (hasta 12): link completo o archivo de la app; vacío = se oculta la sección
   english: boolean; // muestra el botón ES / EN (los textos de la app y lo que el negocio capture en inglés)
   taglineEn: string; // frase de la portada en inglés (en blanco = la de español)
+  allowReschedule?: boolean; // si el cliente puede reagendar su cita (false = solo el negocio la mueve desde su panel); sin dato = sí
+  commitsPayment?: boolean; // si apartar compromete el pago aunque el cliente cancele o no asista (muestra el aviso); sin dato = no
 }
 
 // Estado de una cita: la confirma el negocio desde el panel
