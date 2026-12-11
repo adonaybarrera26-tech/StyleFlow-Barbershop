@@ -11,7 +11,7 @@ import { getCategory } from './categories';
 //   amber-500 = color principal         black = texto sobre el color principal
 // (los nombres "slate" y "amber" son heredados del diseño original de la barbería).
 
-export type ThemeKey = 'barberia' | 'spa' | 'clinica' | 'natural' | 'esencia' | 'tinta' | 'lente' | 'balam';
+export type ThemeKey = 'barberia' | 'spa' | 'clinica' | 'natural' | 'esencia' | 'tinta' | 'lente' | 'oro' | 'balam';
 export type HeroArt = 'vinyl' | 'ripple' | 'tooth' | 'plate' | 'logo' | 'skyline';
 
 type Ramp = Record<50 | 100 | 200 | 300 | 400 | 500 | 600 | 700 | 800 | 900, string>;
@@ -339,6 +339,44 @@ export const THEMES: Record<ThemeKey, ThemePreset> = {
     btnGradient: 'none',
     leadFont: 'var(--font-body)',
     logo: { radius: '0.25rem', ring: '0 0 0 1px rgb(var(--accent-500) / 0.7)' },
+  },
+
+  // Salón de belleza (cortes, pestañas y uñas): negro carbón y dorado de hoja, tomado del letrero de Veika Estudio.
+  // Títulos en letra geométrica ancha y en mayúsculas, como el logo; frases de presentación en cursiva con serifa.
+  oro: {
+    key: 'oro',
+    label: 'Oro',
+    mode: 'dark',
+    surface: {
+      50: '#FAF6EC', 100: '#F2ECDD', 200: '#E4DCC8', 300: '#CDC4AE', 400: '#A39B8A', 500: '#8A8478',
+      600: '#55514A', 700: '#34322F', 800: '#222123', 900: '#151416', 950: '#0A0A0B',
+    },
+    accent: {
+      50: '#FBF4DF', 100: '#F6E8BC', 200: '#F1DC98', 300: '#EBCF7E', 400: '#E2BF68',
+      500: '#D4AB4E', 600: '#C39A3F', 700: '#A07C2E', 800: '#735A21', 900: '#463714',
+    },
+    ink: '#F6EFDD',
+    fonts: {
+      display: "'Josefin Sans', system-ui, sans-serif",
+      body: "'Jost', system-ui, sans-serif",
+      href: 'https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@300;400;500;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400;1,500&family=Jost:wght@400;500;600;700&display=swap',
+    },
+    radius: { lg: '0.375rem', xl: '0.5rem', '2xl': '0.75rem', '3xl': '1rem' },
+    caps: true,
+    headingWeight: 500,
+    headingLeading: 1.1,
+    hard: false,
+    ticker: { bg: 'rgb(var(--accent-500))', fg: 'rgb(var(--on-accent))', border: '0', style: 'normal', size: '0.85rem', tracking: '0.2em', family: 'var(--font-display)' },
+    pole: 'linear-gradient(135deg, #14110A 0%, rgb(var(--accent-800)) 70%, rgb(var(--accent-700)) 140%)',
+    grain: 0,
+    stamp: 'var(--accent-500)',
+    art: ['rgb(var(--accent-500))', 'rgb(var(--accent-300))', '#0A0A0B'],
+    bgImage: 'radial-gradient(70% 42% at 50% -6%, rgb(var(--accent-500) / 0.16) 0%, transparent 70%), radial-gradient(50% 40% at 100% 100%, rgb(var(--accent-700) / 0.1) 0%, transparent 70%)',
+    glass: true,
+    ornament: true,
+    btnGradient: 'linear-gradient(135deg, rgb(var(--accent-300)) 0%, rgb(var(--accent-500)) 55%, rgb(var(--accent-600)) 100%)',
+    leadFont: "'Cormorant Garamond', Georgia, serif",
+    logo: { radius: '9999px', ring: '0 0 0 1px rgb(var(--accent-500)), 0 0 0 4px rgb(var(--accent-500) / 0.14)' },
   },
 
   // Tours y fotografía de ciudad: noche azul asfalto, luz de farol (ámbar de lámpara de sodio) y grano de película.

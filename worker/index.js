@@ -53,6 +53,7 @@ const TIPOS = {
   barberia: 'HairSalon',
   spa: 'DaySpa',
   estetica: 'BeautySalon',
+  salon: 'BeautySalon',
   dentista: 'Dentist',
   nutriologo: 'HealthAndBeautyBusiness',
   medico: 'Physician',

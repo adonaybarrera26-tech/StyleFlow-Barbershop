@@ -59,7 +59,10 @@ async function leerNegocios() {
 }
 
 // ---- 3. La tarjeta ----
-const DISPLAY_DISPONIBLES = { "'Cinzel', Georgia, serif": "'Cardo', Georgia, serif" };
+const DISPLAY_DISPONIBLES = {
+  "'Cinzel', Georgia, serif": "'Cardo', Georgia, serif",
+  "'Josefin Sans', system-ui, sans-serif": "'Montserrat', system-ui, sans-serif", // la más parecida entre las que hay instaladas
+};
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const iniciales = nombre => nombre.split(/\s+/).filter(p => /^[\p{L}\d]/u.test(p) && p.length > 2).slice(0, 2).map(p => p[0].toUpperCase()).join('') || nombre[0].toUpperCase();
 

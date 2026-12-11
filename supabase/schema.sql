@@ -34,7 +34,7 @@ create table if not exists public.businesses (
            and char_length(slug) between 2 and 40
            and slug not in ('admin', 'api', 'app', 'assets')),
   name text not null check (char_length(name) between 1 and 80),
-  -- Giro: barberia, spa, dentista, nutriologo, medico, estetica, otro...
+  -- Giro: barberia, spa, dentista, nutriologo, medico, estetica, salon, otro...
   category text not null default 'otro' check (category ~ '^[a-z0-9_-]{2,30}$'),
   tagline text not null default '',
   whatsapp_number text not null default '' check (whatsapp_number ~ '^[0-9]*$'),
@@ -53,13 +53,13 @@ create table if not exists public.businesses (
 );
 
 -- Look del negocio (ver services/themes.ts). Los tres son opcionales:
---   theme: barberia, spa, clinica, natural, esencia, tinta o lente. En blanco usa el de su giro (category).
+--   theme: barberia, spa, clinica, natural, esencia, tinta, lente u oro. En blanco usa el de su giro (category).
 --   brand_color: color principal de su marca, como #1A8F6B. En blanco usa el del tema.
 --   logo_url: link completo (https://...) o archivo de la app (demos/logo.svg).
 alter table public.businesses add column if not exists theme text not null default '';
 alter table public.businesses drop constraint if exists businesses_theme_check;
 alter table public.businesses add constraint businesses_theme_check
-  check (theme in ('', 'barberia', 'spa', 'clinica', 'natural', 'esencia', 'tinta', 'lente'));
+  check (theme in ('', 'barberia', 'spa', 'clinica', 'natural', 'esencia', 'tinta', 'lente', 'oro'));
 alter table public.businesses add column if not exists brand_color text not null default ''
   check (brand_color = '' or brand_color ~ '^#[0-9A-Fa-f]{6}$');
 alter table public.businesses add column if not exists logo_url text not null default ''
@@ -1743,10 +1743,10 @@ grant execute on function public.reschedule_my_booking(uuid, uuid, text, date, t
 -- y cuántos boletos (adultos y, si el tour lo tiene, niños). Cada boleto ocupa un lugar.
 -- La reserva se guarda en "bookings" como cualquier cita (folio, ticket, panel, Telegram y Mis reservas siguen igual).
 
--- Look "lente" (ciudad de noche y fotografía) para los tours
+-- Looks "lente" (ciudad de noche y fotografía, para los tours) y "oro" (negro y dorado, para salones de belleza)
 alter table public.businesses drop constraint if exists businesses_theme_check;
 alter table public.businesses add constraint businesses_theme_check
-  check (theme in ('', 'barberia', 'spa', 'clinica', 'natural', 'esencia', 'tinta', 'lente'));
+  check (theme in ('', 'barberia', 'spa', 'clinica', 'natural', 'esencia', 'tinta', 'lente', 'oro'));
 
 -- Inglés (opcional): si está activo, la página del negocio muestra el botón ES / EN.
 -- tagline_en: la frase de la portada en inglés (en blanco se usa la de español).
