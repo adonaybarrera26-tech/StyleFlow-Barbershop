@@ -13,6 +13,7 @@ export interface CategoryPreset {
   theme: ThemeKey; // colores, letra y formas que usa por defecto (services/themes.ts)
   hero: HeroArt; // ilustración de la portada
   health?: boolean; // consultorios: se avisa que para reservar no hace falta contar nada de salud
+  galleryTitle?: string; // título de la galería de la portada; sin dato = "Trabajos"
   noun?: 'clase'; // cómo se llama lo que se aparta: sin dato = "cita"; estudios de pole, yoga o baile = "clase" (services/words.ts)
   tours?: boolean; // recorridos: se reserva por salidas con fecha y hora fijas y por boletos (no por agenda)
   tickerEn?: string[]; // frases de la cinta en inglés (negocios con inglés activo)
@@ -71,6 +72,7 @@ export const CATEGORIES: Record<string, CategoryPreset> = {
     theme: 'esencia',
     hero: 'logo',
     noun: 'clase',
+    galleryTitle: 'Galería',
   },
   tatuajes: {
     label: 'Estudio de tatuajes',

@@ -233,7 +233,7 @@ const Home: React.FC = () => {
       )}
 
       {/* Trabajos: fotos del negocio (la sección no aparece si no hay) */}
-      <Gallery images={business.gallery} businessName={business.name} />
+      <Gallery images={business.gallery} businessName={business.name} title={getCategory(business.category).galleryTitle} />
 
       {/* Servicios con precios (plan Básica): cada uno abre WhatsApp para preguntar por él */}
       {!hasAgenda && services.length > 0 && (
