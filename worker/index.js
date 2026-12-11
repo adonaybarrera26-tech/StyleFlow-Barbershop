@@ -40,6 +40,8 @@ export const tituloDe = negocio => {
   const nombre = recortar(negocio.name, 50);
   if (negocio.plan === 'basica') return `${nombre} · Servicios y contacto`;
   if (negocio.category === 'tours') return `${nombre} · Reserva tu tour`;
+  // Los estudios de pole, yoga o baile apartan "clases", no "citas" (igual que en la app: services/words.ts)
+  if (negocio.category === 'estudio') return `${nombre} · Reserva tu clase`;
   return `${nombre} · Reserva tu cita`;
 };
 

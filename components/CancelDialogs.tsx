@@ -6,6 +6,7 @@ import { ticketDateText } from '../services/ticket';
 import { useLanguage } from '../services/LanguageContext';
 import { useBusiness } from '../services/BusinessContext';
 import { commitsPayment } from '../services/policy';
+import { w } from '../services/words';
 import { formatSlot, longDate } from '../services/tours';
 
 // Fecha y hora en el idioma de la página (las reservas de tours pueden verse en inglés)
@@ -52,7 +53,7 @@ export const CancelConfirmModal: React.FC<ConfirmProps> = ({ ticket, busy, onKee
         <div className="w-16 h-16 rounded-full flex items-center justify-center bg-red-500/10 text-red-500">
           <AlertTriangle size={32} />
         </div>
-        <h3 id="cancelar-titulo" className="text-xl font-bold text-white">{isTour ? tr('¿Cancelar tu reserva?', 'Cancel your booking?') : '¿Cancelar tu cita?'}</h3>
+        <h3 id="cancelar-titulo" className="text-xl font-bold text-white">{isTour ? tr('¿Cancelar tu reserva?', 'Cancel your booking?') : w('¿Cancelar tu cita?')}</h3>
         <p className="text-slate-300">
           {date}, {time}
         </p>
@@ -99,7 +100,7 @@ export const CancelledNotice: React.FC<CancelledProps> = ({ ticket, whatsappHref
     <div className="w-16 h-16 rounded-full flex items-center justify-center bg-slate-800 text-slate-300">
       <XCircle size={32} />
     </div>
-    <h3 className="text-2xl font-black text-white">{isTour ? tr('Tu reserva quedó cancelada', 'Your booking was cancelled') : 'Tu cita quedó cancelada'}</h3>
+    <h3 className="text-2xl font-black text-white">{isTour ? tr('Tu reserva quedó cancelada', 'Your booking was cancelled') : w('Tu cita quedó cancelada')}</h3>
     <div className="bg-slate-950 border border-slate-800 rounded-2xl px-5 py-4 w-full text-slate-500">
       <p className="line-through">{date}</p>
       <p className="line-through text-lg font-bold">{time}</p>

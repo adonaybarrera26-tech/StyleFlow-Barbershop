@@ -8,6 +8,7 @@ import { applyTheme, DEFAULT_LOOK } from '../services/themes';
 import Layout from './Layout';
 import { useLanguage } from '../services/LanguageContext';
 import { isTours } from '../services/categories';
+import { nounFor, withNoun } from '../services/words';
 import NotFound from '../pages/NotFound';
 
 type LoadState =
@@ -80,7 +81,7 @@ const BusinessShell: React.FC = () => {
       document.title =
         state.business.plan === 'basica'
           ? state.business.name
-          : `${state.business.name} | ${isTours(state.business.category) ? 'Reserva tu tour' : 'Reserva tu cita'}`;
+          : `${state.business.name} | ${isTours(state.business.category) ? 'Reserva tu tour' : withNoun('Reserva tu cita', nounFor(state.business.category))}`;
     }
   }, [state]);
 

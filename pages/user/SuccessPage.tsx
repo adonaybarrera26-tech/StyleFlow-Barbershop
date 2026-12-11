@@ -18,6 +18,7 @@ import { CancelConfirmModal, CancelledNotice } from '../../components/CancelDial
 import StatusChip from '../../components/StatusChip';
 import { useLanguage } from '../../services/LanguageContext';
 import { canReschedule, policyNotice } from '../../services/policy';
+import { w } from '../../services/words';
 import { formatSlot, longDate, partyText, relativeDay } from '../../services/tours';
 import { Users } from 'lucide-react';
 
@@ -115,12 +116,12 @@ const SuccessPage: React.FC = () => {
   }
 
   const title = rescheduled
-    ? 'Tu cita quedó reagendada'
+    ? w('Tu cita quedó reagendada')
     : firstName
       ? tr(`¡Listo, ${firstName}!`, `You're all set, ${firstName}!`)
       : isTour
         ? tr('¡Tus lugares están apartados!', 'Your spots are booked!')
-        : '¡Tu cita está reservada!';
+        : w('¡Tu cita está reservada!');
 
   return (
     <div className="flex flex-col items-center py-6 animate-in zoom-in-95 duration-500">
@@ -150,10 +151,10 @@ const SuccessPage: React.FC = () => {
                 <p className="font-display text-6xl leading-none tracking-[0.18em] text-amber-500 mt-3 pl-[0.18em]" aria-label={`Folio ${ticket.folio}`}>
                   {ticket.folio}
                 </p>
-                <p className="text-slate-500 text-xs mt-2">{isTour ? tr('Folio de tu reserva', 'Booking code') : 'Folio de tu cita'}</p>
+                <p className="text-slate-500 text-xs mt-2">{isTour ? tr('Folio de tu reserva', 'Booking code') : w('Folio de tu cita')}</p>
               </>
             ) : (
-              <p className="font-display text-3xl text-amber-500 mt-3">{isTour ? tr('Tu reserva', 'Your booking') : 'Tu cita'}</p>
+              <p className="font-display text-3xl text-amber-500 mt-3">{isTour ? tr('Tu reserva', 'Your booking') : w('Tu cita')}</p>
             )}
           </div>
 
@@ -250,7 +251,7 @@ const SuccessPage: React.FC = () => {
             onClick={() => { setCancelError(''); setAskCancel(true); }}
             className="py-3 rounded-xl font-bold text-red-400 bg-red-500/10 border border-red-500/20 hover:bg-red-500/20 transition-colors text-sm"
           >
-            {isTour ? tr('Cancelar reserva', 'Cancel booking') : 'Cancelar cita'}
+            {isTour ? tr('Cancelar reserva', 'Cancel booking') : w('Cancelar cita')}
           </button>
         </div>
         {policyNotice(business) && (

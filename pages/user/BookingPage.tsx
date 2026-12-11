@@ -12,6 +12,7 @@ import ProAvatar from '../../components/ProAvatar';
 import Captcha, { CaptchaHandle } from '../../components/Captcha';
 import { isCaptchaEnabled } from '../../services/turnstile';
 import { policyNotice } from '../../services/policy';
+import { w } from '../../services/words';
 import { Clock, Calendar as CalendarIcon, ChevronLeft, ChevronRight, User, Users, Ban, Loader2, MapPin, RefreshCw } from 'lucide-react';
 
 // Pasos de la reserva: sucursal (solo si hay varias) -> servicios -> profesional (solo si el negocio tiene) -> fecha y hora -> datos
@@ -338,7 +339,7 @@ const BookingPage: React.FC = () => {
           setProChoice(null);
           setSelectedTime('');
           setStep('pro');
-          setFormError('Elige con quién quieres tu cita.');
+          setFormError(w('Elige con quién quieres tu cita.'));
         } else if (code === 'location_required' || code === 'invalid_location') {
           setStep(needsLocation ? 'location' : 'services');
           setFormError('Elige una sucursal para continuar.');
@@ -358,15 +359,15 @@ const BookingPage: React.FC = () => {
         } else if (code === 'too_many_bookings') {
           const max = settings.maxBookingsPerPhone;
           setFormError(
-            `Ya tienes ${max === 1 ? '1 cita próxima' : `${max} citas próximas`} con este número, que es el máximo. ` +
+            `Ya tienes ${max === 1 ? w('1 cita próxima') : w(`${max} citas próximas`)} con este número, que es el máximo. ` +
             'Cancela una en "Mis reservas" o espera a que pase.'
           );
         } else if (code === 'rate_limited') {
-          setFormError('Están entrando muchas citas en este momento. Espera unos minutos e intenta de nuevo.');
+          setFormError(w('Están entrando muchas citas en este momento. Espera unos minutos e intenta de nuevo.'));
         } else if (code === 'captcha_failed' || code === 'captcha_required' || code === 'captcha_unavailable') {
           setFormError('No pudimos comprobar que eres una persona. Revisa tu internet e intenta de nuevo; si sigue igual, recarga la página.');
         } else {
-          setFormError('No pudimos guardar tu cita. Revisa tu internet e intenta de nuevo.');
+          setFormError(w('No pudimos guardar tu cita. Revisa tu internet e intenta de nuevo.'));
         }
       } finally {
         captchaRef.current?.reset(); // cada comprobación sirve una sola vez
@@ -433,15 +434,15 @@ const BookingPage: React.FC = () => {
           setSelectedTime('');
           setFormError('Ese horario ya se ocupó. Elige otro, por favor.');
         } else if (code === 'same_slot') {
-          setFormError('Elige un horario distinto al de tu cita actual.');
+          setFormError(w('Elige un horario distinto al de tu cita actual.'));
         } else if (code === 'booking_not_found') {
-          setFormError('No encontramos tu cita. Puede que ya se haya cancelado o que ya haya pasado.');
+          setFormError(w('No encontramos tu cita. Puede que ya se haya cancelado o que ya haya pasado.'));
         } else if (code === 'waiver_required') {
           setFormError('Para reagendar necesitas aceptar el deslinde.');
         } else if (code === 'reschedule_disabled') {
-          setFormError('Este negocio no reagenda citas. Escríbele por WhatsApp si necesitas un cambio.');
+          setFormError(w('Este negocio no reagenda citas. Escríbele por WhatsApp si necesitas un cambio.'));
         } else {
-          setFormError('No pudimos reagendar tu cita. Revisa tu internet e intenta de nuevo.');
+          setFormError(w('No pudimos reagendar tu cita. Revisa tu internet e intenta de nuevo.'));
         }
       } finally {
         setLoading(false);
@@ -475,7 +476,7 @@ const BookingPage: React.FC = () => {
   if (reschedule && reschedule.ticket.locationId && !selectedLocation) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[50vh] text-center gap-4 px-6">
-        <p className="text-slate-300">La sucursal de tu cita ya no está disponible. Cancela esta cita y reserva de nuevo, por favor.</p>
+        <p className="text-slate-300">{w('La sucursal de tu cita ya no está disponible. Cancela esta cita y reserva de nuevo, por favor.')}</p>
         <button
           onClick={() => navigate(-1)}
           className="sticker bg-amber-500 text-black px-8 py-3 rounded-xl font-extrabold hover:bg-amber-400"
@@ -493,8 +494,8 @@ const BookingPage: React.FC = () => {
         <p className="text-slate-300">
           {reschedule.ticket.professionalName
             ? `${reschedule.ticket.professionalName} ya no atiende en este horario.`
-            : 'Esta cita se hizo antes de que se pudiera elegir con quién.'}{' '}
-          Cancela esta cita y reserva de nuevo, por favor.
+            : w('Esta cita se hizo antes de que se pudiera elegir con quién.')}{' '}
+          {w('Cancela esta cita y reserva de nuevo, por favor.')}
         </p>
         <button
           onClick={() => navigate(-1)}
@@ -705,7 +706,7 @@ const BookingPage: React.FC = () => {
 
             <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                    <h2 className="text-2xl font-bold text-white">{reschedule ? 'Reagendar tu cita' : 'Elige fecha y hora'}</h2>
+                    <h2 className="text-2xl font-bold text-white">{reschedule ? w('Reagendar tu cita') : 'Elige fecha y hora'}</h2>
                     {!reschedule && (
                         <span className="bg-amber-500/10 text-amber-500 px-3 py-1 rounded-full text-sm font-medium border border-amber-500/20">{stepLabel('time')}</span>
                     )}
@@ -721,7 +722,7 @@ const BookingPage: React.FC = () => {
                 )}
                 {reschedule && (
                     <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 text-sm space-y-1">
-                        <p className="text-slate-500">Tu cita actual</p>
+                        <p className="text-slate-500">{w('Tu cita actual')}</p>
                         <p className="text-slate-200 font-medium">{ticketDateText(reschedule.ticket)}, {formatTime(reschedule.ticket.timeSlot)}</p>
                         <p className="text-slate-400">{reschedule.ticket.services.map(s => s.title).join(', ')}</p>
                         {reschedule.ticket.professionalName && <p className="text-slate-400">Con {reschedule.ticket.professionalName}</p>}
@@ -816,7 +817,7 @@ const BookingPage: React.FC = () => {
                             className="sticker bg-amber-500 disabled:opacity-50 disabled:cursor-not-allowed text-black px-8 py-3 rounded-xl font-extrabold hover:bg-amber-400 flex items-center gap-2"
                         >
                             {loading ? <Loader2 size={20} className="animate-spin" /> : <RefreshCw size={20} />}
-                            {loading ? 'Guardando...' : 'Reagendar cita'}
+                            {loading ? 'Guardando...' : w('Reagendar cita')}
                         </button>
                     ) : (
                         <button
@@ -884,7 +885,7 @@ const BookingPage: React.FC = () => {
         )}
 
         <div className="bg-slate-900/50 p-6 rounded-2xl border border-slate-800 space-y-4">
-             <h3 className="font-bold text-white mb-2">Resumen de tu cita</h3>
+             <h3 className="font-bold text-white mb-2">{w('Resumen de tu cita')}</h3>
              {selectedLocation && (
                  <SummaryRow label="Sucursal" value={selectedLocation.name} onChange={needsLocation ? () => changeStep('location') : undefined} />
              )}
@@ -914,7 +915,7 @@ const BookingPage: React.FC = () => {
             disabled={loading}
             className="sticker w-full bg-amber-500 text-black py-4 rounded-xl font-extrabold text-lg hover:bg-amber-400 flex justify-center items-center gap-2 disabled:opacity-60"
         >
-            {loading ? 'Guardando...' : 'Confirmar cita'}
+            {loading ? 'Guardando...' : w('Confirmar cita')}
         </button>
     </div>
   );

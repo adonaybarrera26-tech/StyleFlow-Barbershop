@@ -179,6 +179,7 @@ await prueba('ayudas de texto', () => {
   assert.ok(recortar('palabra '.repeat(40), 60).endsWith('…'));
   assert.ok(recortar('palabra '.repeat(40), 60).length <= 60);
   assert.equal(tituloDe({ name: 'A', plan: 'completa', category: 'spa' }), 'A · Reserva tu cita');
+  assert.equal(tituloDe({ name: 'A', plan: 'completa', category: 'estudio' }), 'A · Reserva tu clase');
 });
 
 console.log(`\n${hechas} pruebas pasaron${process.exitCode ? ', hubo fallas' : ''}`);

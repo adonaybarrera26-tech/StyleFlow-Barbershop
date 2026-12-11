@@ -5,6 +5,7 @@ import { useLanguage } from '../services/LanguageContext';
 import { useBusiness } from '../services/BusinessContext';
 import { getTicker, getCategory, isTours } from '../services/categories';
 import { assetUrl } from '../services/themes';
+import { w } from '../services/words';
 
 const Ticker: React.FC = () => {
   const { business } = useBusiness();
@@ -59,7 +60,7 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { t, tr, englishAvailable } = useLanguage();
   const { business, path, hasAgenda } = useBusiness();
   const tours = isTours(business.category);
-  const bookLabel = tours ? tr('Reservar tour', 'Book a tour') : 'Reservar cita';
+  const bookLabel = tours ? tr('Reservar tour', 'Book a tour') : w('Reservar cita');
   const bookShort = tours ? tr('Reservar', 'Book') : 'Reservar';
 
   // Se ignora la diagonal final para que ".../barberia/" cuente como ".../barberia"

@@ -92,6 +92,8 @@ Se cambian en **Table Editor → businesses** (todas son opcionales):
 | `brand_color` | Color principal de su marca. La app calcula sola los tonos y cuida que el texto se lea bien | `#1A8F6B` |
 | `logo_url` | Logo junto al nombre: un link `https://...` o un archivo de la carpeta `public/` | `demos/sereno-spa.svg` |
 
+Lo que el cliente aparta se llama "cita" en casi todos los giros y "clase" en el estudio de pole, yoga o baile (`noun` en `services/categories.ts`; `services/words.ts` cambia la palabra en pantallas, WhatsApp, calendario y ticket). El panel de administración todavía dice "citas".
+
 Los looks están en [`services/themes.ts`](./services/themes.ts) y las ilustraciones de portada en [`components/HeroArt.tsx`](./components/HeroArt.tsx).
 
 ### Demos para enseñar a clientes
