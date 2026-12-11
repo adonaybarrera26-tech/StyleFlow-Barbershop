@@ -80,7 +80,7 @@ export interface Business {
   id: string; // sin base de datos (modo demo) es igual al slug
   slug: string; // el nombre que va en la dirección: .../<slug>
   name: string;
-  category: string; // barberia, spa, dentista, nutriologo, medico, estetica, otro
+  category: string; // barberia, spa, dentista, nutriologo, medico, estetica, salon, otro
   plan: Plan; // basica = sin agenda; completa = con agenda
   tagline: string;
   whatsappNumber: string; // lada del país + número, solo dígitos (México: 52 + 10 dígitos)
@@ -92,7 +92,7 @@ export interface Business {
   tiktokUrl: string;
   perks: string[];
   promotions: Promotion[];
-  theme: string; // en blanco = el tema de su giro (barberia, spa, clinica, natural, esencia o tinta)
+  theme: string; // en blanco = el tema de su giro (barberia, spa, clinica, natural, esencia, tinta, lente u oro)
   brandColor: string; // color principal de su marca, como #1A8F6B (en blanco = el del tema)
   logoUrl: string; // logo: link completo (https://...) o archivo de la app (demos/logo.svg)
   gallery: string[]; // fotos de sus trabajos (hasta 12): link completo o archivo de la app; vacío = se oculta la sección

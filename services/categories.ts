@@ -74,6 +74,13 @@ export const CATEGORIES: Record<string, CategoryPreset> = {
     noun: 'clase',
     galleryTitle: 'Galería',
   },
+  salon: {
+    label: 'Salón de belleza',
+    icon: Scissors,
+    ticker: ['Cortes, pestañas y uñas', 'Luce increíble', 'Reserva tu cita', 'Tu estilo, tu momento'],
+    theme: 'oro',
+    hero: 'logo',
+  },
   tatuajes: {
     label: 'Estudio de tatuajes',
     icon: PenTool,
