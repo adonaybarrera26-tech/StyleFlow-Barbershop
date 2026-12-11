@@ -132,14 +132,14 @@ begin
   select v_id, lower(trim(v_admin))
   where not exists (select 1 from public.admins where business_id = v_id and email = lower(trim(v_admin)));
 
-  -- ---------------------------------------------------------------- Pole Essence (estudio)
+  -- ---------------------------------------------------------------- Aura Pole Studio (estudio)
   select id into v_id from public.businesses where slug = 'demo-pole';
   if v_id is null then
-    v_id := public.create_business('demo-pole', 'Pole Essence', 'estudio', '5666554057', v_admin, 'Calle Ejemplo 12, Huixquilucan, Estado de México');
+    v_id := public.create_business('demo-pole', 'Aura Pole Studio', 'estudio', '5666554057', v_admin, 'Calle Ejemplo 12, Huixquilucan, Estado de México');
   end if;
 
   update public.businesses set
-    name = 'Pole Essence',
+    name = 'Aura Pole Studio',
     category = 'estudio',
     tagline = 'Pole dance y fitness para descubrir tu fuerza. Clases grupales, semi personalizadas y privadas.',
     instagram_url = 'https://www.instagram.com/',

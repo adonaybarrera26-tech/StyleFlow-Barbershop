@@ -74,7 +74,7 @@ begin
     where not exists (select 1 from public.admins where business_id = v_id and email = lower(trim(v_admin)));
   end loop;
 
-  -- Pole Essence tiene dos sucursales en el demo con agenda; en la Básica es un solo lugar (la primera dirección)
+  -- Aura Pole Studio tiene dos sucursales en el demo con agenda; en la Básica es un solo lugar (la primera dirección)
   update public.businesses set address = (
     select address from public.locations l
     where l.business_id = (select id from public.businesses where slug = 'demo-pole') and l.active

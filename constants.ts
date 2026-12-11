@@ -66,7 +66,7 @@ export const DEMO_BUSINESSES: DemoBusiness[] = [
   { slug: 'demo-spa', name: 'Sereno Spa', kind: 'Spa' },
   { slug: 'demo-dentista', name: 'Dental Sonrisa', kind: 'Dentista' },
   { slug: 'demo-nutriologo', name: 'Raíz Nutrición', kind: 'Nutriólogo' },
-  { slug: 'demo-pole', name: 'Pole Essence', kind: 'Estudio de pole' },
+  { slug: 'demo-pole', name: 'Aura Pole Studio', kind: 'Estudio de pole' },
   { slug: 'demo-tattoo', name: 'Tinta Viva Tattoo', kind: 'Estudio de tatuajes' },
   { slug: 'mexico-a-traves-de-una-lente', name: 'México a través de una lente', kind: 'Tours y recorridos', real: true },
 ];
@@ -77,7 +77,7 @@ export const DEMO_BUSINESSES_BASICA: DemoBusiness[] = [
   { slug: 'demo-spa-basica', name: 'Sereno Spa', kind: 'Spa' },
   { slug: 'demo-dentista-basica', name: 'Dental Sonrisa', kind: 'Dentista' },
   { slug: 'demo-nutriologo-basica', name: 'Raíz Nutrición', kind: 'Nutriólogo' },
-  { slug: 'demo-pole-basica', name: 'Pole Essence', kind: 'Estudio de pole' },
+  { slug: 'demo-pole-basica', name: 'Aura Pole Studio', kind: 'Estudio de pole' },
   { slug: 'demo-tattoo-basica', name: 'Tinta Viva Tattoo', kind: 'Estudio de tatuajes' },
 ];
 
