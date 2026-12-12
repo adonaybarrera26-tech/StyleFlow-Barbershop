@@ -15,6 +15,7 @@ interface Props {
   onMark: (b: Booking) => void; // marca "reseña pedida"
   onUndo: (b: Booking) => void; // quita la marca
   onOpenSettings: () => void;
+  canConfigure?: boolean; // false (Recepción) = no puede poner el enlace; se le pide a quien administra el negocio
 }
 
 const pad = (n: number): string => String(n).padStart(2, '0');
@@ -22,7 +23,7 @@ const dayString = (d: Date): string => `${d.getFullYear()}-${pad(d.getMonth() + 
 const DAY_FORMAT = new Intl.DateTimeFormat('es-MX', { weekday: 'long', day: 'numeric', month: 'short' });
 
 // Citas que ya terminaron (últimos 7 días) para pedir la reseña en Google por WhatsApp con un toque
-const AdminReviews: React.FC<Props> = ({ bookings, businessName, reviewUrl, professionals, tours, onMark, onUndo, onOpenSettings }) => {
+const AdminReviews: React.FC<Props> = ({ bookings, businessName, reviewUrl, professionals, tours, onMark, onUndo, onOpenSettings, canConfigure = true }) => {
   const [showAll, setShowAll] = useState(false);
   const now = new Date();
   const today = dayString(now);
@@ -73,8 +74,11 @@ const AdminReviews: React.FC<Props> = ({ bookings, businessName, reviewUrl, prof
       {!reviewUrl ? (
         <div className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
           <p className="text-sm text-slate-300">
-            Pega en Configuración el enlace de reseñas de tu Perfil de Negocio de Google y aquí podrás pedirle la reseña a cada cliente con un toque, en cuanto termine su {tours ? 'tour' : 'cita'}.
+            {canConfigure
+              ? <>Pega en Configuración el enlace de reseñas de tu Perfil de Negocio de Google y aquí podrás pedirle la reseña a cada cliente con un toque, en cuanto termine su {tours ? 'tour' : 'cita'}.</>
+              : <>Todavía falta el enlace de reseñas de Google del negocio. Pídele a quien lo administra que lo ponga en Configuración y aquí podrás pedirle la reseña a cada cliente con un toque.</>}
           </p>
+          {canConfigure && (
           <button
             type="button"
             onClick={onOpenSettings}
@@ -82,6 +86,7 @@ const AdminReviews: React.FC<Props> = ({ bookings, businessName, reviewUrl, prof
           >
             <Settings size={14} aria-hidden="true" /> Poner mi enlace
           </button>
+          )}
         </div>
       ) : (
         <>

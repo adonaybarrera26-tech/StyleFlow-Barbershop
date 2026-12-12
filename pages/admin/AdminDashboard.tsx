@@ -11,6 +11,8 @@ import AdminSummary from './AdminSummary';
 import AdminLocations, { WEEK_DAYS } from './AdminLocations';
 import AdminProfessionals from './AdminProfessionals';
 import AdminAccount from './AdminAccount';
+import AdminAccess from './AdminAccess';
+import { AdminRole, canManageBusiness, getMyAdminRole } from '../../services/access';
 import AdminCustomers from './AdminCustomers';
 import AdminReminders from './AdminReminders';
 import AdminReviews from './AdminReviews';
@@ -31,6 +33,11 @@ const AdminDashboard: React.FC = () => {
   // Tours: pestaña Salidas, "Reservas" en vez de "Citas", "Tours" en vez de "Servicios" y sin Equipo
   const tours = isTours(business.category);
   const [activeTab, setActiveTab] = useState<'summary' | 'bookings' | 'departures' | 'customers' | 'services' | 'locations' | 'team' | 'qr' | 'settings'>(hasAgenda ? 'summary' : 'services');
+  // Nivel de acceso de quien está en el panel (null = todavía se está revisando).
+  // Sin Supabase (modo demo) hay una sola persona y es Dueño. La base de datos es la que manda: esto solo esconde lo que no le toca.
+  const [role, setRole] = useState<AdminRole | null>(isSupabaseEnabled() ? null : 'owner');
+  const canManage = role !== null && canManageBusiness(role); // Dueño o Gerencia: servicios, horarios, equipo, avisos y resumen de ingresos
+  const isOwner = role === 'owner'; // solo el Dueño agrega y quita accesos
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [services, setServices] = useState<Service[]>([]);
   // Todas las sucursales del negocio (también las ocultas)
@@ -74,11 +81,24 @@ const AdminDashboard: React.FC = () => {
         navigate(path('/admin/login'));
         return;
       }
+      if (isSupabaseEnabled()) {
+        // Si no se puede saber el nivel, se queda con el más bajo (Recepción); la base de datos igual decide lo que se guarda
+        const myRole = await getMyAdminRole(business.id);
+        if (cancelled) return;
+        setRole(myRole ?? 'reception');
+      }
       loadData();
     };
     checkAccess();
     return () => { cancelled = true; };
   }, [navigate]);
+
+  // Recepción no ve las pestañas de configuración: si cae en una (por ejemplo, la de inicio de un plan Básica), pasa a una que sí
+  useEffect(() => {
+    if (role === 'reception' && ['departures', 'services', 'locations', 'team'].includes(activeTab)) {
+      setActiveTab(hasAgenda ? 'summary' : 'settings');
+    }
+  }, [role, activeTab, hasAgenda]);
 
   // Actualización automática cada 5 minutos (300000 ms) si está activada
   useEffect(() => {
@@ -709,6 +729,9 @@ const AdminDashboard: React.FC = () => {
         <button onClick={logout} className="text-red-400 hover:text-red-300 text-sm font-medium border border-red-500/20 px-4 py-2 rounded-lg hover:bg-red-500/10 transition-colors">Cerrar sesión</button>
       </div>
 
+      {role === null ? (
+        <p className="pb-3 border-b border-slate-800 text-slate-500 text-sm">Cargando tu panel…</p>
+      ) : (
       <div className="flex gap-4 border-b border-slate-800 overflow-x-auto">
         {hasAgenda && (
           <>
@@ -716,7 +739,7 @@ const AdminDashboard: React.FC = () => {
           onClick={() => setActiveTab('summary')}
           className={`pb-3 px-4 font-medium transition-colors whitespace-nowrap relative ${activeTab === 'summary' ? 'text-amber-500' : 'text-slate-500 hover:text-slate-300'}`}
         >
-          Resumen
+          {canManage ? 'Resumen' : 'Pendientes'}
           {activeTab === 'summary' && <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-amber-500"></div>}
         </button>
         <button
@@ -726,7 +749,7 @@ const AdminDashboard: React.FC = () => {
           {tours ? 'Reservas' : 'Citas'}
           {activeTab === 'bookings' && <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-amber-500"></div>}
         </button>
-        {tours && (
+        {tours && canManage && (
         <button
           onClick={() => setActiveTab('departures')}
           className={`pb-3 px-4 font-medium transition-colors whitespace-nowrap relative ${activeTab === 'departures' ? 'text-amber-500' : 'text-slate-500 hover:text-slate-300'}`}
@@ -744,6 +767,7 @@ const AdminDashboard: React.FC = () => {
         </button>
           </>
         )}
+        {canManage && (
         <button
           onClick={() => setActiveTab('services')}
           className={`pb-3 px-4 font-medium transition-colors whitespace-nowrap relative ${activeTab === 'services' ? 'text-amber-500' : 'text-slate-500 hover:text-slate-300'}`}
@@ -751,7 +775,8 @@ const AdminDashboard: React.FC = () => {
           {tours ? 'Tours' : 'Servicios'}
           {activeTab === 'services' && <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-amber-500"></div>}
         </button>
-        {hasAgenda && (
+        )}
+        {hasAgenda && canManage && (
           <>
         <button
           onClick={() => setActiveTab('locations')}
@@ -780,10 +805,11 @@ const AdminDashboard: React.FC = () => {
           onClick={() => setActiveTab('settings')}
           className={`pb-3 px-4 font-medium transition-colors whitespace-nowrap relative ${activeTab === 'settings' ? 'text-amber-500' : 'text-slate-500 hover:text-slate-300'}`}
         >
-          Configuración
+          {canManage ? 'Configuración' : 'Mi cuenta'}
           {activeTab === 'settings' && <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-amber-500"></div>}
         </button>
       </div>
+      )}
 
       {activeTab === 'summary' && (
         <>
@@ -805,13 +831,15 @@ const AdminDashboard: React.FC = () => {
             onMark={b => changeReviewRequested(b, true)}
             onUndo={b => changeReviewRequested(b, false)}
             onOpenSettings={() => setActiveTab('settings')}
+            canConfigure={canManage}
           />
-          <AdminSummary bookings={bookings} onOpenBookings={() => setActiveTab('bookings')} />
+          {/* Los ingresos del Resumen solo los ven Dueño y Gerencia */}
+          {canManage && <AdminSummary bookings={bookings} onOpenBookings={() => setActiveTab('bookings')} />}
         </>
       )}
 
       {activeTab === 'customers' && (
-        <AdminCustomers bookings={bookings} businessName={business.name} businessUrl={businessUrl} slug={business.slug} />
+        <AdminCustomers bookings={bookings} businessName={business.name} businessUrl={businessUrl} slug={business.slug} showSpending={canManage} />
       )}
 
       {activeTab === 'bookings' && (
@@ -1128,7 +1156,7 @@ const AdminDashboard: React.FC = () => {
         </div>
       )}
 
-      {activeTab === 'departures' && tours && (
+      {activeTab === 'departures' && tours && canManage && (
         <AdminDepartures
           businessId={business.id}
           businessName={business.name}
@@ -1140,7 +1168,7 @@ const AdminDashboard: React.FC = () => {
         />
       )}
 
-      {activeTab === 'services' && (
+      {activeTab === 'services' && canManage && (
         <div className="space-y-6 animate-in fade-in">
             {!editingService ? (
                  <button
@@ -1237,7 +1265,7 @@ const AdminDashboard: React.FC = () => {
         </div>
       )}
 
-      {activeTab === 'locations' && (
+      {activeTab === 'locations' && canManage && (
         <AdminLocations
           businessId={business.id}
           locations={locations}
@@ -1252,7 +1280,7 @@ const AdminDashboard: React.FC = () => {
         />
       )}
 
-      {activeTab === 'team' && (
+      {activeTab === 'team' && canManage && (
         <AdminProfessionals
           businessId={business.id}
           professionals={professionals}
@@ -1268,6 +1296,7 @@ const AdminDashboard: React.FC = () => {
 
       {activeTab === 'settings' && (
         <>
+          {canManage && (
           <div className="bg-slate-900 p-8 rounded-xl border border-slate-800 shadow-xl animate-in fade-in">
               <div className="flex items-center gap-3 mb-6 pb-4 border-b border-slate-800">
                    <Settings className="text-amber-500" size={28} />
@@ -1526,9 +1555,19 @@ const AdminDashboard: React.FC = () => {
                   </button>
               </div>
           </div>
-          {hasAgenda && isSupabaseEnabled() && (
+          )}
+          {hasAgenda && canManage && isSupabaseEnabled() && (
             <AdminTelegram
               businessId={business.id}
+              onSuccess={message => setNotification({ type: 'success', message })}
+              onError={(error, message) => handleActionError(error, message)}
+            />
+          )}
+          {isOwner && isSupabaseEnabled() && (
+            <AdminAccess
+              businessId={business.id}
+              businessName={business.name}
+              panelUrl={`${businessUrl}/admin`}
               onSuccess={message => setNotification({ type: 'success', message })}
               onError={(error, message) => handleActionError(error, message)}
             />
