@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Booking, BookingStatus, BusinessLocation, Professional, Service, BusinessSettings } from '../../types';
 import { getBookings, getServices, getLocations, getProfessionals, saveService, deleteService, deleteBooking, getBusinessSettings, saveBusinessSettings, cleanupOldBookings, isAdminLoggedIn, logoutAdmin, setBookingStatus, setBookingReminded, setBookingReviewRequested } from '../../services/dataService';
-import { Download, Plus, Trash2, Edit2, Clock, CalendarCheck, CalendarDays, Printer, Filter, Settings, Save, CheckCircle2, XCircle, X, RefreshCw, MessageCircle, MapPin, User, Search, Star, ExternalLink, Share2 } from 'lucide-react';
+import { Download, Plus, Trash2, Edit2, Clock, CalendarCheck, CalendarDays, Printer, Filter, Settings, Save, CheckCircle2, XCircle, X, RefreshCw, MessageCircle, MapPin, User, Users, Search, Star, ExternalLink, Share2 } from 'lucide-react';
 import { DEFAULT_SETTINGS, DEFAULT_WAIVER_TEXT } from '../../constants';
 import { useBusiness } from '../../services/BusinessContext';
 import { isSupabaseEnabled } from '../../services/supabase';
@@ -315,6 +315,7 @@ const AdminDashboard: React.FC = () => {
       durationMinutes: Number(editingService.durationMinutes) || 30,
       description: editingService.description || '',
       locationId: editingService.locationId || null,
+      capacity: hasAgenda && !tours && editingService.capacity ? Math.min(50, Math.max(1, Math.round(Number(editingService.capacity)))) : null,
       ...(tours
         ? {
             childPrice: editingService.childPrice == null ? null : Math.max(0, Number(editingService.childPrice) || 0),
@@ -684,6 +685,7 @@ const AdminDashboard: React.FC = () => {
               settings={settings}
               locations={locations}
               professionals={professionals}
+              services={services}
               businessId={business.id}
               businessName={business.name}
               siteUrl={businessUrl}
@@ -1230,6 +1232,23 @@ const AdminDashboard: React.FC = () => {
                             className="p-3 bg-slate-950 border border-slate-700 rounded-lg text-white focus:border-amber-500 outline-none"
                          />
                        )}
+                       {hasAgenda && !tours && (
+                         <div className="md:col-span-2">
+                           <label htmlFor="service-capacity" className="block text-slate-400 text-sm mb-2">Lugares por clase</label>
+                           <input
+                              id="service-capacity"
+                              type="number"
+                              min={1}
+                              max={50}
+                              inputMode="numeric"
+                              placeholder="Ej. 6"
+                              value={editingService.capacity || ''}
+                              onChange={e => setEditingService({...editingService, capacity: e.target.value === '' ? null : Number(e.target.value)})}
+                              className="w-full p-3 bg-slate-950 border border-slate-700 rounded-lg text-white focus:border-amber-500 outline-none"
+                           />
+                           <p className="text-xs text-slate-500 mt-2">Cuántas personas caben en cada clase o sesión de este servicio (de 1 a 50). Si lo dejas vacío, manda el cupo general del horario ({settings.capacity}).</p>
+                         </div>
+                       )}
                         <input
                           type="text"
                           placeholder="Descripción breve"
@@ -1269,6 +1288,7 @@ const AdminDashboard: React.FC = () => {
                            <h4 className="font-bold text-white text-lg">{service.title}</h4>
                            <p className="text-sm text-slate-400 mt-2">{formatMXN(service.price)} MXN{tours && service.childPrice != null ? ` · niño ${formatMXN(service.childPrice)}` : ''}</p>
                            {hasAgenda && <p className="text-xs text-slate-500 mt-1 flex items-center gap-1"><Clock size={12}/> {service.durationMinutes} min</p>}
+                           {hasAgenda && !tours && service.capacity != null && <p className="text-xs text-slate-500 mt-1 flex items-center gap-1"><Users size={12}/> {service.capacity === 1 ? '1 lugar' : `${service.capacity} lugares`}</p>}
                            {locations.length > 0 && (
                                <p className="text-xs text-amber-500 mt-1 flex items-center gap-1">
                                    <MapPin size={12} aria-hidden="true" /> {locations.find(l => l.id === service.locationId)?.name || (tours ? 'Sin punto de encuentro' : 'Todas las sucursales')}

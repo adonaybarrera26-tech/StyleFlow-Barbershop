@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { CalendarDays, CheckCircle2, MessageCircle, X } from 'lucide-react';
-import { Booking, BusinessLocation, BusinessSettings, Professional } from '../../types';
+import { Booking, BusinessLocation, BusinessSettings, Professional, Service } from '../../types';
 import { adminRescheduleBooking } from '../../services/dataService';
-import { effectiveSchedule, freeSpots, generateTimeSlots, toMinutes } from '../../services/slots';
+import { effectiveSchedule, freeSpotsForServices, generateTimeSlots, toMinutes } from '../../services/slots';
 import { buildCustomerWhatsAppLink, formatTime, getDateParts } from '../../services/format';
 import { buildBusinessRescheduleMessage } from '../../services/ticket';
 
@@ -16,6 +16,7 @@ interface Props {
   settings: BusinessSettings;
   locations: BusinessLocation[];
   professionals: Professional[];
+  services: Service[]; // los servicios de hoy, para saber los lugares de cada clase
   businessId: string;
   businessName: string;
   siteUrl: string;
@@ -50,9 +51,11 @@ const errorText = (code: string): string => {
 };
 
 const AdminReschedule: React.FC<Props> = ({
-  booking, bookings, settings, locations, professionals, businessId, businessName, siteUrl, onClose, onDone, onError
+  booking, bookings, settings, locations, professionals, services, businessId, businessName, siteUrl, onClose, onDone, onError
 }) => {
   const todayKey = dayKey(new Date());
+  // Los servicios de la cita con los lugares que tiene hoy cada uno (la cita guarda una copia sin ellos)
+  const bookingServices = booking.selectedServices.map(s => ({ id: s.id, capacity: services.find(x => x.id === s.id)?.capacity ?? null }));
   const location = locations.find(l => l.id === booking.locationId) ?? null;
   // Quién puede atender en la sucursal de la cita (los que no tienen sucursal atienden en todas)
   const visiblePros = professionals.filter(p => p.active && (!p.locationId || p.locationId === booking.locationId));
@@ -93,7 +96,7 @@ const AdminReschedule: React.FC<Props> = ({
       (selectedPro?.id ?? null) === (booking.professionalId ?? null);
 
     const free = generateTimeSlots(schedule).filter(t =>
-      freeSpots(toMinutes(t), needed, schedule.capacity, dayBookings, schedule.slotInterval) > 0 &&
+      freeSpotsForServices(toMinutes(t), needed, schedule, bookingServices, dayBookings, schedule.slotInterval) > 0 &&
       !(dateKey === todayKey && toMinutes(t) <= nowMinutes) &&
       !sameAsNow(t)
     );
