@@ -1,24 +1,27 @@
-// Invita a una persona al panel de un negocio (lo usa el Dueño desde Configuración › Accesos).
+// Invita a una persona al panel de un negocio (lo usa el Dueño, Gerencia o Recepción desde Accesos).
 //
 // Qué hace, en orden:
-//  1. Llama a add_business_admin con la sesión de quien invita. La base de datos decide si puede
-//     (solo el Dueño de ese negocio): esta función no confía en nada que mande el navegador.
+//  1. Llama a add_business_admin con la sesión de quien invita. La base de datos decide si puede y qué
+//     niveles puede dar (Dueño: todos; Gerencia: Recepción y Maestro; Recepción: Maestro). Esta función no
+//     confía en nada que mande el navegador. Si el nivel es Maestro, la base de datos crea su ficha de Equipo
+//     (con el nombre y puesto que se mandan) o la liga a una ficha que ya existe.
 //  2. Si la persona todavía no tiene cuenta, la crea SIN contraseña (con el correo ya confirmado) y le
 //     manda el correo de "crear contraseña", el mismo de "¿Olvidaste tu contraseña?".
 //     Si ya tiene cuenta (por ejemplo, porque atiende otro negocio), entra con la contraseña de siempre.
 //  3. Si algo falla al crear la cuenta, el acceso recién agregado se quita para no dejar nada a medias.
 //
 // Se publica SIN verificación JWT, igual que las otras funciones del proyecto: la autorización es el paso 1.
-// Una llamada sin sesión, o de alguien que no es Dueño, termina en 403 y no crea nada.
+// Una llamada sin sesión, o de alguien que no puede dar ese nivel, termina en 403 y no crea nada.
 //
 // No necesita secretos propios: usa los que Supabase ya le da a toda función
 // (SUPABASE_URL, SUPABASE_ANON_KEY y SUPABASE_SERVICE_ROLE_KEY). Nada se escribe en el código.
 //
-// POST { businessId, email, role: 'owner' | 'manager' | 'reception', redirectTo? }
-//   → 200 { ok: true, email, role, accountCreated, emailSent }
+// POST { businessId, email, role: 'owner' | 'manager' | 'reception' | 'teacher', redirectTo?,
+//        name?, title?, professionalId? }   (name, title y professionalId solo cuentan para 'teacher')
+//   → 200 { ok: true, email, role, accountCreated, emailSent, professionalId }
 //   → error: { message: <código> } con el mismo texto que da la base de datos
-//     (forbidden, already_admin, invalid_email, invalid_role, limit_reached) o
-//     user_create_failed / bad_request / session_required.
+//     (forbidden, already_admin, invalid_email, invalid_role, limit_reached, invalid_name, invalid_title,
+//     invalid_professional, professional_taken) o user_create_failed / bad_request / session_required.
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
@@ -27,7 +30,7 @@ const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 // Direcciones a las que puede volver el enlace del correo (Supabase además exige que estén en Redirect URLs)
 const ALLOWED_ORIGINS = ['https://app.balamlogic.com'];
 
-const ROLES = ['owner', 'manager', 'reception'];
+const ROLES = ['owner', 'manager', 'reception', 'teacher'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const CORS = {
@@ -59,7 +62,11 @@ const callAsCaller = (rpc: string, token: string, args: Record<string, unknown>)
 const dbErrorStatus = (message: string): number => {
   if (message === 'forbidden') return 403;
   if (message === 'already_admin') return 409;
-  if (message === 'limit_reached' || message === 'invalid_email' || message === 'invalid_role') return 400;
+  if (message === 'professional_taken') return 409;
+  if (
+    message === 'limit_reached' || message === 'invalid_email' || message === 'invalid_role' ||
+    message === 'invalid_name' || message === 'invalid_title' || message === 'invalid_professional'
+  ) return 400;
   return 502;
 };
 
@@ -86,15 +93,37 @@ Deno.serve(async (req: Request) => {
     return json(400, { message: 'bad_request' });
   }
 
-  // 1) Agregar el acceso: aquí la base de datos revisa que quien invita sea Dueño de ese negocio
+  // Datos de la ficha de Equipo (solo para Maestro). La base de datos vuelve a revisar todo.
+  const name = role === 'teacher' && typeof body?.name === 'string' ? body.name.trim().slice(0, 200) : null;
+  const title = role === 'teacher' && typeof body?.title === 'string' ? body.title.trim().slice(0, 200) : null;
+  const professionalId = role === 'teacher' && typeof body?.professionalId === 'string' && body.professionalId ? body.professionalId : null;
+  if (professionalId && !UUID.test(professionalId)) return json(400, { message: 'bad_request' });
+
+  // 1) Agregar el acceso: aquí la base de datos revisa que quien invita pueda dar ese nivel en ese negocio
   let added: Response;
   try {
-    added = await callAsCaller('add_business_admin', token, { p_business: businessId, p_email: email, p_role: role });
+    added = await callAsCaller('add_business_admin', token, {
+      p_business: businessId,
+      p_email: email,
+      p_role: role,
+      p_name: name,
+      p_title: title,
+      p_professional: professionalId
+    });
   } catch (e) {
     console.error('add_business_admin no respondió', e);
     return json(502, { message: 'database_unavailable' });
   }
   const addedText = await added.text();
+  let newProfessionalId: string | null = null;
+  if (added.ok) {
+    try {
+      const parsed = JSON.parse(addedText);
+      if (typeof parsed?.professionalId === 'string') newProfessionalId = parsed.professionalId;
+    } catch {
+      newProfessionalId = null;
+    }
+  }
   if (!added.ok) {
     let message = 'database_error';
     try {
@@ -135,9 +164,14 @@ Deno.serve(async (req: Request) => {
   }
 
   if (createFailed) {
-    // Se deshace el acceso recién agregado para no dejar un correo que nunca podrá entrar
+    // Se deshace el acceso recién agregado para no dejar un correo que nunca podrá entrar.
+    // Si se creó una ficha nueva de Maestro (no una que ya existía), también se borra.
     try {
-      await callAsCaller('remove_business_admin', token, { p_business: businessId, p_email: email });
+      await callAsCaller('remove_business_admin', token, {
+        p_business: businessId,
+        p_email: email,
+        p_delete_card: role === 'teacher' && !professionalId
+      });
     } catch (e) {
       console.error('No se pudo deshacer el acceso', e);
     }
@@ -169,5 +203,5 @@ Deno.serve(async (req: Request) => {
     }
   }
 
-  return json(200, { ok: true, email, role, accountCreated, emailSent });
+  return json(200, { ok: true, email, role, accountCreated, emailSent, professionalId: newProfessionalId });
 });
