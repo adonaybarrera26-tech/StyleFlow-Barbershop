@@ -60,12 +60,15 @@ interface Props {
   professionals: Professional[]; // todos, también los ocultos
   locations: BusinessLocation[]; // todas, también las ocultas
   settings: BusinessSettings;
+  selfId?: string | null; // modo Maestro (cualquier valor, aunque sea null): solo se ve y se edita la ficha propia (nombre, sucursal y "oculto" los cambia quien administra)
   onChanged: () => Promise<void> | void; // recargar la lista después de guardar
   onSuccess: (message: string) => void;
   onError: (error: unknown, message: string) => void;
 }
 
-const AdminProfessionals: React.FC<Props> = ({ businessId, professionals, locations, settings, onChanged, onSuccess, onError }) => {
+const AdminProfessionals: React.FC<Props> = ({ businessId, professionals: allProfessionals, locations, settings, selfId, onChanged, onSuccess, onError }) => {
+  const teacherMode = selfId !== undefined;
+  const professionals = teacherMode ? allProfessionals.filter(p => p.id === selfId) : allProfessionals;
   const [draft, setDraft] = useState<Draft | null>(null);
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -184,7 +187,17 @@ const AdminProfessionals: React.FC<Props> = ({ businessId, professionals, locati
   return (
     <div className="space-y-6 animate-in fade-in">
       <div className="bg-slate-900 p-5 rounded-xl border border-slate-800 text-sm text-slate-400 leading-relaxed">
-        {professionals.length === 0 ? (
+        {teacherMode ? (
+          professionals.length === 0 ? (
+            <>Tu ficha de Equipo no está disponible. Pídele a quien administra el negocio que la revise.</>
+          ) : (
+            <>
+              Aquí cambias <strong className="text-slate-200">tu foto, tu puesto, tus horas y tus días de descanso</strong>.
+              Las citas que ya tienen alumnas se quedan como están: si un cambio las afecta, avísales.
+              Tu nombre y tu sucursal los cambia quien administra el negocio.
+            </>
+          )
+        ) : professionals.length === 0 ? (
           <>
             Si tu negocio lo atiende <strong className="text-slate-200">una sola persona</strong>, no necesitas agregar nada.
             Si tienes <strong className="text-slate-200">barberos, instructoras o doctores</strong>, agrégalos aquí con su foto:
@@ -201,7 +214,7 @@ const AdminProfessionals: React.FC<Props> = ({ businessId, professionals, locati
         )}
       </div>
 
-      {!draft && (
+      {!draft && !teacherMode && (
         <button
           onClick={() => {
             setFormError('');
@@ -251,8 +264,9 @@ const AdminProfessionals: React.FC<Props> = ({ businessId, professionals, locati
                 maxLength={80}
                 placeholder="Ej. Luis"
                 value={draft.name}
+                readOnly={teacherMode}
                 onChange={e => setDraft({ ...draft, name: e.target.value })}
-                className={inputClass}
+                className={`${inputClass} ${teacherMode ? 'opacity-60 cursor-not-allowed' : ''}`}
               />
             </div>
             <div>
@@ -267,7 +281,7 @@ const AdminProfessionals: React.FC<Props> = ({ businessId, professionals, locati
                 className={inputClass}
               />
             </div>
-            {locations.length > 1 && (
+            {locations.length > 1 && !teacherMode && (
               <div>
                 <label htmlFor="pro-location" className="block text-slate-400 text-sm mb-2">Dónde atiende</label>
                 <select
@@ -392,6 +406,7 @@ const AdminProfessionals: React.FC<Props> = ({ businessId, professionals, locati
                 >
                   <Edit2 size={16} />
                 </button>
+                {!teacherMode && (
                 <button
                   onClick={() => toggleActive(p)}
                   aria-label={p.active ? `Ocultar a ${p.name}` : `Mostrar a ${p.name}`}
@@ -400,6 +415,7 @@ const AdminProfessionals: React.FC<Props> = ({ businessId, professionals, locati
                 >
                   {p.active ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
+                )}
               </div>
             </div>
             <ul className="flex flex-wrap gap-2 text-xs text-slate-300">

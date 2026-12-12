@@ -2799,3 +2799,347 @@ grant execute on function public.list_business_admins(uuid) to authenticated;
 grant execute on function public.add_business_admin(uuid, text, text) to authenticated;
 grant execute on function public.set_business_admin_role(uuid, text, text) to authenticated;
 grant execute on function public.remove_business_admin(uuid, text) to authenticated;
+
+
+-- 18) CADENA DE ACCESOS Y NIVEL MAESTRO ------------------------------------------------
+-- Cada nivel agrega a los de abajo: Dueño agrega a cualquiera; Gerencia agrega Recepción y Maestro;
+-- Recepción agrega Maestro. El Maestro está ligado a su ficha de Equipo: ve solo sus citas y edita solo
+-- su propia ficha (puesto, foto, horario, descanso y días libres). Los accesos que ya existían no cambian.
+
+create unique index if not exists professionals_business_id_id_idx on public.professionals (business_id, id);
+
+alter table public.admins add column if not exists professional_id uuid;
+alter table public.admins drop constraint if exists admins_role_check;
+alter table public.admins add constraint admins_role_check check (role in ('owner', 'manager', 'reception', 'teacher'));
+alter table public.admins drop constraint if exists admins_professional_fk;
+alter table public.admins add constraint admins_professional_fk
+  foreign key (business_id, professional_id) references public.professionals (business_id, id) on delete cascade;
+alter table public.admins drop constraint if exists admins_teacher_card_check;
+alter table public.admins add constraint admins_teacher_card_check check ((role = 'teacher') = (professional_id is not null));
+create unique index if not exists admins_professional_idx on public.admins (professional_id) where professional_id is not null;
+
+-- Ficha de Equipo de quien tiene la sesión (solo la tiene el Maestro)
+create or replace function public.my_professional(p_business uuid)
+returns uuid
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select a.professional_id from public.admins a
+  where a.business_id = p_business
+    and lower(a.email) = lower(coalesce(auth.jwt() ->> 'email', ''))
+  limit 1;
+$$;
+
+-- Nivel y ficha en una sola respuesta, para el panel
+create or replace function public.my_admin_info(p_business uuid)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select jsonb_build_object('role', a.role, 'professionalId', a.professional_id)
+  from public.admins a
+  where a.business_id = p_business
+    and lower(a.email) = lower(coalesce(auth.jwt() ->> 'email', ''))
+  limit 1;
+$$;
+
+-- ¿Un nivel puede dar, cambiar o quitar acceso de otro? (cada nivel solo maneja los de abajo; el Dueño maneja a todos)
+create or replace function public.can_grant_role(p_caller text, p_target text)
+returns boolean
+language sql
+immutable
+set search_path = public
+as $$
+  select case p_caller
+    when 'owner' then p_target in ('owner', 'manager', 'reception', 'teacher')
+    when 'manager' then p_target in ('reception', 'teacher')
+    when 'reception' then p_target = 'teacher'
+    else false
+  end;
+$$;
+
+-- ¿Puede ver y atender esta cita? Todos los niveles menos el Maestro ven todas; el Maestro solo las de su ficha
+create or replace function public.can_see_booking(p_business uuid, p_professional uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.admins a
+    where a.business_id = p_business
+      and lower(a.email) = lower(coalesce(auth.jwt() ->> 'email', ''))
+      and (a.role <> 'teacher' or (p_professional is not null and a.professional_id = p_professional))
+  );
+$$;
+
+revoke all on function public.my_professional(uuid) from public, anon, authenticated;
+revoke all on function public.my_admin_info(uuid) from public, anon, authenticated;
+revoke all on function public.can_grant_role(text, text) from public, anon, authenticated;
+revoke all on function public.can_see_booking(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.my_professional(uuid) to authenticated;
+grant execute on function public.my_admin_info(uuid) to authenticated;
+grant execute on function public.can_see_booking(uuid, uuid) to authenticated;
+
+-- Citas: el Maestro solo ve, confirma, recuerda y cancela las suyas
+alter policy "bookings_select" on public.bookings using (public.can_see_booking(business_id, professional_id));
+alter policy "bookings_delete" on public.bookings using (public.can_see_booking(business_id, professional_id));
+alter policy "bookings_update" on public.bookings
+  using (public.can_see_booking(business_id, professional_id))
+  with check (public.can_see_booking(business_id, professional_id));
+
+-- Reagendar desde el panel: el Maestro no (lo hace Recepción, Gerencia o el Dueño)
+create or replace function public.admin_reschedule_booking(p_business uuid, p_booking_id uuid, p_date date, p_time_slot text, p_professional uuid default null)
+returns uuid
+language plpgsql
+security definer
+set search_path to 'public'
+as $function$
+begin
+  if not public.is_business_admin(p_business) or public.my_admin_role(p_business) = 'teacher' then
+    raise exception 'not_allowed';
+  end if;
+  return public.reschedule_booking_core(p_business, p_booking_id, p_date, p_time_slot, p_professional, 'por el negocio');
+end;
+$function$;
+
+-- Equipo: el Maestro edita su propia ficha, pero solo su puesto, foto, horario, descanso y días libres
+drop policy if exists "professionals_update_self" on public.professionals;
+create policy "professionals_update_self" on public.professionals
+  for update to authenticated
+  using (public.my_professional(business_id) = id)
+  with check (public.my_professional(business_id) = id);
+
+create or replace function public.professionals_guard_teacher()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if public.my_admin_role(new.business_id) = 'teacher' then
+    if new.name is distinct from old.name
+       or new.location_id is distinct from old.location_id
+       or new.sort_order is distinct from old.sort_order
+       or new.active is distinct from old.active
+       or new.business_id is distinct from old.business_id then
+      raise exception 'forbidden';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists professionals_guard_teacher on public.professionals;
+create trigger professionals_guard_teacher
+  before update on public.professionals
+  for each row execute function public.professionals_guard_teacher();
+revoke all on function public.professionals_guard_teacher() from public, anon, authenticated;
+
+-- Administrar accesos, ahora por niveles
+
+drop function if exists public.add_business_admin(uuid, text, text);
+drop function if exists public.remove_business_admin(uuid, text);
+
+-- Lista: cada quien ve su propio acceso y los de los niveles que puede manejar
+create or replace function public.list_business_admins(p_business uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_me text := lower(coalesce(auth.jwt() ->> 'email', ''));
+  v_role text := public.my_admin_role(p_business);
+begin
+  if v_role is null or v_role = 'teacher' then
+    raise exception 'forbidden';
+  end if;
+
+  return coalesce((
+    select jsonb_agg(
+      jsonb_build_object(
+        'email', a.email, 'role', a.role, 'createdAt', a.created_at, 'isMe', lower(a.email) = v_me,
+        'professionalId', a.professional_id, 'professionalName', pr.name
+      )
+      order by case a.role when 'owner' then 0 when 'manager' then 1 when 'reception' then 2 else 3 end, a.created_at, a.email
+    )
+    from public.admins a
+    left join public.professionals pr on pr.id = a.professional_id
+    where a.business_id = p_business
+      and (lower(a.email) = v_me or public.can_grant_role(v_role, a.role))
+  ), '[]'::jsonb);
+end;
+$$;
+
+-- Agrega un acceso (máximo 30 por negocio).
+-- Maestro: se liga a una ficha de Equipo que ya existe (p_professional) o se crea una nueva con p_name y p_title.
+create or replace function public.add_business_admin(
+  p_business uuid, p_email text, p_role text,
+  p_name text default null, p_title text default null, p_professional uuid default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_email text := lower(btrim(coalesce(p_email, '')));
+  v_role text;
+  v_card uuid := null;
+  v_name text := btrim(coalesce(p_name, ''));
+  v_title text := btrim(coalesce(p_title, ''));
+begin
+  -- se bloquean los accesos del negocio para que dos cambios a la vez no se pisen
+  perform 1 from public.admins where business_id = p_business order by email for update;
+
+  v_role := public.my_admin_role(p_business);
+  if v_role is null or v_role = 'teacher' then
+    raise exception 'forbidden';
+  end if;
+  if p_role is null or p_role not in ('owner', 'manager', 'reception', 'teacher') then
+    raise exception 'invalid_role';
+  end if;
+  if not public.can_grant_role(v_role, p_role) then
+    raise exception 'forbidden';
+  end if;
+  if length(v_email) > 254 or v_email !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' then
+    raise exception 'invalid_email';
+  end if;
+  if (select count(*) from public.admins where business_id = p_business) >= 30 then
+    raise exception 'limit_reached';
+  end if;
+  if exists (select 1 from public.admins where business_id = p_business and lower(email) = v_email) then
+    raise exception 'already_admin';
+  end if;
+
+  if p_role = 'teacher' then
+    if p_professional is not null then
+      if not exists (select 1 from public.professionals where id = p_professional and business_id = p_business) then
+        raise exception 'invalid_professional';
+      end if;
+      if exists (select 1 from public.admins where professional_id = p_professional) then
+        raise exception 'professional_taken';
+      end if;
+      v_card := p_professional;
+    else
+      if v_name = '' or length(v_name) > 80 then
+        raise exception 'invalid_name';
+      end if;
+      if length(v_title) > 60 then
+        raise exception 'invalid_title';
+      end if;
+      insert into public.professionals (business_id, name, title, sort_order)
+      values (p_business, v_name, v_title, coalesce((select max(sort_order) from public.professionals where business_id = p_business), 0) + 1)
+      returning id into v_card;
+    end if;
+  end if;
+
+  insert into public.admins (business_id, email, role, professional_id) values (p_business, v_email, p_role, v_card);
+  return jsonb_build_object('email', v_email, 'role', p_role, 'professionalId', v_card);
+end;
+$$;
+
+-- Cambia el nivel de un acceso entre Dueño, Gerencia y Recepción (el Maestro no cambia de nivel: se quita y se vuelve a agregar)
+create or replace function public.set_business_admin_role(p_business uuid, p_email text, p_role text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_email text := lower(btrim(coalesce(p_email, '')));
+  v_me text := lower(coalesce(auth.jwt() ->> 'email', ''));
+  v_role text;
+  v_old text;
+begin
+  perform 1 from public.admins where business_id = p_business order by email for update;
+
+  v_role := public.my_admin_role(p_business);
+  if v_role is null or v_role = 'teacher' then
+    raise exception 'forbidden';
+  end if;
+  if p_role is null or p_role not in ('owner', 'manager', 'reception') then
+    raise exception 'invalid_role';
+  end if;
+  if v_email = v_me then
+    raise exception 'cannot_change_self';
+  end if;
+
+  select a.role into v_old from public.admins a where a.business_id = p_business and lower(a.email) = v_email;
+  if v_old is null then
+    raise exception 'not_found';
+  end if;
+  if v_old = 'teacher' then
+    raise exception 'invalid_role';
+  end if;
+  if not public.can_grant_role(v_role, v_old) or not public.can_grant_role(v_role, p_role) then
+    raise exception 'forbidden';
+  end if;
+
+  update public.admins set role = p_role where business_id = p_business and lower(email) = v_email;
+  if not exists (select 1 from public.admins where business_id = p_business and role = 'owner') then
+    raise exception 'last_owner';
+  end if;
+end;
+$$;
+
+-- Quita un acceso (nadie quita el suyo). Con p_delete_card, si era Maestro y su ficha no tiene citas, también se borra la ficha.
+create or replace function public.remove_business_admin(p_business uuid, p_email text, p_delete_card boolean default false)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_email text := lower(btrim(coalesce(p_email, '')));
+  v_me text := lower(coalesce(auth.jwt() ->> 'email', ''));
+  v_role text;
+  v_old text;
+  v_card uuid;
+begin
+  perform 1 from public.admins where business_id = p_business order by email for update;
+
+  v_role := public.my_admin_role(p_business);
+  if v_role is null or v_role = 'teacher' then
+    raise exception 'forbidden';
+  end if;
+  if v_email = v_me then
+    raise exception 'cannot_change_self';
+  end if;
+
+  select a.role, a.professional_id into v_old, v_card
+  from public.admins a where a.business_id = p_business and lower(a.email) = v_email;
+  if v_old is null then
+    raise exception 'not_found';
+  end if;
+  if not public.can_grant_role(v_role, v_old) then
+    raise exception 'forbidden';
+  end if;
+
+  delete from public.admins where business_id = p_business and lower(email) = v_email;
+  if not exists (select 1 from public.admins where business_id = p_business and role = 'owner') then
+    raise exception 'last_owner';
+  end if;
+
+  if p_delete_card and v_card is not null
+     and not exists (select 1 from public.bookings b where b.professional_id = v_card) then
+    delete from public.professionals where id = v_card and business_id = p_business;
+  end if;
+end;
+$$;
+
+revoke all on function public.list_business_admins(uuid) from public, anon, authenticated;
+revoke all on function public.add_business_admin(uuid, text, text, text, text, uuid) from public, anon, authenticated;
+revoke all on function public.set_business_admin_role(uuid, text, text) from public, anon, authenticated;
+revoke all on function public.remove_business_admin(uuid, text, boolean) from public, anon, authenticated;
+grant execute on function public.list_business_admins(uuid) to authenticated;
+grant execute on function public.add_business_admin(uuid, text, text, text, text, uuid) to authenticated;
+grant execute on function public.set_business_admin_role(uuid, text, text) to authenticated;
+grant execute on function public.remove_business_admin(uuid, text, boolean) to authenticated;

@@ -7,6 +7,7 @@ import {
   AdminAccessEntry,
   AdminRole,
   InviteResult,
+  MAX_ADMINS,
   ROLE_HINTS,
   ROLE_LABELS,
   ROLE_ORDER,
@@ -14,28 +15,38 @@ import {
   changeAdminRole,
   inviteAdmin,
   listAdmins,
-  removeAdmin
+  removeAdmin,
+  rolesYouCanGrant
 } from '../../services/access';
 
 interface Props {
   businessId: string;
   businessName: string;
   panelUrl: string; // dirección del panel, para mandársela a la persona
+  myRole: AdminRole; // nivel de quien tiene la sesión: decide qué niveles puede dar
+  teamCards: { id: string; name: string; title: string }[]; // fichas de Equipo, para ligar a un Maestro con una que ya existe
+  onChanged?: () => void; // cuando se crea o se borra una ficha de Equipo, para recargar la lista del panel
   onSuccess: (message: string) => void;
   onError: (error: unknown, message: string) => void; // si la sesión venció, regresa al acceso
 }
 
-const MAX_ADMINS = 10;
 const DATE_SHORT = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', year: 'numeric' });
 
 const isSessionError = (e: unknown): boolean => e instanceof Error && e.message === 'session_expired';
 
-// "Accesos": el Dueño decide quién entra al panel y qué puede hacer. Solo se muestra a los Dueños.
-const AdminAccess: React.FC<Props> = ({ businessId, businessName, panelUrl, onSuccess, onError }) => {
+// "Accesos": cada nivel decide quién entra al panel por debajo de él (Dueño > Gerencia > Recepción > Maestro).
+// Se muestra a Dueño, Gerencia y Recepción; el Maestro no la ve.
+const AdminAccess: React.FC<Props> = ({ businessId, businessName, panelUrl, myRole, teamCards, onChanged, onSuccess, onError }) => {
+  const grantable = rolesYouCanGrant(myRole); // niveles que puede dar quien tiene la sesión
+  const changeable = grantable.filter(r => r !== 'teacher'); // el Maestro no cambia de nivel: se quita y se vuelve a agregar
   const [entries, setEntries] = useState<AdminAccessEntry[] | null>(null);
   const [loadError, setLoadError] = useState('');
   const [email, setEmail] = useState('');
-  const [role, setRole] = useState<AdminRole>('reception');
+  const [role, setRole] = useState<AdminRole>(grantable.includes('reception') ? 'reception' : grantable[0] ?? 'teacher');
+  const [teacherName, setTeacherName] = useState('');
+  const [teacherTitle, setTeacherTitle] = useState('');
+  const [teacherCard, setTeacherCard] = useState(''); // '' = ficha nueva
+  const [deleteCard, setDeleteCard] = useState(false);
   const [inviting, setInviting] = useState(false);
   const [formError, setFormError] = useState('');
   const [invited, setInvited] = useState<InviteResult | null>(null);
@@ -82,12 +93,29 @@ const AdminAccess: React.FC<Props> = ({ businessId, businessName, panelUrl, onSu
       setFormError(accessErrorMessage(new Error('invalid_email')));
       return;
     }
+    if (role === 'teacher' && !teacherCard && !teacherName.trim()) {
+      setFormError(accessErrorMessage(new Error('invalid_name')));
+      return;
+    }
     setInviting(true);
     try {
-      const result = await inviteAdmin(businessId, clean, role);
+      const result = await inviteAdmin(
+        businessId,
+        clean,
+        role,
+        role === 'teacher'
+          ? teacherCard
+            ? { professionalId: teacherCard }
+            : { name: teacherName.trim(), title: teacherTitle.trim() }
+          : {}
+      );
       if (!alive.current) return;
       setInvited(result);
       setEmail('');
+      setTeacherName('');
+      setTeacherTitle('');
+      setTeacherCard('');
+      if (role === 'teacher' && !teacherCard) onChanged?.(); // se creó una ficha nueva de Equipo
       await load();
     } catch (err) {
       if (isSessionError(err)) {
@@ -125,8 +153,13 @@ const AdminAccess: React.FC<Props> = ({ businessId, businessName, panelUrl, onSu
     setBusyEmail(target.email);
     let sessionLost = false;
     try {
-      await removeAdmin(businessId, target.email);
-      if (alive.current) setConfirmRemove(null);
+      const wantsCardGone = target.role === 'teacher' && deleteCard;
+      await removeAdmin(businessId, target.email, wantsCardGone);
+      if (alive.current) {
+        setConfirmRemove(null);
+        setDeleteCard(false);
+      }
+      if (wantsCardGone) onChanged?.();
       onSuccess(`${target.email} ya no tiene acceso.`);
     } catch (err) {
       if (isSessionError(err)) {
@@ -149,7 +182,9 @@ const AdminAccess: React.FC<Props> = ({ businessId, businessName, panelUrl, onSu
 
   const shareMessage = `Te di acceso al panel de ${businessName}. Entra aquí: ${panelUrl}`;
   const count = entries?.length ?? 0;
-  const full = count >= MAX_ADMINS;
+  // Solo el Dueño ve a todos, así que solo él puede saber de antemano que se llenó; los demás lo ven al intentar agregar
+  const full = myRole === 'owner' && count >= MAX_ADMINS;
+  const unlinkedCards = teamCards.filter(c => !entries?.some(e => e.professionalId === c.id));
 
   return (
     <div className="mt-6 bg-slate-900 p-8 rounded-xl border border-slate-800 shadow-xl">
@@ -159,6 +194,7 @@ const AdminAccess: React.FC<Props> = ({ businessId, businessName, panelUrl, onSu
       </div>
       <p className="text-slate-400 text-sm mb-6">
         Decide quién puede entrar a este panel y qué puede hacer. Cada persona entra con su propio correo y contraseña.
+        {myRole !== 'owner' && ` Tú puedes dar acceso a: ${grantable.map(r => ROLE_LABELS[r]).join(' y ')}.`}
       </p>
 
       <ul className="space-y-2 mb-8 text-sm">
@@ -171,7 +207,7 @@ const AdminAccess: React.FC<Props> = ({ businessId, businessName, panelUrl, onSu
 
       <div className="flex items-center justify-between mb-3">
         <h3 className="font-bold text-white text-lg">
-          Quién tiene acceso{entries ? ` (${count} de ${MAX_ADMINS})` : ''}
+          Quién tiene acceso{entries ? (myRole === 'owner' ? ` (${count} de ${MAX_ADMINS})` : ` (${count})`) : ''}
         </h3>
         <button
           type="button"
@@ -200,27 +236,37 @@ const AdminAccess: React.FC<Props> = ({ businessId, businessName, panelUrl, onSu
                       {entry.email}
                       {entry.isMe && <span className="ml-2 text-xs font-bold text-amber-500 border border-amber-500/30 bg-amber-500/10 rounded-full px-2 py-0.5">Tú</span>}
                     </p>
-                    <p className="text-xs text-slate-500">Desde {DATE_SHORT.format(new Date(entry.createdAt))}</p>
+                    <p className="text-xs text-slate-500">
+                      Desde {DATE_SHORT.format(new Date(entry.createdAt))}
+                      {entry.role === 'teacher' && entry.professionalName ? ` · Ficha de Equipo: ${entry.professionalName}` : ''}
+                    </p>
                   </div>
                   {entry.isMe ? (
                     <span className="text-sm font-bold text-slate-300">{ROLE_LABELS[entry.role]}</span>
                   ) : (
                     <div className="flex items-center gap-2">
-                      <select
-                        value={entry.role}
-                        disabled={busy}
-                        onChange={ev => handleRoleChange(entry, ev.target.value as AdminRole)}
-                        aria-label={`Nivel de acceso de ${entry.email}`}
-                        className="bg-slate-800 text-slate-200 px-3 py-2 rounded-lg border border-slate-700 outline-none focus:border-amber-500 disabled:opacity-50"
-                      >
-                        {ROLE_ORDER.map(r => (
-                          <option key={r} value={r}>{ROLE_LABELS[r]}</option>
-                        ))}
-                      </select>
+                      {entry.role === 'teacher' ? (
+                        <span className="text-sm font-bold text-slate-300 px-2">{ROLE_LABELS.teacher}</span>
+                      ) : (
+                        <select
+                          value={entry.role}
+                          disabled={busy}
+                          onChange={ev => handleRoleChange(entry, ev.target.value as AdminRole)}
+                          aria-label={`Nivel de acceso de ${entry.email}`}
+                          className="bg-slate-800 text-slate-200 px-3 py-2 rounded-lg border border-slate-700 outline-none focus:border-amber-500 disabled:opacity-50"
+                        >
+                          {changeable.map(r => (
+                            <option key={r} value={r}>{ROLE_LABELS[r]}</option>
+                          ))}
+                        </select>
+                      )}
                       <button
                         type="button"
                         disabled={busy}
-                        onClick={() => setConfirmRemove(confirmRemove === entry.email ? null : entry.email)}
+                        onClick={() => {
+                          setDeleteCard(false);
+                          setConfirmRemove(confirmRemove === entry.email ? null : entry.email);
+                        }}
                         aria-label={`Quitar el acceso de ${entry.email}`}
                         className="p-2 rounded-lg text-red-400 hover:bg-red-500/10 border border-transparent hover:border-red-500/20 transition-colors disabled:opacity-50"
                       >
@@ -235,6 +281,22 @@ const AdminAccess: React.FC<Props> = ({ businessId, businessName, panelUrl, onSu
                     <p className="text-slate-300">
                       ¿Quitar el acceso de <strong className="text-white break-all">{entry.email}</strong>? Ya no podrá entrar a este panel.
                     </p>
+                    {entry.role === 'teacher' && entry.professionalId && (
+                      <label className="mt-3 flex items-start gap-3 cursor-pointer text-slate-300">
+                        <input
+                          type="checkbox"
+                          checked={deleteCard}
+                          onChange={ev => setDeleteCard(ev.target.checked)}
+                          className="mt-0.5 h-5 w-5 accent-red-500 shrink-0"
+                        />
+                        <span>
+                          Borrar también su ficha de Equipo{entry.professionalName ? ` (${entry.professionalName})` : ''}.
+                          <span className="block text-xs text-slate-500">
+                            Si ya tuvo citas, la ficha se queda para no perder su historial; puedes ocultarla en Equipo.
+                          </span>
+                        </span>
+                      </label>
+                    )}
                     <div className="mt-3 flex gap-2">
                       <button
                         type="button"
@@ -287,12 +349,64 @@ const AdminAccess: React.FC<Props> = ({ businessId, businessName, panelUrl, onSu
             disabled={full}
             className={inputClass}
           >
-            {[...ROLE_ORDER].reverse().map(r => (
+            {[...grantable].reverse().map(r => (
               <option key={r} value={r}>{ROLE_LABELS[r]}</option>
             ))}
           </select>
           <p className="mt-2 text-xs text-slate-500">{ROLE_HINTS[role]}</p>
         </div>
+
+        {role === 'teacher' && (
+          <div className="space-y-4 rounded-xl border border-slate-800 bg-slate-950 p-4">
+            <p className="text-sm text-slate-400">
+              Cada maestro tiene su ficha en <strong className="text-slate-200">Equipo</strong>: con ella tus alumnas lo eligen al reservar y él cambia su propio horario.
+            </p>
+            {unlinkedCards.length > 0 && (
+              <div>
+                <label htmlFor="access-card" className="block text-slate-400 text-sm mb-2">Ficha de Equipo</label>
+                <select
+                  id="access-card"
+                  value={teacherCard}
+                  onChange={e => setTeacherCard(e.target.value)}
+                  className={inputClass}
+                >
+                  <option value="">Crear una ficha nueva</option>
+                  {unlinkedCards.map(c => (
+                    <option key={c.id} value={c.id}>Usar la de {c.name}{c.title ? ` (${c.title})` : ''}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {!teacherCard && (
+              <>
+                <div>
+                  <label htmlFor="access-teacher-name" className="block text-slate-400 text-sm mb-2">Nombre del maestro</label>
+                  <input
+                    id="access-teacher-name"
+                    type="text"
+                    maxLength={80}
+                    placeholder="Ej. Nayeli"
+                    value={teacherName}
+                    onChange={e => setTeacherName(e.target.value)}
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="access-teacher-title" className="block text-slate-400 text-sm mb-2">Disciplina o puesto (opcional)</label>
+                  <input
+                    id="access-teacher-title"
+                    type="text"
+                    maxLength={60}
+                    placeholder="Ej. Pole fitness"
+                    value={teacherTitle}
+                    onChange={e => setTeacherTitle(e.target.value)}
+                    className={inputClass}
+                  />
+                </div>
+              </>
+            )}
+          </div>
+        )}
 
         {full && <p className="text-amber-500 text-sm bg-amber-500/10 py-2 px-3 rounded-lg">{accessErrorMessage(new Error('limit_reached'))}</p>}
         {formError && <p role="alert" className="text-red-500 text-sm bg-red-500/10 py-2 px-3 rounded-lg">{formError}</p>}
@@ -312,6 +426,11 @@ const AdminAccess: React.FC<Props> = ({ businessId, businessName, panelUrl, onSu
           <p className="text-green-400 text-sm font-bold">
             Listo: <span className="break-all">{invited.email}</span> ya tiene acceso como {ROLE_LABELS[invited.role]}.
           </p>
+          {invited.role === 'teacher' && (
+            <p className="text-slate-300 text-sm">
+              Solo verá su propia agenda y, en «Mi horario», podrá cambiar sus horas y días de descanso.
+            </p>
+          )}
           {invited.accountCreated && invited.emailSent && (
             <p className="text-slate-300 text-sm">
               Le mandamos un correo para que cree su contraseña. Si no lo ve, que revise su carpeta de spam.

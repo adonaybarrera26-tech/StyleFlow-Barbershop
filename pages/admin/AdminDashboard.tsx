@@ -12,7 +12,7 @@ import AdminLocations, { WEEK_DAYS } from './AdminLocations';
 import AdminProfessionals from './AdminProfessionals';
 import AdminAccount from './AdminAccount';
 import AdminAccess from './AdminAccess';
-import { AdminRole, canManageBusiness, getMyAdminRole } from '../../services/access';
+import { AdminRole, canManageAccess, canManageBusiness, getMyAdminInfo } from '../../services/access';
 import AdminCustomers from './AdminCustomers';
 import AdminReminders from './AdminReminders';
 import AdminReviews from './AdminReviews';
@@ -32,12 +32,14 @@ const AdminDashboard: React.FC = () => {
   // Plan Básica: sin agenda, así que el panel solo trae servicios, QR y horario de atención
   // Tours: pestaña Salidas, "Reservas" en vez de "Citas", "Tours" en vez de "Servicios" y sin Equipo
   const tours = isTours(business.category);
-  const [activeTab, setActiveTab] = useState<'summary' | 'bookings' | 'departures' | 'customers' | 'services' | 'locations' | 'team' | 'qr' | 'settings'>(hasAgenda ? 'summary' : 'services');
+  const [activeTab, setActiveTab] = useState<'summary' | 'bookings' | 'departures' | 'customers' | 'services' | 'locations' | 'team' | 'myschedule' | 'qr' | 'settings'>(hasAgenda ? 'summary' : 'services');
   // Nivel de acceso de quien está en el panel (null = todavía se está revisando).
   // Sin Supabase (modo demo) hay una sola persona y es Dueño. La base de datos es la que manda: esto solo esconde lo que no le toca.
   const [role, setRole] = useState<AdminRole | null>(isSupabaseEnabled() ? null : 'owner');
   const canManage = role !== null && canManageBusiness(role); // Dueño o Gerencia: servicios, horarios, equipo, avisos y resumen de ingresos
-  const isOwner = role === 'owner'; // solo el Dueño agrega y quita accesos
+  const canAccess = role !== null && canManageAccess(role); // Dueño, Gerencia y Recepción agregan accesos (cada uno a los niveles de abajo)
+  const isTeacher = role === 'teacher'; // Maestro: solo su agenda y su horario
+  const [myProfessionalId, setMyProfessionalId] = useState<string | null>(null); // ficha de Equipo del Maestro
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [services, setServices] = useState<Service[]>([]);
   // Todas las sucursales del negocio (también las ocultas)
@@ -82,10 +84,11 @@ const AdminDashboard: React.FC = () => {
         return;
       }
       if (isSupabaseEnabled()) {
-        // Si no se puede saber el nivel, se queda con el más bajo (Recepción); la base de datos igual decide lo que se guarda
-        const myRole = await getMyAdminRole(business.id);
+        // Si no se puede saber el nivel, se queda con uno bajo (Recepción); la base de datos igual decide lo que se guarda
+        const info = await getMyAdminInfo(business.id);
         if (cancelled) return;
-        setRole(myRole ?? 'reception');
+        setRole(info?.role ?? 'reception');
+        setMyProfessionalId(info?.professionalId ?? null);
       }
       loadData();
     };
@@ -93,9 +96,15 @@ const AdminDashboard: React.FC = () => {
     return () => { cancelled = true; };
   }, [navigate]);
 
-  // Recepción no ve las pestañas de configuración: si cae en una (por ejemplo, la de inicio de un plan Básica), pasa a una que sí
+  // Recepción y Maestro no ven las pestañas de configuración (y el Maestro tampoco Clientes ni QR): si caen en una
+  // (por ejemplo, la de inicio de un plan Básica), pasan a una que sí ven
   useEffect(() => {
-    if (role === 'reception' && ['departures', 'services', 'locations', 'team'].includes(activeTab)) {
+    const hidden =
+      role === 'reception' ? ['departures', 'services', 'locations', 'team', 'myschedule']
+      : role === 'teacher' ? ['departures', 'services', 'locations', 'team', 'customers', 'qr']
+      : role === 'owner' || role === 'manager' ? ['myschedule']
+      : [];
+    if (hidden.includes(activeTab)) {
       setActiveTab(hasAgenda ? 'summary' : 'settings');
     }
   }, [role, activeTab, hasAgenda]);
@@ -758,6 +767,7 @@ const AdminDashboard: React.FC = () => {
           {activeTab === 'departures' && <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-amber-500"></div>}
         </button>
         )}
+        {!isTeacher && (
         <button
           onClick={() => setActiveTab('customers')}
           className={`pb-3 px-4 font-medium transition-colors whitespace-nowrap relative ${activeTab === 'customers' ? 'text-amber-500' : 'text-slate-500 hover:text-slate-300'}`}
@@ -765,6 +775,16 @@ const AdminDashboard: React.FC = () => {
           Clientes
           {activeTab === 'customers' && <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-amber-500"></div>}
         </button>
+        )}
+        {isTeacher && !tours && (
+        <button
+          onClick={() => setActiveTab('myschedule')}
+          className={`pb-3 px-4 font-medium transition-colors whitespace-nowrap relative ${activeTab === 'myschedule' ? 'text-amber-500' : 'text-slate-500 hover:text-slate-300'}`}
+        >
+          Mi horario
+          {activeTab === 'myschedule' && <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-amber-500"></div>}
+        </button>
+        )}
           </>
         )}
         {canManage && (
@@ -794,6 +814,7 @@ const AdminDashboard: React.FC = () => {
         </button>}
           </>
         )}
+        {!isTeacher && (
         <button
           onClick={() => setActiveTab('qr')}
           className={`pb-3 px-4 font-medium transition-colors whitespace-nowrap relative ${activeTab === 'qr' ? 'text-amber-500' : 'text-slate-500 hover:text-slate-300'}`}
@@ -801,11 +822,12 @@ const AdminDashboard: React.FC = () => {
           Mi QR
           {activeTab === 'qr' && <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-amber-500"></div>}
         </button>
+        )}
         <button
           onClick={() => setActiveTab('settings')}
           className={`pb-3 px-4 font-medium transition-colors whitespace-nowrap relative ${activeTab === 'settings' ? 'text-amber-500' : 'text-slate-500 hover:text-slate-300'}`}
         >
-          {canManage ? 'Configuración' : 'Mi cuenta'}
+          {canManage ? 'Configuración' : canAccess ? 'Cuenta y accesos' : 'Mi cuenta'}
           {activeTab === 'settings' && <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-amber-500"></div>}
         </button>
       </div>
@@ -822,6 +844,7 @@ const AdminDashboard: React.FC = () => {
             onRemind={b => changeReminded(b, true)}
             onUndo={b => changeReminded(b, false)}
           />
+          {!isTeacher && (
           <AdminReviews
             bookings={bookings}
             businessName={business.name}
@@ -833,6 +856,7 @@ const AdminDashboard: React.FC = () => {
             onOpenSettings={() => setActiveTab('settings')}
             canConfigure={canManage}
           />
+          )}
           {/* Los ingresos del Resumen solo los ven Dueño y Gerencia */}
           {canManage && <AdminSummary bookings={bookings} onOpenBookings={() => setActiveTab('bookings')} />}
         </>
@@ -918,7 +942,7 @@ const AdminDashboard: React.FC = () => {
                       </select>
                   )}
 
-                  {professionals.length > 0 && (
+                  {professionals.length > 0 && !isTeacher && (
                       <select
                         value={proFilter}
                         onChange={e => setProFilter(e.target.value)}
@@ -1123,7 +1147,7 @@ const AdminDashboard: React.FC = () => {
                                     </td>
                                     <td className="p-4">
                                         <div className="flex items-center gap-1">
-                                        {isUpcoming(booking) && !booking.departureId && (
+                                        {isUpcoming(booking) && !booking.departureId && !isTeacher && (
                                             <button
                                                 onClick={() => setBookingToReschedule(booking)}
                                                 aria-label={`Reagendar la cita de ${booking.customerName}`}
@@ -1292,7 +1316,20 @@ const AdminDashboard: React.FC = () => {
         />
       )}
 
-      {activeTab === 'qr' && <AdminQr url={businessUrl} slug={business.slug} businessName={business.name} />}
+      {activeTab === 'myschedule' && isTeacher && (
+        <AdminProfessionals
+          businessId={business.id}
+          professionals={professionals}
+          locations={locations}
+          settings={settings}
+          selfId={myProfessionalId}
+          onChanged={() => loadData(true)}
+          onSuccess={message => setNotification({ type: 'success', message })}
+          onError={handleActionError}
+        />
+      )}
+
+      {activeTab === 'qr' && !isTeacher && <AdminQr url={businessUrl} slug={business.slug} businessName={business.name} />}
 
       {activeTab === 'settings' && (
         <>
@@ -1563,11 +1600,14 @@ const AdminDashboard: React.FC = () => {
               onError={(error, message) => handleActionError(error, message)}
             />
           )}
-          {isOwner && isSupabaseEnabled() && (
+          {canAccess && role && isSupabaseEnabled() && (
             <AdminAccess
               businessId={business.id}
               businessName={business.name}
               panelUrl={`${businessUrl}/admin`}
+              myRole={role}
+              teamCards={professionals.map(p => ({ id: p.id, name: p.name, title: p.title }))}
+              onChanged={() => loadData(true)}
               onSuccess={message => setNotification({ type: 'success', message })}
               onError={(error, message) => handleActionError(error, message)}
             />
