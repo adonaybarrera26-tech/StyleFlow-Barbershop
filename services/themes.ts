@@ -11,7 +11,7 @@ import { getCategory } from './categories';
 //   amber-500 = color principal         black = texto sobre el color principal
 // (los nombres "slate" y "amber" son heredados del diseño original de la barbería).
 
-export type ThemeKey = 'barberia' | 'spa' | 'clinica' | 'natural' | 'esencia' | 'tinta' | 'lente' | 'oro' | 'balam';
+export type ThemeKey = 'barberia' | 'spa' | 'clinica' | 'natural' | 'esencia' | 'tinta' | 'lente' | 'oro' | 'ambar' | 'balam';
 export type HeroArt = 'vinyl' | 'ripple' | 'tooth' | 'plate' | 'logo' | 'skyline';
 
 type Ramp = Record<50 | 100 | 200 | 300 | 400 | 500 | 600 | 700 | 800 | 900, string>;
@@ -377,6 +377,46 @@ export const THEMES: Record<ThemeKey, ThemePreset> = {
     btnGradient: 'linear-gradient(135deg, rgb(var(--accent-300)) 0%, rgb(var(--accent-500)) 55%, rgb(var(--accent-600)) 100%)',
     leadFont: "'Cormorant Garamond', Georgia, serif",
     logo: { radius: '9999px', ring: '0 0 0 1px rgb(var(--accent-500)), 0 0 0 4px rgb(var(--accent-500) / 0.14)' },
+  },
+
+  // Ámbar: la luz de un estudio de noche, tomada de la foto de C.A.M.I Interlomas. Cacao oscuro y vino de cortina,
+  // ámbar de las tiras LED sobre el techo y crema de pared. Títulos finos como el "CAMI" de su logo y frases
+  // en letra manuscrita, como la de su muro.
+  ambar: {
+    key: 'ambar',
+    label: 'Ámbar',
+    mode: 'dark',
+    surface: {
+      50: '#FBF1DE', 100: '#F6E8D2', 200: '#EBD6BE', 300: '#D6BBA3', 400: '#BE9C86', 500: '#9A7260',
+      600: '#6E4D3F', 700: '#4A3029', 800: '#33211E', 900: '#271817', 950: '#1C1210',
+    },
+    accent: {
+      50: '#FFF7E6', 100: '#FDEBC7', 200: '#FBE0A3', 300: '#F7CF84', 400: '#F3BD64',
+      500: '#EEAA48', 600: '#DB9334', 700: '#B2732A', 800: '#7F521F', 900: '#4A3014',
+    },
+    ink: '#FBE9C8',
+    fonts: {
+      display: "'Outfit', system-ui, sans-serif",
+      body: "'Outfit', system-ui, sans-serif",
+      href: 'https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Caveat:wght@500;600;700&display=swap',
+    },
+    radius: { lg: '0.75rem', xl: '1.1rem', '2xl': '1.5rem', '3xl': '2rem' },
+    caps: false,
+    headingWeight: 400,
+    headingLeading: 1.1,
+    hard: false,
+    ticker: { bg: 'rgb(var(--slate-800))', fg: 'rgb(var(--accent-300))', border: '1px solid rgb(var(--accent-500) / 0.3)', style: 'normal', size: '1.4rem', tracking: '0.01em', family: "'Caveat', cursive" },
+    pole: 'linear-gradient(135deg, #2A1210 0%, #5E2F25 55%, rgb(var(--accent-700)) 140%)',
+    grain: 0,
+    stamp: 'var(--accent-500)',
+    art: ['rgb(var(--accent-500))', 'rgb(var(--accent-200))', '#7A3B2E'],
+    // Una franja de luz sobre el borde de arriba, como las tiras LED del techo del estudio, y un rescoldo vino abajo
+    bgImage: 'radial-gradient(120% 190px at 50% 0%, rgb(var(--accent-500) / 0.36) 0%, rgb(var(--accent-500) / 0.1) 55%, transparent 100%), radial-gradient(70% 40% at 100% 100%, rgb(122 59 46 / 0.35) 0%, transparent 70%)',
+    glass: true,
+    ornament: false,
+    btnGradient: 'linear-gradient(160deg, rgb(var(--accent-300)) 0%, rgb(var(--accent-500)) 60%, rgb(var(--accent-600)) 100%)',
+    leadFont: "'Caveat', cursive",
+    logo: { radius: '9999px', ring: '0 0 0 1px rgb(var(--accent-500) / 0.7), 0 0 0 4px rgb(var(--accent-500) / 0.14)' },
   },
 
   // Tours y fotografía de ciudad: noche azul asfalto, luz de farol (ámbar de lámpara de sodio) y grano de película.

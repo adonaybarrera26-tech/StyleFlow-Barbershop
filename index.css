@@ -131,6 +131,12 @@ html[data-theme='oro'] h2 {
   }
 }
 
+/* Tema Ámbar (C.A.M.I Interlomas): luz de estudio. Frases manuscritas más grandes, bordes color miel y títulos finos */
+html[data-theme='ambar'] .lead-text { font-size: 1.5em; line-height: 1.2; }
+html[data-theme='ambar'] .border-slate-800 { border-color: rgb(var(--accent-500) / 0.14); }
+html[data-theme='ambar'] .border-slate-700 { border-color: rgb(var(--accent-500) / 0.26); }
+html[data-theme='ambar'] h1, html[data-theme='ambar'] h2 { letter-spacing: 0.02em; }
+
 /* Tema Oro: negro carbón y dorado de hoja, como el letrero de Veika Estudio */
 html[data-theme='oro'] .lead-text { font-size: 1.22em; line-height: 1.45; }
 html[data-theme='oro'] .border-slate-800 { border-color: rgb(var(--accent-500) / 0.16); }
@@ -303,6 +309,9 @@ html[data-caps='false'] .stamp {
 /* Tatuajes: el logo sin estrellitas, con marco rojo tipo hoja de flash */
 html[data-theme='oro'] .logo-art-stars { display: none; }
 html[data-theme='oro'] .logo-art img { border-radius: 9999px; box-shadow: 0 0 0 1px rgb(var(--accent-500)), 0 0 0 7px rgb(var(--slate-950)), 0 0 0 8px rgb(var(--accent-500) / 0.45), 0 18px 50px -14px rgb(var(--accent-500) / 0.5); }
+/* Ámbar: el logo (su foto en círculo) sin estrellitas, con un aro fino y resplandor cálido debajo */
+html[data-theme='ambar'] .logo-art-stars { display: none; }
+html[data-theme='ambar'] .logo-art img { border-radius: 9999px; box-shadow: 0 0 0 1px rgb(var(--accent-500) / 0.75), 0 0 0 8px rgb(var(--slate-950)), 0 0 0 9px rgb(var(--accent-500) / 0.3), 0 24px 60px -14px rgb(var(--accent-500) / 0.55); }
 html[data-theme='tinta'] .logo-art-stars { display: none; }
 html[data-theme='tinta'] .logo-art img { border-radius: 0.375rem; box-shadow: 0 0 0 2px rgb(var(--accent-500)), 10px 10px 0 0 rgb(var(--accent-500) / 0.28); }
 .logo-art-stars { position: absolute; inset: -14px; width: calc(100% + 28px); height: calc(100% + 28px); overflow: visible; z-index: 2; pointer-events: none; }
