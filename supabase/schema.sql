@@ -3481,3 +3481,79 @@ $$;
 
 -- Ojo: no se vuelve a dar permiso sobre create_booking: con el CAPTCHA activo solo la llama la función reservar (llave de servicio).
 -- create or replace conserva los permisos que ya tiene.
+
+
+-- =====================================================================
+-- 20. CLASE CON MAESTRO Y WHATSAPP PROPIO
+-- =====================================================================
+-- services.professional_id: el maestro que da la clase (una ficha de Equipo del MISMO negocio; si se borra la ficha, la clase queda sin maestro).
+-- services.whatsapp: WhatsApp de la clase (52 + 10 dígitos); vacío = el del negocio. A él llega el mensaje "Confirmar por WhatsApp".
+-- create_booking: la cita guarda de cada servicio su maestro y su WhatsApp (para reagendar o cancelar), y rechaza (invalid_professional)
+--   una cita con un profesional distinto al maestro de la clase, salvo que ese maestro ya no esté activo o no atienda en esa sucursal.
+-- Requiere la sección 19. Migración `clase_con_maestro_y_whatsapp` (aplicada en vivo el 12 dic 2026; probada con citas de prueba revertidas).
+-- Es seguro repetirlo: el parche de create_booking se salta solo si ya está aplicado.
+
+alter table public.services add column if not exists professional_id uuid;
+alter table public.services add column if not exists whatsapp text;
+
+-- La clase se da con una ficha de Equipo del MISMO negocio. Si se borra la ficha, la clase se queda sin maestro.
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'services_professional_fk' and conrelid = 'public.services'::regclass) then
+    alter table public.services
+      add constraint services_professional_fk
+      foreign key (business_id, professional_id) references public.professionals (business_id, id)
+      on delete set null (professional_id);
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'services_whatsapp_check' and conrelid = 'public.services'::regclass) then
+    alter table public.services
+      add constraint services_whatsapp_check check (whatsapp is null or whatsapp ~ '^[0-9]{10,15}$');
+  end if;
+end;
+$$;
+
+create index if not exists services_professional_idx on public.services (professional_id) where professional_id is not null;
+
+grant update (professional_id, whatsapp) on public.services to authenticated;
+
+-- create_booking: (1) la cita guarda de cada servicio su maestro y su WhatsApp (el cliente los necesita al reagendar o cancelar)
+-- y (2) si el cliente trae un profesional distinto al maestro de la clase, se rechaza (invalid_professional).
+-- La regla (2) solo cuenta si el maestro de la clase sigue activo y atiende en esa sucursal; si ya no, la clase se reserva como antes.
+do $$
+declare
+  v_def text;
+  v_new text;
+  v_snapshot_old constant text := '''description'', s.description';
+  v_snapshot_new constant text := E'''description'', s.description,\n          ''professionalId'', s.professional_id,\n          ''whatsapp'', s.whatsapp';
+  v_anchor constant text := '-- Horario, días de descanso y cupo: lo del profesional si lo tiene';
+  v_check constant text := E'-- La clase tiene un maestro fijo: la cita tiene que ser con él\n'
+    || E'  if v_pro.id is not null and exists (\n'
+    || E'    select 1\n'
+    || E'    from public.services s\n'
+    || E'    join public.professionals t on t.id = s.professional_id\n'
+    || E'    where s.business_id = p_business\n'
+    || E'      and s.id = any(p_service_ids)\n'
+    || E'      and s.professional_id <> v_pro.id\n'
+    || E'      and t.active\n'
+    || E'      and (t.location_id is null or t.location_id is not distinct from v_location)\n'
+    || E'  ) then\n'
+    || E'    raise exception ''invalid_professional'';\n'
+    || E'  end if;\n\n  ';
+begin
+  v_def := pg_get_functiondef('public.create_booking(uuid,text,text,uuid[],date,text,uuid,boolean,uuid)'::regprocedure);
+
+  -- Si ya se aplicó, no se repite
+  if position('''whatsapp'', s.whatsapp' in v_def) > 0 then
+    return;
+  end if;
+
+  if (length(v_def) - length(replace(v_def, v_snapshot_old, ''))) / length(v_snapshot_old) <> 1
+     or (length(v_def) - length(replace(v_def, v_anchor, ''))) / length(v_anchor) <> 1 then
+    raise exception 'create_booking cambió: revisar el parche de la sección 20';
+  end if;
+
+  v_new := replace(v_def, v_snapshot_old, v_snapshot_new);
+  v_new := replace(v_new, v_anchor, v_check || v_anchor);
+  execute v_new;
+end;
+$$;

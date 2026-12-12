@@ -252,7 +252,7 @@ const MyBookingsPage: React.FC = () => {
           <div className="bg-slate-900 border border-slate-700 p-8 rounded-3xl shadow-2xl max-w-sm w-full mx-4 transform animate-in zoom-in-95 duration-200">
             <CancelledNotice
               ticket={cancelledBooking}
-              whatsappHref={buildWhatsAppLink(business, buildCancelMessage(cancelledBooking, business.name))}
+              whatsappHref={buildWhatsAppLink(business, buildCancelMessage(cancelledBooking, business.name), cancelledBooking.services)}
               onRebook={() => navigate(path('/booking'), { state: { prefill: { phone: searchedPhone || '' } } })}
               onClose={() => setCancelledBooking(null)}
             />

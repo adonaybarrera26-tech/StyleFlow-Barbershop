@@ -105,7 +105,7 @@ const SuccessPage: React.FC = () => {
         <div className="bg-slate-900 w-full max-w-md rounded-3xl border border-slate-800 p-8 shadow-2xl">
           <CancelledNotice
             ticket={ticket}
-            whatsappHref={buildWhatsAppLink(business, buildCancelMessage(ticket, business.name))}
+            whatsappHref={buildWhatsAppLink(business, buildCancelMessage(ticket, business.name), ticket.services)}
             onRebook={rebook}
             onClose={() => navigate(path('/'))}
             closeLabel={tr('Ir al inicio', 'Go home')}
@@ -228,7 +228,8 @@ const SuccessPage: React.FC = () => {
             business,
             rescheduled
               ? buildRescheduleMessage(ticket, business.name, previous, customerName)
-              : buildConfirmMessage(ticket, business.name, customerName)
+              : buildConfirmMessage(ticket, business.name, customerName),
+            ticket.services
           )}
           target="_blank"
           rel="noreferrer"

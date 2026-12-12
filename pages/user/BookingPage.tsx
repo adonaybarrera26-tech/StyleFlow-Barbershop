@@ -65,6 +65,7 @@ const BookingPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const captchaRef = useRef<CaptchaHandle>(null);
   const [formError, setFormError] = useState('');
+  const [classNote, setClassNote] = useState('');
 
   // Horarios disponibles y configuración
   const [availableSlots, setAvailableSlots] = useState<{ time: string; free: number; pro: Professional | null }[]>([]);
@@ -105,26 +106,38 @@ const BookingPage: React.FC = () => {
   const visiblePros = professionals.filter(p => p.active && (!p.locationId || p.locationId === selectedLocation?.id));
   const hasPros = visiblePros.length > 0;
 
+  // Lo que eligió, con los lugares, el maestro y el WhatsApp que tiene hoy cada servicio (al reagendar, la cita guarda una copia)
+  const chosenServices = selectedServices.map(s => {
+    const current = services.find(x => x.id === s.id);
+    return {
+      ...s,
+      capacity: current?.capacity ?? s.capacity ?? null,
+      professionalId: current ? current.professionalId ?? null : s.professionalId ?? null,
+      whatsapp: current ? current.whatsapp ?? null : s.whatsapp ?? null
+    };
+  });
+
+  // Si lo que eligió son clases de un mismo maestro, se reserva con él: no se le pregunta con quién
+  const teacherIds = Array.from(new Set(chosenServices.map(s => s.professionalId).filter((id): id is string => Boolean(id))));
+  const classTeacher: Professional | null = !reschedule && teacherIds.length === 1 ? visiblePros.find(p => p.id === teacherIds[0]) ?? null : null;
+
   // Al reagendar el profesional es el de la cita; si ya no atiende, no se puede reagendar
   const reschedulePro = reschedule?.ticket.professionalId
     ? professionals.find(p => p.id === reschedule.ticket.professionalId && p.active) ?? null
     : null;
   const selectedPro: Professional | null = reschedule
     ? reschedulePro
-    : proChoice && proChoice !== 'any' ? visiblePros.find(p => p.id === proChoice) ?? null : null;
-  const anyPro = !reschedule && proChoice === 'any';
+    : classTeacher ?? (proChoice && proChoice !== 'any' ? visiblePros.find(p => p.id === proChoice) ?? null : null);
+  const anyPro = !reschedule && !classTeacher && proChoice === 'any';
 
   // Pasos que se van a recorrer, para decir "Paso 2 de 4" y saber cuál sigue y cuál es el anterior
-  const flow: Step[] = [...(needsLocation ? ['location' as Step] : []), 'services', ...(hasPros ? ['pro' as Step] : []), 'time', 'details'];
+  const flow: Step[] = [...(needsLocation ? ['location' as Step] : []), 'services', ...(hasPros && !classTeacher ? ['pro' as Step] : []), 'time', 'details'];
   const stepLabel = (s: Step) => `Paso ${flow.indexOf(s) + 1} de ${flow.length}`;
   const goNext = (from: Step) => setStep(flow[flow.indexOf(from) + 1] ?? 'details');
   const goBack = (from: Step) => setStep(flow[Math.max(flow.indexOf(from) - 1, 0)]);
 
   // Horario, descanso y lugares por horario del profesional elegido, de la sucursal o del negocio
   const schedule = effectiveSchedule(selectedLocation, settings, selectedPro);
-
-  // Lo que eligió, con los lugares que tiene hoy cada servicio (al reagendar, la cita guarda una copia sin ellos)
-  const chosenServices = selectedServices.map(s => ({ ...s, capacity: services.find(x => x.id === s.id)?.capacity ?? s.capacity ?? null }));
 
   // ¿Lo que eligió es una clase con sus propios lugares? Entonces cada horario dice cuántos quedan
   const classMode = hasClassCapacity(chosenServices);
@@ -266,9 +279,17 @@ const BookingPage: React.FC = () => {
   const toggleService = (service: Service) => {
     if (selectedServices.find(s => s.id === service.id)) {
       setSelectedServices(selectedServices.filter(s => s.id !== service.id));
-    } else {
-      setSelectedServices([...selectedServices, service]);
+      setClassNote('');
+      return;
     }
+    // Las clases de maestros distintos se reservan por separado: se queda solo la que tocó
+    if (service.professionalId && selectedServices.some(s => s.professionalId && s.professionalId !== service.professionalId)) {
+      setSelectedServices([service]);
+      setClassNote(`Las clases de maestros distintos se reservan por separado. Dejé solo «${service.title}».`);
+      return;
+    }
+    setClassNote('');
+    setSelectedServices([...selectedServices, service]);
   };
 
   const totalPrice = selectedServices.reduce((sum, s) => sum + s.price, 0);
@@ -309,7 +330,7 @@ const BookingPage: React.FC = () => {
             id: created.id,
             date: dateToNoonIso(selectedDate),
             timeSlot: selectedTime,
-            services: selectedServices,
+            services: chosenServices,
             totalPrice,
             totalDuration,
             locationId: selectedLocation?.id ?? null,
@@ -579,6 +600,10 @@ const BookingPage: React.FC = () => {
           <p className="text-red-500 text-sm text-center bg-red-500/10 py-3 rounded-xl border border-red-500/20">{formError}</p>
         )}
 
+        {classNote && (
+          <p role="status" className="text-amber-500 text-sm text-center bg-amber-500/10 py-3 px-4 rounded-xl border border-amber-500/20">{classNote}</p>
+        )}
+
         <div className="grid gap-4 md:grid-cols-2">
           {visibleServices.map(service => {
             const isSelected = selectedServices.find(s => s.id === service.id);
@@ -601,6 +626,10 @@ const BookingPage: React.FC = () => {
                       {service.capacity != null && (
                         <span className="flex items-center gap-1 bg-slate-800 px-2 py-1 rounded"><Users size={14} /> {service.capacity === 1 ? '1 lugar' : `${service.capacity} lugares`}</span>
                       )}
+                      {(() => {
+                        const teacher = service.professionalId ? visiblePros.find(p => p.id === service.professionalId) : null;
+                        return teacher ? <span className="flex items-center gap-1 bg-slate-800 px-2 py-1 rounded"><User size={14} /> Con {teacher.name}</span> : null;
+                      })()}
                     </div>
                   </div>
                   <div className="font-display text-amber-500 text-3xl leading-none whitespace-nowrap">
@@ -902,7 +931,7 @@ const BookingPage: React.FC = () => {
                  <SummaryRow label="Sucursal" value={selectedLocation.name} onChange={needsLocation ? () => changeStep('location') : undefined} />
              )}
              {assignedPro && (
-                 <SummaryRow label="Con" value={assignedPro.name} onChange={hasPros ? () => changeStep('pro') : undefined} />
+                 <SummaryRow label="Con" value={assignedPro.name} onChange={hasPros && !classTeacher ? () => changeStep('pro') : undefined} />
              )}
              <SummaryRow label="Servicios" value={selectedServices.map(s => s.title).join(', ')} onChange={() => changeStep('services')} />
              <SummaryRow label="Fecha y hora" value={`${formatDateShort(selectedDate)}, ${formatTime(selectedTime)}`} onChange={() => changeStep('time')} />

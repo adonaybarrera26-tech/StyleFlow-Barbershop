@@ -6,7 +6,7 @@ import { Download, Plus, Trash2, Edit2, Clock, CalendarCheck, CalendarDays, Prin
 import { DEFAULT_SETTINGS, DEFAULT_WAIVER_TEXT } from '../../constants';
 import { useBusiness } from '../../services/BusinessContext';
 import { isSupabaseEnabled } from '../../services/supabase';
-import { formatMXN, formatTime, formatDateTimeShort, getDateParts, escapeHtml, buildCustomerWhatsAppLink, buildShareWhatsAppLink } from '../../services/format';
+import { formatMXN, formatTime, formatDateTimeShort, getDateParts, escapeHtml, buildCustomerWhatsAppLink, buildShareWhatsAppLink, isValidMexicanPhone, toWhatsAppNumber } from '../../services/format';
 import AdminSummary from './AdminSummary';
 import AdminLocations, { WEEK_DAYS } from './AdminLocations';
 import AdminProfessionals from './AdminProfessionals';
@@ -308,6 +308,13 @@ const AdminDashboard: React.FC = () => {
   const handleSaveService = async () => {
     if (!editingService?.title || !editingService?.price) return;
 
+    // WhatsApp de la clase: vacío (usa el del negocio) o un celular de 10 dígitos
+    const waRaw = (editingService.whatsapp || '').trim();
+    if (hasAgenda && !tours && waRaw && !isValidMexicanPhone(waRaw)) {
+      setNotification({ type: 'error', message: 'El WhatsApp de la clase debe ser un celular de 10 dígitos.' });
+      return;
+    }
+
     const newService: Service = {
       id: editingService.id || Math.random().toString(36).substr(2, 9),
       title: editingService.title,
@@ -316,6 +323,8 @@ const AdminDashboard: React.FC = () => {
       description: editingService.description || '',
       locationId: editingService.locationId || null,
       capacity: hasAgenda && !tours && editingService.capacity ? Math.min(50, Math.max(1, Math.round(Number(editingService.capacity)))) : null,
+      professionalId: hasAgenda && !tours ? editingService.professionalId || null : null,
+      whatsapp: hasAgenda && !tours && waRaw ? toWhatsAppNumber(waRaw) : null,
       ...(tours
         ? {
             childPrice: editingService.childPrice == null ? null : Math.max(0, Number(editingService.childPrice) || 0),
@@ -1249,6 +1258,50 @@ const AdminDashboard: React.FC = () => {
                            <p className="text-xs text-slate-500 mt-2">Cuántas personas caben en cada clase o sesión de este servicio (de 1 a 50). Si lo dejas vacío, manda el cupo general del horario ({settings.capacity}).</p>
                          </div>
                        )}
+                       {hasAgenda && !tours && professionals.length > 0 && (
+                         <div className="md:col-span-2">
+                           <label htmlFor="service-teacher" className="block text-slate-400 text-sm mb-2">Maestro que da la clase</label>
+                           <select
+                              id="service-teacher"
+                              value={editingService.professionalId || ''}
+                              onChange={e => {
+                                const id = e.target.value || null;
+                                // Si otra clase de ese maestro ya tiene WhatsApp, se copia para no escribirlo de nuevo
+                                const known = id ? services.find(s => s.professionalId === id && s.whatsapp)?.whatsapp : null;
+                                setEditingService({
+                                  ...editingService,
+                                  professionalId: id,
+                                  whatsapp: editingService.whatsapp || known || null
+                                });
+                              }}
+                              className="w-full p-3 bg-slate-950 border border-slate-700 rounded-lg text-white focus:border-amber-500 outline-none"
+                           >
+                              <option value="">Sin maestro fijo (el cliente elige con quién)</option>
+                              {professionals
+                                .filter(p => (p.active && (!editingService.locationId || !p.locationId || p.locationId === editingService.locationId)) || p.id === editingService.professionalId)
+                                .map(p => <option key={p.id} value={p.id}>{p.name}{p.active ? '' : ' (oculto)'}</option>)}
+                           </select>
+                           <p className="text-xs text-slate-500 mt-2">Si eliges maestro, esta clase siempre se reserva con él y el cliente ya no tiene que escoger. Los maestros salen de la pestaña Equipo.</p>
+                         </div>
+                       )}
+                       {hasAgenda && !tours && (
+                         <div className="md:col-span-2">
+                           <label htmlFor="service-whatsapp" className="block text-slate-400 text-sm mb-2">WhatsApp de la clase</label>
+                           <input
+                              id="service-whatsapp"
+                              type="tel"
+                              inputMode="tel"
+                              placeholder="10 dígitos, ej. 55 1234 5678"
+                              value={(() => {
+                                const digits = (editingService.whatsapp || '').replace(/\D/g, '');
+                                return digits.length === 12 && digits.startsWith('52') ? digits.slice(2) : editingService.whatsapp || '';
+                              })()}
+                              onChange={e => setEditingService({...editingService, whatsapp: e.target.value})}
+                              className="w-full p-3 bg-slate-950 border border-slate-700 rounded-lg text-white focus:border-amber-500 outline-none"
+                           />
+                           <p className="text-xs text-slate-500 mt-2">A este número llega el mensaje de "Confirmar por WhatsApp" de esta clase. Si lo dejas vacío, va al WhatsApp del negocio. Quien reserve verá este número: usa uno de trabajo.</p>
+                         </div>
+                       )}
                         <input
                           type="text"
                           placeholder="Descripción breve"
@@ -1289,6 +1342,12 @@ const AdminDashboard: React.FC = () => {
                            <p className="text-sm text-slate-400 mt-2">{formatMXN(service.price)} MXN{tours && service.childPrice != null ? ` · niño ${formatMXN(service.childPrice)}` : ''}</p>
                            {hasAgenda && <p className="text-xs text-slate-500 mt-1 flex items-center gap-1"><Clock size={12}/> {service.durationMinutes} min</p>}
                            {hasAgenda && !tours && service.capacity != null && <p className="text-xs text-slate-500 mt-1 flex items-center gap-1"><Users size={12}/> {service.capacity === 1 ? '1 lugar' : `${service.capacity} lugares`}</p>}
+                           {hasAgenda && !tours && service.professionalId && professionals.find(p => p.id === service.professionalId) && (
+                               <p className="text-xs text-slate-500 mt-1 flex items-center gap-1"><User size={12}/> Con {professionals.find(p => p.id === service.professionalId)?.name}</p>
+                           )}
+                           {hasAgenda && !tours && service.whatsapp && (
+                               <p className="text-xs text-slate-500 mt-1 flex items-center gap-1"><MessageCircle size={12}/> WhatsApp {service.whatsapp.length === 12 && service.whatsapp.startsWith('52') ? service.whatsapp.slice(2) : service.whatsapp}</p>
+                           )}
                            {locations.length > 0 && (
                                <p className="text-xs text-amber-500 mt-1 flex items-center gap-1">
                                    <MapPin size={12} aria-hidden="true" /> {locations.find(l => l.id === service.locationId)?.name || (tours ? 'Sin punto de encuentro' : 'Todas las sucursales')}

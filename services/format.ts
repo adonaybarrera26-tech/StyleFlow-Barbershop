@@ -61,9 +61,15 @@ export const isValidMexicanPhone = (phone: string): boolean => {
 // Últimos 10 dígitos de un celular: así "55 1234 5678", "+52 55 1234 5678" y "521 55 1234 5678" son el mismo número
 export const lastTenDigits = (phone: string): string => phone.replace(/\D/g, '').slice(-10);
 
-// Enlace para abrir el WhatsApp del negocio con un mensaje ya escrito
-export const buildWhatsAppLink = (business: Business, message: string): string =>
-  `https://wa.me/${business.whatsappNumber}?text=${encodeURIComponent(message)}`;
+// Número al que va el mensaje: el de la primera clase que tenga WhatsApp propio; si ninguna, el del negocio
+export const whatsappNumberFor = (business: Business, services?: { whatsapp?: string | null }[]): string => {
+  const own = services?.find(s => s.whatsapp && /^[0-9]{10,15}$/.test(s.whatsapp))?.whatsapp;
+  return own || business.whatsappNumber;
+};
+
+// Enlace para abrir el WhatsApp del negocio (o de la clase, si pasas sus servicios) con un mensaje ya escrito
+export const buildWhatsAppLink = (business: Business, message: string, services?: { whatsapp?: string | null }[]): string =>
+  `https://wa.me/${whatsappNumberFor(business, services)}?text=${encodeURIComponent(message)}`;
 
 // Enlace para llamar por teléfono al negocio
 export const buildCallLink = (business: Business): string => `tel:+${business.whatsappNumber}`;
