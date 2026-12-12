@@ -6,6 +6,8 @@ export interface Service {
   description?: string;
   locationId?: string | null; // vacío = se ofrece en todas las sucursales; con valor, solo en esa
   capacity?: number | null; // lugares por clase o sesión (vacío = sin cupo propio: manda el cupo general del horario)
+  professionalId?: string | null; // maestro que da la clase (ficha de Equipo); vacío = sin maestro fijo, el cliente elige
+  whatsapp?: string | null; // WhatsApp de la clase (52 + 10 dígitos); vacío = el del negocio
   // Solo los tours (giro "tours"); en los demás giros quedan vacíos
   childPrice?: number | null; // precio del boleto de niño (vacío = el tour no tiene boleto de niño)
   childLabel?: string; // quiénes pagan boleto de niño ("7 a 15 años")

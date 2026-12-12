@@ -247,7 +247,7 @@ const Home: React.FC = () => {
             {services.map(service => (
               <li key={service.id}>
                 <a
-                  href={buildWhatsAppLink(business, `Hola, me interesa "${service.title}" (${formatMXN(service.price)}). ¿Me das más información?`)}
+                  href={buildWhatsAppLink(business, `Hola, me interesa "${service.title}" (${formatMXN(service.price)}). ¿Me das más información?`, [service])}
                   target="_blank"
                   rel="noreferrer"
                   aria-label={`${service.title}, ${formatMXN(service.price)}. Preguntar por WhatsApp`}

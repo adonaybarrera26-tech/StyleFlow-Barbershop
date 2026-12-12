@@ -59,6 +59,8 @@ const mapService = (row: any): Service => ({
   description: row.description || '',
   locationId: row.location_id ?? null,
   capacity: row.capacity ?? null,
+  professionalId: row.professional_id ?? null,
+  whatsapp: row.whatsapp ?? null,
   // Datos de los tours: solo si la base ya tiene esas columnas (así la app sigue funcionando sin ellas)
   ...(row.stops !== undefined
     ? {
@@ -278,7 +280,9 @@ export const saveService = async (businessId: string, service: Service): Promise
       duration_minutes: service.durationMinutes,
       description: service.description || '',
       location_id: service.locationId || null,
-      capacity: service.capacity ?? null
+      capacity: service.capacity ?? null,
+      professional_id: service.professionalId || null,
+      whatsapp: service.whatsapp || null
     };
     // Tours: precio de niño, inglés, lugares que se visitan y foto (solo si el servicio los trae)
     if (service.stops !== undefined) {

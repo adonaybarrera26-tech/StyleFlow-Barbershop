@@ -61,12 +61,21 @@ const AdminReschedule: React.FC<Props> = ({
   const visiblePros = professionals.filter(p => p.active && (!p.locationId || p.locationId === booking.locationId));
   const hasPros = visiblePros.length > 0;
   const oldPro = professionals.find(p => p.id === booking.professionalId) ?? null;
+  // Si la clase tiene maestro fijo (y sigue atendiendo ahí), solo se puede reagendar con él
+  const teacherIds = Array.from(new Set(
+    booking.selectedServices
+      .map(s => services.find(x => x.id === s.id)?.professionalId)
+      .filter((id): id is string => Boolean(id) && visiblePros.some(p => p.id === id))
+  ));
+  const proChoices = teacherIds.length === 1 ? visiblePros.filter(p => p.id === teacherIds[0]) : visiblePros;
 
   const [dateKey, setDateKey] = useState(() => {
     const own = dayKey(new Date(booking.date));
     return own < todayKey ? todayKey : own;
   });
-  const [proId, setProId] = useState(visiblePros.some(p => p.id === booking.professionalId) ? booking.professionalId ?? '' : '');
+  const [proId, setProId] = useState(
+    proChoices.some(p => p.id === booking.professionalId) ? booking.professionalId ?? '' : teacherIds.length === 1 ? teacherIds[0] : ''
+  );
   const [time, setTime] = useState('');
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
@@ -256,7 +265,7 @@ const AdminReschedule: React.FC<Props> = ({
                   className="w-full p-3 bg-slate-950 border border-slate-700 rounded-xl text-white outline-none focus:border-amber-500"
                 >
                   {!selectedPro && <option value="">Elige con quién</option>}
-                  {visiblePros.map(p => (
+                  {proChoices.map(p => (
                     <option key={p.id} value={p.id}>{p.name}</option>
                   ))}
                 </select>
