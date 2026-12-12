@@ -89,7 +89,7 @@ Se cambian en **Table Editor → businesses** (todas son opcionales):
 
 | Columna | Qué hace | Ejemplo |
 |---------|----------|---------|
-| `theme` | Look completo. En blanco usa el de su giro (barbería→`barberia`, spa y estética→`spa`, dentista, médico y otro→`clinica`, nutriólogo→`natural`, estudio de pole/yoga/baile→`esencia`, salón de belleza (`salon`)→`oro`, estudio de tatuajes→`tinta`, tours→`lente`) | `natural` |
+| `theme` | Look completo. En blanco usa el de su giro (barbería→`barberia`, spa y estética→`spa`, dentista, médico y otro→`clinica`, nutriólogo→`natural`, estudio de pole/yoga/baile→`esencia`, salón de belleza (`salon`)→`oro`, estudio de tatuajes→`tinta`, tours→`lente`). También existe `ambar` (cacao, vino y luz ámbar, hecho para C.A.M.I Interlomas) que se elige a mano | `natural` |
 | `brand_color` | Color principal de su marca. La app calcula sola los tonos y cuida que el texto se lea bien | `#1A8F6B` |
 | `logo_url` | Logo junto al nombre: un link `https://...` o un archivo de la carpeta `public/` | `demos/sereno-spa.svg` |
 

@@ -53,13 +53,13 @@ create table if not exists public.businesses (
 );
 
 -- Look del negocio (ver services/themes.ts). Los tres son opcionales:
---   theme: barberia, spa, clinica, natural, esencia, tinta, lente u oro. En blanco usa el de su giro (category).
+--   theme: barberia, spa, clinica, natural, esencia, tinta, lente, oro u ambar. En blanco usa el de su giro (category).
 --   brand_color: color principal de su marca, como #1A8F6B. En blanco usa el del tema.
 --   logo_url: link completo (https://...) o archivo de la app (demos/logo.svg).
 alter table public.businesses add column if not exists theme text not null default '';
 alter table public.businesses drop constraint if exists businesses_theme_check;
 alter table public.businesses add constraint businesses_theme_check
-  check (theme in ('', 'barberia', 'spa', 'clinica', 'natural', 'esencia', 'tinta', 'lente', 'oro'));
+  check (theme in ('', 'barberia', 'spa', 'clinica', 'natural', 'esencia', 'tinta', 'lente', 'oro', 'ambar'));
 alter table public.businesses add column if not exists brand_color text not null default ''
   check (brand_color = '' or brand_color ~ '^#[0-9A-Fa-f]{6}$');
 alter table public.businesses add column if not exists logo_url text not null default ''
@@ -1743,10 +1743,11 @@ grant execute on function public.reschedule_my_booking(uuid, uuid, text, date, t
 -- y cuántos boletos (adultos y, si el tour lo tiene, niños). Cada boleto ocupa un lugar.
 -- La reserva se guarda en "bookings" como cualquier cita (folio, ticket, panel, Telegram y Mis reservas siguen igual).
 
--- Looks "lente" (ciudad de noche y fotografía, para los tours) y "oro" (negro y dorado, para salones de belleza)
+-- Looks "lente" (ciudad de noche y fotografía, para los tours), "oro" (negro y dorado, para salones de belleza)
+-- y "ambar" (cacao, vino y luz ámbar de estudio, para C.A.M.I Interlomas)
 alter table public.businesses drop constraint if exists businesses_theme_check;
 alter table public.businesses add constraint businesses_theme_check
-  check (theme in ('', 'barberia', 'spa', 'clinica', 'natural', 'esencia', 'tinta', 'lente', 'oro'));
+  check (theme in ('', 'barberia', 'spa', 'clinica', 'natural', 'esencia', 'tinta', 'lente', 'oro', 'ambar'));
 
 -- Inglés (opcional): si está activo, la página del negocio muestra el botón ES / EN.
 -- tagline_en: la frase de la portada en inglés (en blanco se usa la de español).
