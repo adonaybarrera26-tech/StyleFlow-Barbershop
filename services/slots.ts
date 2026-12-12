@@ -86,3 +86,41 @@ export const freeSpots = (
   }
   return capacity - worst;
 };
+
+// Una cita ya hecha, con lo mínimo para contar lugares (puede traer los servicios completos o solo sus ids)
+export interface BookedSpan {
+  timeSlot: string;
+  totalDuration: number;
+  serviceIds?: string[];
+  selectedServices?: { id: string }[];
+}
+
+const bookedHasService = (b: BookedSpan, serviceId: string): boolean =>
+  Boolean(b.serviceIds?.includes(serviceId) || b.selectedServices?.some(s => s.id === serviceId));
+
+// ¿Algún servicio elegido tiene sus propios lugares (clase o sesión con cupo)?
+export const hasClassCapacity = (services: { capacity?: number | null }[]): boolean =>
+  services.some(s => s.capacity != null);
+
+// Lugares libres para lo que el cliente eligió (igual que lo valida la base de datos):
+// - Cada servicio con "lugares" cuenta solo las citas de ese mismo servicio a la misma hora.
+// - Si todos los servicios tienen lugares, no cuenta el cupo general del horario (varias personas pueden tomar la
+//   misma clase con el mismo maestro).
+// - Si se mezcla uno con lugares y uno sin ellos, valen las dos reglas y manda la más estricta.
+export const freeSpotsForServices = (
+  start: number,
+  needed: number,
+  schedule: Schedule,
+  services: { id: string; capacity?: number | null }[],
+  booked: BookedSpan[],
+  fallbackDuration: number
+): number => {
+  const withCapacity = services.filter(s => s.capacity != null);
+  const allClasses = services.length > 0 && withCapacity.length === services.length;
+  let free = allClasses ? Number.POSITIVE_INFINITY : freeSpots(start, needed, schedule.capacity, booked, fallbackDuration);
+  for (const service of withCapacity) {
+    const sameClass = booked.filter(b => bookedHasService(b, service.id));
+    free = Math.min(free, freeSpots(start, needed, service.capacity as number, sameClass, fallbackDuration));
+  }
+  return free;
+};

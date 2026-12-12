@@ -58,6 +58,7 @@ const mapService = (row: any): Service => ({
   durationMinutes: row.duration_minutes,
   description: row.description || '',
   locationId: row.location_id ?? null,
+  capacity: row.capacity ?? null,
   // Datos de los tours: solo si la base ya tiene esas columnas (así la app sigue funcionando sin ellas)
   ...(row.stops !== undefined
     ? {
@@ -276,7 +277,8 @@ export const saveService = async (businessId: string, service: Service): Promise
       price: service.price,
       duration_minutes: service.durationMinutes,
       description: service.description || '',
-      location_id: service.locationId || null
+      location_id: service.locationId || null,
+      capacity: service.capacity ?? null
     };
     // Tours: precio de niño, inglés, lugares que se visitan y foto (solo si el servicio los trae)
     if (service.stops !== undefined) {
@@ -370,7 +372,8 @@ export const getTakenSlots = async (businessId: string): Promise<Booking[]> => {
       timeSlot: row.time_slot,
       createdAt: '',
       locationId: row.location_id ?? null,
-      professionalId: row.professional_id ?? null
+      professionalId: row.professional_id ?? null,
+      serviceIds: Array.isArray(row.service_ids) ? row.service_ids : []
     }));
   }
   return getBookings(businessId);

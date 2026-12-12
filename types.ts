@@ -5,6 +5,7 @@ export interface Service {
   durationMinutes: number;
   description?: string;
   locationId?: string | null; // vacío = se ofrece en todas las sucursales; con valor, solo en esa
+  capacity?: number | null; // lugares por clase o sesión (vacío = sin cupo propio: manda el cupo general del horario)
   // Solo los tours (giro "tours"); en los demás giros quedan vacíos
   childPrice?: number | null; // precio del boleto de niño (vacío = el tour no tiene boleto de niño)
   childLabel?: string; // quiénes pagan boleto de niño ("7 a 15 años")
@@ -119,6 +120,7 @@ export interface Booking {
   waiverAcceptedAt?: string | null; // cuándo aceptó el deslinde (si el negocio lo pide)
   folio?: string; // código de 4 letras de la cita (ej. RDRY)
   professionalId?: string | null; // con quién es la cita (vacío = el negocio no tiene profesionales)
+  serviceIds?: string[]; // ids de los servicios de la cita (la lista pública de horarios ocupados no trae los servicios completos)
   professionalName?: string; // nombre del profesional, para mostrarlo sin buscarlo
   status?: BookingStatus; // pendiente (por defecto) o confirmada por el negocio
   remindedAt?: string | null; // cuándo se le mandó el recordatorio por WhatsApp (vacío = todavía no)

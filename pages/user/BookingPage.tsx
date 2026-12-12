@@ -7,7 +7,7 @@ import { getCategory } from '../../services/categories';
 import { DEFAULT_SETTINGS, DEFAULT_WAIVER_TEXT } from '../../constants';
 import { formatMXN, formatDateShort, formatTime, isValidMexicanPhone, dateToNoonIso } from '../../services/format';
 import { ticketDateText } from '../../services/ticket';
-import { effectiveSchedule, generateTimeSlots, freeSpots, toMinutes } from '../../services/slots';
+import { effectiveSchedule, generateTimeSlots, freeSpotsForServices, hasClassCapacity, toMinutes } from '../../services/slots';
 import ProAvatar from '../../components/ProAvatar';
 import Captcha, { CaptchaHandle } from '../../components/Captcha';
 import { isCaptchaEnabled } from '../../services/turnstile';
@@ -123,6 +123,12 @@ const BookingPage: React.FC = () => {
   // Horario, descanso y lugares por horario del profesional elegido, de la sucursal o del negocio
   const schedule = effectiveSchedule(selectedLocation, settings, selectedPro);
 
+  // Lo que eligió, con los lugares que tiene hoy cada servicio (al reagendar, la cita guarda una copia sin ellos)
+  const chosenServices = selectedServices.map(s => ({ ...s, capacity: services.find(x => x.id === s.id)?.capacity ?? s.capacity ?? null }));
+
+  // ¿Lo que eligió es una clase con sus propios lugares? Entonces cada horario dice cuántos quedan
+  const classMode = hasClassCapacity(chosenServices);
+
   // Servicios que se ofrecen en la sucursal elegida (los que no tienen sucursal se ofrecen en todas)
   const visibleServices = services.filter(s => !s.locationId || s.locationId === selectedLocation?.id);
 
@@ -157,7 +163,10 @@ const BookingPage: React.FC = () => {
             (pro ? b.professionalId === pro.id : (b.locationId ?? null) === (selectedLocation?.id ?? null))
         );
         if (isOwnDay && reschedule) {
-            const own = dayBookings.findIndex(b => b.timeSlot === reschedule.ticket.timeSlot);
+            // La cita que se mueve: a esa hora, la que tiene los mismos servicios (si no hay otra, la primera)
+            const ownIds = reschedule.ticket.services.map(s => s.id);
+            const atThatTime = dayBookings.map((b, i) => ({ b, i })).filter(x => x.b.timeSlot === reschedule.ticket.timeSlot);
+            const own = (atThatTime.find(x => ownIds.every(id => x.b.serviceIds?.includes(id))) ?? atThatTime[0])?.i ?? -1;
             if (own >= 0) dayBookings = dayBookings.filter((_, i) => i !== own);
         }
 
@@ -166,7 +175,7 @@ const BookingPage: React.FC = () => {
         return generateTimeSlots(sch)
             .map(time => ({
                 time,
-                free: freeSpots(toMinutes(time), neededMinutes, sch.capacity, dayBookings, sch.slotInterval),
+                free: freeSpotsForServices(toMinutes(time), neededMinutes, sch, chosenServices, dayBookings, sch.slotInterval),
                 pro
             }))
             .filter(slot => slot.free > 0);
@@ -215,7 +224,7 @@ const BookingPage: React.FC = () => {
     if (selectedTime && !free.some(slot => slot.time === selectedTime)) {
         setSelectedTime('');
     }
-  }, [selectedDate, allBookings, selectedTime, settings, loadingData, selectedServices, selectedLocation, professionals, proChoice]);
+  }, [selectedDate, allBookings, selectedTime, settings, loadingData, selectedServices, services, selectedLocation, professionals, proChoice]);
 
   // Desde el resumen: volver a un paso para cambiar algo (lo demás se conserva)
   const changeStep = (target: Step) => {
@@ -589,6 +598,9 @@ const BookingPage: React.FC = () => {
                     <p className="text-sm text-slate-400 mt-2 leading-relaxed">{service.description}</p>
                     <div className="flex items-center gap-4 mt-4 text-xs font-medium text-slate-500">
                       <span className="flex items-center gap-1 bg-slate-800 px-2 py-1 rounded"><Clock size={14} /> {service.durationMinutes} min</span>
+                      {service.capacity != null && (
+                        <span className="flex items-center gap-1 bg-slate-800 px-2 py-1 rounded"><Users size={14} /> {service.capacity === 1 ? '1 lugar' : `${service.capacity} lugares`}</span>
+                      )}
                     </div>
                   </div>
                   <div className="font-display text-amber-500 text-3xl leading-none whitespace-nowrap">
@@ -793,7 +805,7 @@ const BookingPage: React.FC = () => {
                                 }`}
                             >
                                 {formatTime(time)}
-                                {!hasPros && schedule.capacity > 1 && (
+                                {(classMode || (!hasPros && schedule.capacity > 1)) && (
                                     <span className="block text-[11px] font-normal opacity-70">{free === 1 ? '1 lugar' : `${free} lugares`}</span>
                                 )}
                                 {anyPro && pro && (
