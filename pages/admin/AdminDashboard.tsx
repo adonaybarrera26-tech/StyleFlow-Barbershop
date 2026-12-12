@@ -1407,6 +1407,14 @@ const AdminDashboard: React.FC = () => {
           onError={handleActionError}
         />
       )}
+      {activeTab === 'myschedule' && isTeacher && !tours && isSupabaseEnabled() && (
+        <AdminTelegram
+          businessId={business.id}
+          mine
+          onSuccess={message => setNotification({ type: 'success', message })}
+          onError={(error, message) => handleActionError(error, message)}
+        />
+      )}
 
       {activeTab === 'qr' && !isTeacher && <AdminQr url={businessUrl} slug={business.slug} businessName={business.name} />}
 

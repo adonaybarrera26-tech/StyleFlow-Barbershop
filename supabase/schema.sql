@@ -3557,3 +3557,463 @@ begin
   execute v_new;
 end;
 $$;
+
+
+-- =====================================================================
+-- 21. AVISOS DE TELEGRAM POR MAESTRO
+-- =====================================================================
+-- Cada chat de Telegram puede ser de todo el negocio (como siempre: recibe todos los avisos) o de un maestro
+-- (notify_chats.professional_id: recibe solo las citas nuevas, reagendadas y canceladas de su clase, sin la línea del precio).
+-- El maestro conecta su propio Telegram desde Mi horario (get_my_telegram_status, create_my_telegram_link_code,
+-- remove_my_telegram_chat, send_my_telegram_test; códigos en telegram_teacher_link_codes). Un chat que ya recibe todo no baja a maestro.
+-- send_telegram(negocio, texto, maestros, solo_maestros): lo llaman notify_new_booking, cancel_my_booking, cancel_booking_core,
+-- reschedule_my_booking y reschedule_booking_core con el maestro de la cita (al reagendar con otro maestro, avisan a los dos).
+-- Al quitar el acceso de un maestro (trigger sobre admins) se borran sus chats y su código pendiente.
+-- Sube el límite de chats por negocio de 10 a 30.
+-- Requiere las secciones 8b, 17, 18 y 20. Migración `avisos_telegram_por_maestro` (aplicada en vivo el 12 dic 2026; probada con
+-- citas, chats y accesos de prueba que se revirtieron). Es seguro repetirlo: el parche de las 5 funciones se salta solo si ya está aplicado.
+
+-- 1) Cada chat de Telegram puede ser de un maestro (professional_id) o de todo el negocio (professional_id vacío, como siempre).
+alter table public.notify_chats add column if not exists professional_id uuid;
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'notify_chats_professional_fk' and conrelid = 'public.notify_chats'::regclass) then
+    alter table public.notify_chats
+      add constraint notify_chats_professional_fk
+      foreign key (business_id, professional_id) references public.professionals (business_id, id) on delete cascade;
+  end if;
+end $$;
+create index if not exists notify_chats_professional_idx on public.notify_chats (business_id, professional_id);
+
+-- 2) Código de enlace de un maestro (uno vigente por maestro; nadie desde la app puede leerlo)
+create table if not exists public.telegram_teacher_link_codes (
+  professional_id uuid primary key references public.professionals(id) on delete cascade,
+  business_id uuid not null references public.businesses(id) on delete cascade,
+  code text not null unique,
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now()
+);
+alter table public.telegram_teacher_link_codes enable row level security;
+revoke all on public.telegram_teacher_link_codes from anon, authenticated;
+
+-- 3) send_telegram: ahora sabe a qué maestros avisar.
+--    Los chats de todo el negocio reciben siempre; los chats de un maestro, solo si el aviso es de su clase.
+--    A los maestros no se les manda la línea del precio (no ven ingresos). Nunca lanza errores.
+drop function if exists public.send_telegram(uuid, text);
+create or replace function public.send_telegram(
+  p_business uuid,
+  p_text text,
+  p_professionals uuid[] default '{}'::uuid[],
+  p_only_professionals boolean default false
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_token text;
+  v_chat record;
+  v_teacher_text text;
+begin
+  select s.decrypted_secret into v_token
+  from vault.decrypted_secrets s
+  where s.name = 'telegram_bot_token'
+  limit 1;
+
+  if v_token is null or v_token = '' then
+    return;
+  end if;
+
+  v_teacher_text := regexp_replace(p_text, E'💵[^\n]*\n?', '', 'g');
+
+  for v_chat in
+    select n.chat_id, n.professional_id
+    from public.notify_chats n
+    where n.business_id = p_business
+      and (
+        (n.professional_id is null and not coalesce(p_only_professionals, false))
+        or n.professional_id = any (coalesce(p_professionals, '{}'::uuid[]))
+      )
+  loop
+    perform net.http_post(
+      url := 'https://api.telegram.org/bot' || v_token || '/sendMessage',
+      body := jsonb_build_object('chat_id', v_chat.chat_id, 'text', case when v_chat.professional_id is null then p_text else v_teacher_text end),
+      headers := '{"Content-Type": "application/json"}'::jsonb
+    );
+  end loop;
+exception when others then
+  null;
+end;
+$$;
+revoke all on function public.send_telegram(uuid, text, uuid[], boolean) from public, anon, authenticated;
+
+-- 4) Los avisos de cita nueva, cancelada y reagendada le pasan a send_telegram el maestro de la cita
+--    (al reagendar con otro maestro, avisan al de antes y al de ahora). Es seguro repetirlo.
+do $$
+declare
+  v_target record;
+  v_def text;
+  v_start int;
+  v_end int;
+begin
+  for v_target in
+    select * from (values
+      ('public.notify_new_booking()'::text, 'array[new.professional_id]'::text),
+      ('public.cancel_booking_core(uuid,uuid,text)', 'array[v_row.professional_id]'),
+      ('public.cancel_my_booking(uuid,uuid,text)', 'array[v_row.professional_id]'),
+      ('public.reschedule_booking_core(uuid,uuid,date,text,uuid,text)', 'array[v_old.professional_id, v_pro]'),
+      ('public.reschedule_my_booking(uuid,uuid,text,date,text,boolean)', 'array[v_old.professional_id]')
+    ) as t(fn, arr)
+  loop
+    v_def := pg_get_functiondef(v_target.fn::regprocedure);
+    if (length(v_def) - length(replace(v_def, 'perform public.send_telegram(', ''))) <> length('perform public.send_telegram(') then
+      raise exception 'se esperaba una sola llamada a send_telegram en %', v_target.fn;
+    end if;
+    v_start := position('perform public.send_telegram(' in v_def);
+    v_end := position(E'\n  );' in substr(v_def, v_start));
+    if v_end = 0 then
+      raise exception 'no se encontró el final de la llamada en %', v_target.fn;
+    end if;
+    v_end := v_start + v_end - 1;
+    if position('array[' in substr(v_def, v_start, v_end - v_start)) > 0 then
+      continue; -- ya aplicado
+    end if;
+    execute substr(v_def, 1, v_end - 1) || E',\n    ' || v_target.arr || substr(v_def, v_end);
+  end loop;
+end $$;
+
+-- 5) Panel de Dueño y Gerencia: cada chat dice si es de un maestro; el aviso de prueba va solo a los de todo el negocio
+create or replace function public.get_telegram_status(p_business uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_bot text;
+  v_has_token boolean;
+  v_has_secret boolean;
+begin
+  if not public.can_manage_business(p_business) then
+    raise exception 'forbidden';
+  end if;
+
+  select exists (select 1 from vault.decrypted_secrets s where s.name = 'telegram_bot_token' and s.decrypted_secret <> '') into v_has_token;
+  select exists (select 1 from vault.decrypted_secrets s where s.name = 'telegram_webhook_secret' and s.decrypted_secret <> '') into v_has_secret;
+  select nullif(btrim(s.decrypted_secret), '') into v_bot from vault.decrypted_secrets s where s.name = 'telegram_bot_username' limit 1;
+
+  return jsonb_build_object(
+    'configured', (v_has_token and v_has_secret and v_bot is not null),
+    'bot', v_bot,
+    'codePending', exists (select 1 from public.telegram_link_codes c where c.business_id = p_business and c.expires_at > now()),
+    'chats', coalesce((
+      select jsonb_agg(
+        jsonb_build_object('id', n.id, 'label', n.label, 'createdAt', n.created_at, 'professionalId', n.professional_id, 'professionalName', pr.name)
+        order by n.created_at
+      )
+      from public.notify_chats n
+      left join public.professionals pr on pr.id = n.professional_id
+      where n.business_id = p_business
+    ), '[]'::jsonb)
+  );
+end;
+$$;
+
+create or replace function public.send_telegram_test(p_business uuid)
+returns int
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_count int;
+  v_name text;
+begin
+  if not public.can_manage_business(p_business) then
+    raise exception 'forbidden';
+  end if;
+
+  select count(*) into v_count from public.notify_chats n where n.business_id = p_business and n.professional_id is null;
+  if v_count = 0 then
+    return 0;
+  end if;
+
+  select b.name into v_name from public.businesses b where b.id = p_business;
+  perform public.send_telegram(p_business,
+    '🔔 Aviso de prueba de ' || coalesce(v_name, 'tu negocio') || E'\nAsí te llegarán las citas nuevas, reagendadas y canceladas.');
+  return v_count;
+end;
+$$;
+
+-- 6) El webhook del bot: acepta también el código de un maestro y sube el límite a 30 chats por negocio
+create or replace function public.telegram_handle_update(p_secret text, p_update jsonb)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_secret text;
+  v_msg jsonb;
+  v_chat bigint;
+  v_text text;
+  v_code text;
+  v_biz uuid;
+  v_pro uuid;
+  v_pro_name text;
+  v_final uuid;
+  v_name text;
+  v_label text;
+  v_others int;
+begin
+  select s.decrypted_secret into v_secret
+  from vault.decrypted_secrets s
+  where s.name = 'telegram_webhook_secret'
+  limit 1;
+
+  if v_secret is null or v_secret = '' or p_secret is distinct from v_secret then
+    return;
+  end if;
+
+  v_msg := p_update -> 'message';
+  if v_msg is null or coalesce(v_msg -> 'chat' ->> 'type', '') <> 'private' then
+    return;
+  end if;
+
+  v_chat := (v_msg -> 'chat' ->> 'id')::bigint;
+  v_text := btrim(coalesce(v_msg ->> 'text', ''));
+
+  -- Solo se atiende "/start" o "/start CODIGO"
+  if v_text !~* '^/start(@[A-Za-z0-9_]+)?(\s|$)' then
+    return;
+  end if;
+
+  v_code := upper(substring(v_text from '^/start(?:@[A-Za-z0-9_]+)?\s+([A-Za-z0-9_-]{6,64})\s*$'));
+
+  if v_code is null then
+    perform public.telegram_send_chat(v_chat,
+      'Hola 👋 Para recibir los avisos de citas, entra al panel y toca "Activar avisos de Telegram": en Configuración › Avisos de Telegram, o en Mi horario si eres maestro.');
+    return;
+  end if;
+
+  -- El código se gasta al usarse (un solo uso) y solo vale mientras no venza.
+  -- Primero se busca entre los del negocio y luego entre los de maestros.
+  update public.telegram_link_codes
+     set expires_at = now()
+   where code = v_code and expires_at > now()
+  returning business_id into v_biz;
+
+  if v_biz is null then
+    update public.telegram_teacher_link_codes
+       set expires_at = now()
+     where code = v_code and expires_at > now()
+    returning business_id, professional_id into v_biz, v_pro;
+  end if;
+
+  if v_biz is null then
+    perform public.telegram_send_chat(v_chat,
+      'Ese código ya no sirve (venció o ya se usó). Genera uno nuevo desde el panel: Configuración › Avisos de Telegram, o Mi horario si eres maestro.');
+    return;
+  end if;
+
+  if v_pro is not null then
+    select pr.name into v_pro_name from public.professionals pr where pr.id = v_pro and pr.business_id = v_biz;
+    if v_pro_name is null then
+      perform public.telegram_send_chat(v_chat,
+        'Ese código ya no sirve (venció o ya se usó). Genera uno nuevo desde el panel: Configuración › Avisos de Telegram, o Mi horario si eres maestro.');
+      return;
+    end if;
+  end if;
+
+  select b.name into v_name from public.businesses b where b.id = v_biz;
+
+  select count(*) into v_others from public.notify_chats n where n.business_id = v_biz and n.chat_id <> v_chat;
+  if v_others >= 30 then
+    perform public.telegram_send_chat(v_chat,
+      'Este negocio ya tiene 30 chats conectados. Quita alguno desde el panel y genera un código nuevo.');
+    return;
+  end if;
+
+  v_label := coalesce(nullif(btrim(coalesce(v_msg -> 'from' ->> 'first_name', '')), ''), 'Telegram');
+
+  if v_pro is null then
+    -- Código del negocio: el chat recibe todos los avisos (aunque antes fuera de un maestro)
+    insert into public.notify_chats (business_id, chat_id, label, professional_id)
+    values (v_biz, v_chat, left(v_label, 60), null)
+    on conflict (business_id, chat_id) do update set label = excluded.label, professional_id = null;
+
+    perform public.telegram_send_chat(v_chat,
+      '✅ Listo. Este chat recibirá los avisos de ' || coalesce(v_name, 'tu negocio') || ': citas nuevas, reagendadas y canceladas.');
+  else
+    -- Código de un maestro: solo recibe las citas de sus clases. Si el chat ya recibía todo, se queda así.
+    insert into public.notify_chats (business_id, chat_id, label, professional_id)
+    values (v_biz, v_chat, left(v_label, 60), v_pro)
+    on conflict (business_id, chat_id) do update
+      set label = excluded.label,
+          professional_id = case when public.notify_chats.professional_id is null then null else excluded.professional_id end;
+
+    select n.professional_id into v_final from public.notify_chats n where n.business_id = v_biz and n.chat_id = v_chat;
+
+    if v_final is null then
+      perform public.telegram_send_chat(v_chat,
+        '✅ Este chat ya recibe todos los avisos de ' || coalesce(v_name, 'tu negocio') || ', así que no hace falta nada más.');
+    else
+      perform public.telegram_send_chat(v_chat,
+        '✅ Listo, ' || v_pro_name || '. Este chat recibirá los avisos de tus clases en ' || coalesce(v_name, 'tu negocio') || ': citas nuevas, reagendadas y canceladas.');
+    end if;
+  end if;
+end;
+$$;
+
+-- 7) El maestro conecta su propio Telegram desde Mi horario (solo ve y quita los suyos)
+create or replace function public.get_my_telegram_status(p_business uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_pro uuid := public.my_professional(p_business);
+  v_bot text;
+  v_has_token boolean;
+  v_has_secret boolean;
+begin
+  if v_pro is null then
+    raise exception 'forbidden';
+  end if;
+
+  select exists (select 1 from vault.decrypted_secrets s where s.name = 'telegram_bot_token' and s.decrypted_secret <> '') into v_has_token;
+  select exists (select 1 from vault.decrypted_secrets s where s.name = 'telegram_webhook_secret' and s.decrypted_secret <> '') into v_has_secret;
+  select nullif(btrim(s.decrypted_secret), '') into v_bot from vault.decrypted_secrets s where s.name = 'telegram_bot_username' limit 1;
+
+  return jsonb_build_object(
+    'configured', (v_has_token and v_has_secret and v_bot is not null),
+    'bot', v_bot,
+    'codePending', exists (select 1 from public.telegram_teacher_link_codes c where c.professional_id = v_pro and c.expires_at > now()),
+    'chats', coalesce((
+      select jsonb_agg(
+        jsonb_build_object('id', n.id, 'label', n.label, 'createdAt', n.created_at, 'professionalId', n.professional_id, 'professionalName', pr.name)
+        order by n.created_at
+      )
+      from public.notify_chats n
+      join public.professionals pr on pr.id = n.professional_id
+      where n.business_id = p_business and n.professional_id = v_pro
+    ), '[]'::jsonb)
+  );
+end;
+$$;
+
+create or replace function public.create_my_telegram_link_code(p_business uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_pro uuid := public.my_professional(p_business);
+  v_bot text;
+  v_code text;
+  v_expires timestamptz := now() + interval '15 minutes';
+begin
+  if v_pro is null then
+    raise exception 'forbidden';
+  end if;
+
+  select nullif(btrim(s.decrypted_secret), '') into v_bot from vault.decrypted_secrets s where s.name = 'telegram_bot_username' limit 1;
+  if v_bot is null
+     or not exists (select 1 from vault.decrypted_secrets s where s.name = 'telegram_bot_token' and s.decrypted_secret <> '')
+     or not exists (select 1 from vault.decrypted_secrets s where s.name = 'telegram_webhook_secret' and s.decrypted_secret <> '') then
+    raise exception 'telegram_not_configured';
+  end if;
+
+  v_code := upper(
+    substr(replace(gen_random_uuid()::text, '-', ''), 1, 8) ||
+    substr(replace(gen_random_uuid()::text, '-', ''), 1, 8)
+  );
+
+  insert into public.telegram_teacher_link_codes (professional_id, business_id, code, expires_at)
+  values (v_pro, p_business, v_code, v_expires)
+  on conflict (professional_id) do update
+    set code = excluded.code, expires_at = excluded.expires_at, created_at = now();
+
+  return jsonb_build_object('code', v_code, 'bot', v_bot, 'expiresAt', v_expires);
+end;
+$$;
+
+create or replace function public.remove_my_telegram_chat(p_business uuid, p_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_pro uuid := public.my_professional(p_business);
+begin
+  if v_pro is null then
+    raise exception 'forbidden';
+  end if;
+
+  delete from public.notify_chats where id = p_id and business_id = p_business and professional_id = v_pro;
+end;
+$$;
+
+create or replace function public.send_my_telegram_test(p_business uuid)
+returns int
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_pro uuid := public.my_professional(p_business);
+  v_count int;
+  v_name text;
+begin
+  if v_pro is null then
+    raise exception 'forbidden';
+  end if;
+
+  select count(*) into v_count from public.notify_chats n where n.business_id = p_business and n.professional_id = v_pro;
+  if v_count = 0 then
+    return 0;
+  end if;
+
+  select b.name into v_name from public.businesses b where b.id = p_business;
+  perform public.send_telegram(p_business,
+    '🔔 Aviso de prueba de ' || coalesce(v_name, 'tu negocio') || E'\nAsí te llegarán las citas nuevas, reagendadas y canceladas de tus clases.',
+    array[v_pro], true);
+  return v_count;
+end;
+$$;
+
+revoke all on function public.get_my_telegram_status(uuid) from public, anon, authenticated;
+revoke all on function public.create_my_telegram_link_code(uuid) from public, anon, authenticated;
+revoke all on function public.remove_my_telegram_chat(uuid, uuid) from public, anon, authenticated;
+revoke all on function public.send_my_telegram_test(uuid) from public, anon, authenticated;
+grant execute on function public.get_my_telegram_status(uuid) to authenticated;
+grant execute on function public.create_my_telegram_link_code(uuid) to authenticated;
+grant execute on function public.remove_my_telegram_chat(uuid, uuid) to authenticated;
+grant execute on function public.send_my_telegram_test(uuid) to authenticated;
+
+-- 8) Si a un maestro se le quita el acceso, sus Telegram dejan de recibir avisos
+create or replace function public.admins_drop_teacher_chats()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if old.professional_id is not null
+     and not exists (select 1 from public.admins a where a.business_id = old.business_id and a.professional_id = old.professional_id) then
+    delete from public.notify_chats where business_id = old.business_id and professional_id = old.professional_id;
+    delete from public.telegram_teacher_link_codes where professional_id = old.professional_id;
+  end if;
+  return old;
+end;
+$$;
+revoke all on function public.admins_drop_teacher_chats() from public, anon, authenticated;
+
+drop trigger if exists admins_drop_teacher_chats on public.admins;
+create trigger admins_drop_teacher_chats
+  after delete on public.admins
+  for each row execute function public.admins_drop_teacher_chats();
