@@ -12,6 +12,7 @@ import {
 
 interface Props {
   businessId: string;
+  mine?: boolean; // true = el Maestro conecta su propio Telegram (recibe solo sus clases)
   onSuccess: (message: string) => void;
   onError: (error: unknown, message: string) => void; // si la sesión venció, regresa al acceso
 }
@@ -20,7 +21,7 @@ const POLL_MS = 3000;
 const DATE_SHORT = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short' });
 
 // "Avisos por Telegram": conecta el Telegram de quien atiende el negocio con un código de un solo uso
-const AdminTelegram: React.FC<Props> = ({ businessId, onSuccess, onError }) => {
+const AdminTelegram: React.FC<Props> = ({ businessId, mine = false, onSuccess, onError }) => {
   const [status, setStatus] = useState<TelegramStatus | null>(null);
   const [link, setLink] = useState<TelegramLinkCode | null>(null);
   const [creating, setCreating] = useState(false);
@@ -38,7 +39,7 @@ const AdminTelegram: React.FC<Props> = ({ businessId, onSuccess, onError }) => {
 
   const load = useCallback(async () => {
     try {
-      const next = await getTelegramStatus(businessId);
+      const next = await getTelegramStatus(businessId, mine);
       if (alive.current) setStatus(next);
       return next;
     } catch (e) {
@@ -46,7 +47,7 @@ const AdminTelegram: React.FC<Props> = ({ businessId, onSuccess, onError }) => {
       if (e instanceof Error && e.message === 'session_expired') onError(e, '');
       return null;
     }
-  }, [businessId, onError]);
+  }, [businessId, mine, onError]);
 
   useEffect(() => {
     load();
@@ -78,7 +79,7 @@ const AdminTelegram: React.FC<Props> = ({ businessId, onSuccess, onError }) => {
     setCreating(true);
     setExpiredNote(false);
     try {
-      setLink(await createTelegramLinkCode(businessId));
+      setLink(await createTelegramLinkCode(businessId, mine));
     } catch (e) {
       onError(e, 'No se pudo crear el código. Intenta de nuevo.');
     } finally {
@@ -89,7 +90,7 @@ const AdminTelegram: React.FC<Props> = ({ businessId, onSuccess, onError }) => {
   const sendTest = async () => {
     setTesting(true);
     try {
-      const sent = await sendTelegramTest(businessId);
+      const sent = await sendTelegramTest(businessId, mine);
       onSuccess(sent > 0 ? 'Listo, revisa tu Telegram: te mandamos un aviso de prueba.' : 'Todavía no hay ningún Telegram conectado.');
     } catch (e) {
       onError(e, 'No se pudo mandar el aviso de prueba. Intenta de nuevo.');
@@ -100,7 +101,7 @@ const AdminTelegram: React.FC<Props> = ({ businessId, onSuccess, onError }) => {
 
   const remove = async (chatId: string) => {
     try {
-      await removeTelegramChat(businessId, chatId);
+      await removeTelegramChat(businessId, chatId, mine);
       setConfirmRemove(null);
       await load();
       onSuccess('Listo, ese Telegram ya no recibirá avisos.');
@@ -110,6 +111,9 @@ const AdminTelegram: React.FC<Props> = ({ businessId, onSuccess, onError }) => {
   };
 
   const hasChats = status.chats.length > 0;
+  // El aviso de prueba de Dueño y Gerencia solo llega a los chats que reciben todo (los de maestros reciben solo sus clases)
+  const canTest = mine ? hasChats : status.chats.some(chat => !chat.professionalId);
+  const hasTeacherChats = !mine && status.chats.some(chat => Boolean(chat.professionalId));
   const primaryBtn =
     'inline-flex items-center justify-center gap-2 whitespace-nowrap bg-amber-600 hover:bg-amber-500 text-white font-bold px-5 py-3 rounded-lg transition-colors disabled:opacity-50';
   const ghostBtn =
@@ -122,7 +126,9 @@ const AdminTelegram: React.FC<Props> = ({ businessId, onSuccess, onError }) => {
         <h2 className="text-2xl font-bold text-white">Avisos por Telegram</h2>
       </div>
       <p className="text-slate-400 text-sm mb-6">
-        Recibe en tu celular un mensaje cada vez que alguien reserva, reagenda o cancela una cita.
+        {mine
+          ? 'Recibe en tu celular un mensaje cada vez que alguien reserva, reagenda o cancela una de tus clases.'
+          : 'Recibe en tu celular un mensaje cada vez que alguien reserva, reagenda o cancela una cita.'}
       </p>
 
       {hasChats && (
@@ -133,6 +139,9 @@ const AdminTelegram: React.FC<Props> = ({ businessId, onSuccess, onError }) => {
                 <p className="font-bold text-white truncate flex items-center gap-2">
                   <CheckCircle2 size={16} className="text-green-400 shrink-0" aria-hidden="true" />
                   {chat.label || 'Telegram'}
+                  {!mine && chat.professionalName && (
+                    <span className="text-xs font-normal bg-slate-800 text-slate-300 px-2 py-0.5 rounded">Solo clases de {chat.professionalName}</span>
+                  )}
                 </p>
                 <p className="text-xs text-slate-500 mt-0.5">Conectado el {DATE_SHORT.format(new Date(chat.createdAt))}</p>
               </div>
@@ -191,13 +200,19 @@ const AdminTelegram: React.FC<Props> = ({ businessId, onSuccess, onError }) => {
             {creating ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <Send size={18} aria-hidden="true" />}
             {hasChats ? 'Conectar otro Telegram' : 'Activar avisos de Telegram'}
           </button>
-          {hasChats && (
+          {canTest && (
             <button type="button" onClick={sendTest} disabled={testing} className={ghostBtn}>
               {testing && <Loader2 size={18} className="animate-spin" aria-hidden="true" />}
               Mandar aviso de prueba
             </button>
           )}
         </div>
+      )}
+
+      {hasTeacherChats && (
+        <p className="mt-4 text-xs text-slate-500 max-w-xl">
+          Los Telegram de los maestros reciben solo las citas de sus clases (sin el precio). Cada maestro lo conecta desde su pestaña "Mi horario".
+        </p>
       )}
 
       {expiredNote && !link && <p className="mt-4 text-sm text-amber-500">El código venció. Toca el botón para crear uno nuevo.</p>}
