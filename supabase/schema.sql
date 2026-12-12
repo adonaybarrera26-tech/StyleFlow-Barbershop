@@ -2562,3 +2562,240 @@ $function$;
 
 -- Para un negocio con estas reglas (ejemplo):
 --   update public.businesses set allow_reschedule = false, commits_payment = true where slug = 'pole-essence';
+
+-- 17) NIVELES DE ACCESO DEL PANEL (Dueño / Gerencia / Recepción) ---------------------
+-- Cada correo de la tabla admins tiene un nivel:
+--   owner (Dueño):      todo, y además agrega, cambia y quita accesos.
+--   manager (Gerencia): la agenda y también servicios, precios, horarios, sucursales, equipo, salidas y avisos de Telegram.
+--   reception (Recepción): solo atiende la agenda y los clientes (citas, recordatorios, reseñas, reagendar).
+-- Los correos que ya existían quedan como owner (valor por defecto), así nada cambia para ellos.
+-- Esta sección va AL FINAL: cambia las reglas de arriba de "cualquier admin" a "Dueño o Gerencia" para la configuración.
+-- Las citas (bookings) y admin_reschedule_booking se quedan con is_business_admin: Recepción sí las atiende.
+-- Los accesos se manejan desde el panel (Configuración › Accesos), con la función invite-admin
+-- (supabase/functions/invite-admin) para mandar el correo de "crear contraseña".
+-- Nota: lo que el panel esconde a Recepción (ingresos del Resumen, total gastado por cliente) es solo de pantalla; las citas
+-- que Recepción atiende sí traen su precio, porque lo necesita para cobrar.
+
+alter table public.admins add column if not exists role text not null default 'owner';
+alter table public.admins add column if not exists created_at timestamptz not null default now();
+alter table public.admins drop constraint if exists admins_role_check;
+alter table public.admins add constraint admins_role_check check (role in ('owner', 'manager', 'reception'));
+
+-- Nivel de quien tiene la sesión iniciada en ese negocio (null si no es admin de ese negocio)
+create or replace function public.my_admin_role(p_business uuid)
+returns text
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select a.role from public.admins a
+  where a.business_id = p_business
+    and lower(a.email) = lower(coalesce(auth.jwt() ->> 'email', ''))
+  limit 1;
+$$;
+
+-- Dueño o Gerencia: pueden cambiar servicios, precios, horarios, sucursales, equipo y avisos
+create or replace function public.can_manage_business(p_business uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(public.my_admin_role(p_business) in ('owner', 'manager'), false);
+$$;
+
+-- Solo el Dueño: agrega, cambia y quita accesos
+create or replace function public.is_business_owner(p_business uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(public.my_admin_role(p_business) = 'owner', false);
+$$;
+
+revoke all on function public.my_admin_role(uuid) from public, anon, authenticated;
+revoke all on function public.can_manage_business(uuid) from public, anon, authenticated;
+revoke all on function public.is_business_owner(uuid) from public, anon, authenticated;
+grant execute on function public.my_admin_role(uuid) to authenticated;
+grant execute on function public.can_manage_business(uuid) to authenticated;
+grant execute on function public.is_business_owner(uuid) to authenticated;
+
+-- Las tablas de configuración y los avisos de Telegram pasan de "cualquier admin" a "Dueño o Gerencia".
+-- Se toma la definición que ya está en la base y solo se cambia la función de permiso (se puede correr varias veces).
+do $$
+declare
+  r record;
+  v_using text;
+  v_check text;
+  v_sql text;
+  v_def text;
+begin
+  for r in
+    select schemaname, tablename, policyname, qual, with_check
+    from pg_policies
+    where schemaname = 'public'
+      and tablename in ('services', 'settings', 'locations', 'professionals', 'departures')
+      and (coalesce(qual, '') like '%is_business_admin%' or coalesce(with_check, '') like '%is_business_admin%')
+  loop
+    v_sql := format('alter policy %I on %I.%I', r.policyname, r.schemaname, r.tablename);
+    if r.qual is not null then
+      v_using := replace(r.qual, 'is_business_admin(', 'can_manage_business(');
+      v_sql := v_sql || ' using (' || v_using || ')';
+    end if;
+    if r.with_check is not null then
+      v_check := replace(r.with_check, 'is_business_admin(', 'can_manage_business(');
+      v_sql := v_sql || ' with check (' || v_check || ')';
+    end if;
+    execute v_sql;
+  end loop;
+
+  for r in
+    select p.oid
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.proname in ('get_telegram_status', 'create_telegram_link_code', 'remove_telegram_chat', 'send_telegram_test')
+  loop
+    v_def := pg_get_functiondef(r.oid);
+    v_def := replace(v_def, 'public.is_business_admin(p_business)', 'public.can_manage_business(p_business)');
+    execute v_def;
+  end loop;
+end $$;
+
+-- Administrar accesos (solo el Dueño). Nadie cambia ni quita su propio acceso, así que siempre queda al menos un Dueño.
+
+-- Lista de accesos del negocio
+create or replace function public.list_business_admins(p_business uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_me text := lower(coalesce(auth.jwt() ->> 'email', ''));
+begin
+  if not public.is_business_owner(p_business) then
+    raise exception 'forbidden';
+  end if;
+
+  return coalesce((
+    select jsonb_agg(
+      jsonb_build_object('email', a.email, 'role', a.role, 'createdAt', a.created_at, 'isMe', lower(a.email) = v_me)
+      order by case a.role when 'owner' then 0 when 'manager' then 1 else 2 end, a.created_at, a.email
+    )
+    from public.admins a
+    where a.business_id = p_business
+  ), '[]'::jsonb);
+end;
+$$;
+
+-- Agrega un acceso (máximo 10 por negocio). Regresa el correo y el nivel guardados.
+create or replace function public.add_business_admin(p_business uuid, p_email text, p_role text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_email text := lower(btrim(coalesce(p_email, '')));
+begin
+  -- se bloquean los accesos del negocio para que dos cambios a la vez no se pisen
+  perform 1 from public.admins where business_id = p_business order by email for update;
+
+  if not public.is_business_owner(p_business) then
+    raise exception 'forbidden';
+  end if;
+  if p_role is null or p_role not in ('owner', 'manager', 'reception') then
+    raise exception 'invalid_role';
+  end if;
+  if length(v_email) > 254 or v_email !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' then
+    raise exception 'invalid_email';
+  end if;
+  if (select count(*) from public.admins where business_id = p_business) >= 10 then
+    raise exception 'limit_reached';
+  end if;
+  if exists (select 1 from public.admins where business_id = p_business and lower(email) = v_email) then
+    raise exception 'already_admin';
+  end if;
+
+  insert into public.admins (business_id, email, role) values (p_business, v_email, p_role);
+  return jsonb_build_object('email', v_email, 'role', p_role);
+end;
+$$;
+
+-- Cambia el nivel de un acceso (nadie cambia el suyo)
+create or replace function public.set_business_admin_role(p_business uuid, p_email text, p_role text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_email text := lower(btrim(coalesce(p_email, '')));
+  v_me text := lower(coalesce(auth.jwt() ->> 'email', ''));
+begin
+  perform 1 from public.admins where business_id = p_business order by email for update;
+
+  if not public.is_business_owner(p_business) then
+    raise exception 'forbidden';
+  end if;
+  if p_role is null or p_role not in ('owner', 'manager', 'reception') then
+    raise exception 'invalid_role';
+  end if;
+  if v_email = v_me then
+    raise exception 'cannot_change_self';
+  end if;
+
+  update public.admins set role = p_role where business_id = p_business and lower(email) = v_email;
+  if not found then
+    raise exception 'not_found';
+  end if;
+  if not exists (select 1 from public.admins where business_id = p_business and role = 'owner') then
+    raise exception 'last_owner';
+  end if;
+end;
+$$;
+
+-- Quita un acceso (nadie quita el suyo). La persona ya no puede entrar a este panel.
+create or replace function public.remove_business_admin(p_business uuid, p_email text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_email text := lower(btrim(coalesce(p_email, '')));
+  v_me text := lower(coalesce(auth.jwt() ->> 'email', ''));
+begin
+  perform 1 from public.admins where business_id = p_business order by email for update;
+
+  if not public.is_business_owner(p_business) then
+    raise exception 'forbidden';
+  end if;
+  if v_email = v_me then
+    raise exception 'cannot_change_self';
+  end if;
+
+  delete from public.admins where business_id = p_business and lower(email) = v_email;
+  if not found then
+    raise exception 'not_found';
+  end if;
+  if not exists (select 1 from public.admins where business_id = p_business and role = 'owner') then
+    raise exception 'last_owner';
+  end if;
+end;
+$$;
+
+revoke all on function public.list_business_admins(uuid) from public, anon, authenticated;
+revoke all on function public.add_business_admin(uuid, text, text) from public, anon, authenticated;
+revoke all on function public.set_business_admin_role(uuid, text, text) from public, anon, authenticated;
+revoke all on function public.remove_business_admin(uuid, text) from public, anon, authenticated;
+grant execute on function public.list_business_admins(uuid) to authenticated;
+grant execute on function public.add_business_admin(uuid, text, text) to authenticated;
+grant execute on function public.set_business_admin_role(uuid, text, text) to authenticated;
+grant execute on function public.remove_business_admin(uuid, text) to authenticated;

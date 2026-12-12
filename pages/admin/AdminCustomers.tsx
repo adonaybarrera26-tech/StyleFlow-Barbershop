@@ -30,11 +30,13 @@ const SEGMENTS: { id: CustomerSegment; label: string }[] = [
 const LAPSED_OPTIONS = [30, 60, 90, 180];
 
 // Lista de clientes del negocio: salen de las citas, agrupadas por celular
-const AdminCustomers: React.FC<{ bookings: Booking[]; businessName: string; businessUrl: string; slug: string }> = ({
+// showSpending = false (Recepción): no se muestra cuánto ha gastado cada cliente, ni sale en el Excel
+const AdminCustomers: React.FC<{ bookings: Booking[]; businessName: string; businessUrl: string; slug: string; showSpending?: boolean }> = ({
   bookings,
   businessName,
   businessUrl,
-  slug
+  slug,
+  showSpending = true
 }) => {
   const [search, setSearch] = useState('');
   const [segment, setSegment] = useState<CustomerSegment>('all');
@@ -60,7 +62,7 @@ const AdminCustomers: React.FC<{ bookings: Booking[]; businessName: string; busi
       'Citas pasadas': c.pastCount,
       'Próxima cita': c.next ? `${formatDay(c.next.day)} ${formatTime(c.next.timeSlot)}` : '',
       'Última cita': c.lastPastDay ? formatDay(c.lastPastDay) : '',
-      'Total gastado (MXN)': c.totalSpent
+      ...(showSpending ? { 'Total gastado (MXN)': c.totalSpent } : {})
     }));
     const ws = XLSX.utils.json_to_sheet(rows);
     const wb = XLSX.utils.book_new();
@@ -166,7 +168,7 @@ const AdminCustomers: React.FC<{ bookings: Booking[]; businessName: string; busi
                   {c.daysSinceLast !== null && (
                     <span className={`${chip} border-slate-700 bg-slate-800 text-slate-300`}>Última: {agoText(c.daysSinceLast)}</span>
                   )}
-                  {c.totalSpent > 0 && (
+                  {showSpending && c.totalSpent > 0 && (
                     <span className={`${chip} border-slate-700 bg-slate-800 text-slate-300`}>{formatMXN(c.totalSpent)} en total</span>
                   )}
                 </div>
