@@ -24,7 +24,8 @@ Para dar de alta a un cliente nuevo usa el skill `balam-logic-new-client`: es ca
 - **Supabase:** toda tabla nueva lleva RLS y políticas explícitas. La `anonKey` es pública, así que lo que no cuiden las políticas está expuesto. Las funciones `security definer` llevan `search_path` fijo, como las de `supabase/schema.sql`. Si el cambio toca la base, corre los asesores de seguridad de Supabase antes de abrir el PR y anota el resultado en él.
 - **Secretos:** nunca en el código ni en commits (token de Telegram, secreto de Turnstile, llaves de servicio). Viven en la bóveda de Supabase o en las variables de Cloudflare. No leas ni imprimas `.env` ni `.dev.vars`.
 - **Entradas:** valida en el servidor (función o política), no solo en el formulario. El Worker escapa todo lo que mete en el HTML. Los enlaces que capturan los negocios deben ser `https://` (nunca `javascript:`).
-- **Dependencias:** no agregues paquetes sin explicarlo en el PR. Ninguna con vulnerabilidad alta o crítica; las excepciones van en `audit-ci.jsonc` con motivo y fecha de vencimiento.
+- **Dependencias:** no agregues paquetes sin explicarlo en el PR. Las de la app (`dependencies`) no pueden tener vulnerabilidades altas ni críticas; las excepciones van en `audit-ci.jsonc` con motivo y fecha de vencimiento. Las herramientas de construcción (`devDependencies`) no pueden tener críticas, y las altas se arreglan con los PRs de Dependabot.
+- **Acciones de GitHub:** fijadas por SHA de commit con la versión en un comentario; Dependabot las actualiza.
 - La sección de seguridad de cada spec dice qué puede salir mal y qué requisito lo evita.
 
 ## Vista previa (staging)

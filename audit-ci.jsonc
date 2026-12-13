@@ -1,7 +1,10 @@
 {
   "$schema": "https://github.com/IBM/audit-ci/raw/main/docs/schema.json",
-  // CI falla si alguna dependencia tiene una vulnerabilidad alta o crítica.
+  // Lo que llega al navegador de los clientes (dependencies): CI falla con vulnerabilidades altas o críticas.
+  // Las herramientas de construcción (devDependencies) se revisan aparte en CI: ahí falla solo con críticas,
+  // y Dependabot propone el arreglo de las demás.
   "high": true,
+  "skip-dev": true,
   // Excepciones: cada una con motivo y fecha de vencimiento. Al vencer, CI vuelve a fallar hasta que se arregle.
   "allowlist": [
     // xlsx 0.18.5 (botón "Descargar Excel" del panel del dueño). npm ya no publica versiones nuevas de xlsx;

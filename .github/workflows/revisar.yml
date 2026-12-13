@@ -18,8 +18,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 20
           cache: npm
@@ -37,11 +37,11 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
       # Revisa los commits del PR en busca de llaves, tokens y contraseñas
-      - uses: gitleaks/gitleaks-action@v2
+      - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_ENABLE_COMMENTS: false
@@ -51,12 +51,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 20
-      # Falla con vulnerabilidades altas o críticas. Las excepciones, con fecha de vencimiento, están en audit-ci.jsonc
-      - run: npx --yes audit-ci@^7 --config ./audit-ci.jsonc
+      # Lo que se publica (dependencies): falla con altas o críticas. Excepciones, con fecha de vencimiento, en audit-ci.jsonc
+      - name: Dependencias de la app (alta o crítica)
+        run: npx --yes audit-ci@^7 --config ./audit-ci.jsonc
+      # Herramientas de construcción (devDependencies): falla con críticas; las demás las arregla Dependabot
+      - name: Herramientas de construcción (crítica)
+        run: npx --yes audit-ci@^7 --critical
 
   analisis:
     name: Análisis estático (Semgrep)
@@ -65,7 +69,7 @@ jobs:
     container:
       image: semgrep/semgrep
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
       # Solo marca problemas nuevos de este PR (compara contra la rama base)
