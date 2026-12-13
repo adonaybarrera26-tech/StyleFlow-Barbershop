@@ -6,10 +6,9 @@ on:
   push:
     branches: [main]
 
+# El token automático de GitHub queda en solo lectura: release-please usa el token personal del ambiente "versiones"
 permissions:
-  contents: write
-  pull-requests: write
-  issues: write
+  contents: read
 
 jobs:
   release-please:

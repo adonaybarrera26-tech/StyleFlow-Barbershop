@@ -22,19 +22,19 @@ release-please abre sus PRs de versión con el token automático de GitHub, y Gi
 ### Criterios de aceptación
 
 - **R2.1** El token NO DEBERÁ aparecer en el código, en los commits ni en el chat; solo en GitHub.
-- **R2.2** El token DEBERÁ tener acceso solo a StyleFlow-Barbershop, con Contents, Pull requests e Issues en lectura y escritura, y vencer a más tardar el 13/12/2027.
+- **R2.2** El token DEBERÁ tener acceso solo a StyleFlow-Barbershop, con Contents, Pull requests e Issues en lectura y escritura y ningún otro permiso (ni Workflows, Administration, Secrets ni Actions), y vencer a más tardar el 13/12/2027.
 - **R2.3** SI el secreto falta o el token venció, ENTONCES el flujo de release-please DEBERÁ fallar con un error visible en Actions, sin seguir en silencio con otro token.
 - **R2.4** El secreto SOLO DEBERÁ estar disponible para flujos que corren en main: vive en el ambiente `versiones`, limitado a la rama main, y no como secreto del repo. Así una rama que cambie un flujo no puede leerlo.
 
 ## Riesgo que queda
 
-Quien pueda empujar a main podría cambiar el flujo para leer el token. Hoy main solo cambia por PR con los 5 checks, y esos PRs los une el dueño.
+Quien consiga el token puede abrir y unir PRs en este repo como el dueño, porque la regla de main pide 0 aprobaciones, y unir a main publica la app. Lo limitan: el secreto solo existe en el ambiente `versiones` (solo main), main solo cambia por PR con los 5 checks, el token no sirve para otros repos ni para cambiar flujos, secretos o ajustes, y vence el 13/12/2027.
 
 ## Cómo se comprueba
 
 | Requisito | Prueba |
 |---|---|
-| R1.1, R2.3 | `tests/flujos.test.ts`: "R1.1 — …" (usa solo el secreto, sin token de respaldo) y, en operación, la corrida de "Versiones (release-please)" en main sale en verde al unir este PR |
+| R1.1, R2.3 | `tests/flujos.test.ts`: "R1.1, R2.3 — …" (solo el secreto, sin respaldo, sin `continue-on-error`, token automático en solo lectura) y, en operación, la corrida de "Versiones (release-please)" en main sale en verde al unir este PR |
 | R2.1 | `tests/flujos.test.ts`: "R2.1 — …" (ningún flujo trae un token escrito) + gitleaks en CI |
 | R2.4 | `tests/flujos.test.ts`: "R2.4 — …" (el job usa el ambiente `versiones`) + revisar en Settings → Environments que `versiones` solo acepte main y que no exista el secreto a nivel repo |
 | R1.2 | En operación: el siguiente PR de versión muestra los 5 checks |
