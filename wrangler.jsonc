@@ -13,5 +13,8 @@
     "run_worker_first": true,
     // Las direcciones que no son archivos (por ejemplo /demo-spa/booking) abren index.html y la app decide qué mostrar
     "not_found_handling": "single-page-application"
-  }
+  },
+  // Vista previa de cada Pull Request (staging). Cloudflare la pide aunque esté vacía; producción sigue saliendo de main.
+  // Ojo: la vista previa usa la misma base de Supabase que producción (ver CLAUDE.md, "Vista previa").
+  "previews": {}
 }

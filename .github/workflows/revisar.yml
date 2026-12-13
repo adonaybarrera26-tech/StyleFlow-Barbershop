@@ -1,16 +1,22 @@
-name: Revisar que compile
+name: Revisar PR
 
-# Corre en cada pull request: si la app no compila, el PR sale con una X roja
-# y se puede corregir antes de unirlo a main (y de publicar la página).
+# Corre en cada pull request. Si algo falla, el PR sale con una X roja: no lo unas a main
+# (unir a main publica la app). El flujo completo está en CLAUDE.md.
 on:
   pull_request:
 
 permissions:
   contents: read
 
+concurrency:
+  group: revisar-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   build:
+    name: Compilar y probar
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -18,6 +24,55 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci
+      # tsc revisa los tipos y Vite construye la app
       - run: npm run build
-      # Las etiquetas de vista previa de cada negocio las cambia worker/index.js; esto avisa si se rompen
-      - run: node worker/probar.mjs
+      # Pruebas de tests/ y la del Worker de vistas previas (worker/probar.mjs)
+      - run: npm test
+
+  secretos:
+    name: Escaneo de secretos
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Revisa los commits del PR en busca de llaves, tokens y contraseñas
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: false
+
+  dependencias:
+    name: Dependencias vulnerables
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      # Falla con vulnerabilidades altas o críticas. Las excepciones, con fecha de vencimiento, están en audit-ci.jsonc
+      - run: npx --yes audit-ci@^7 --config ./audit-ci.jsonc
+
+  analisis:
+    name: Análisis estático (Semgrep)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container:
+      image: semgrep/semgrep
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Solo marca problemas nuevos de este PR (compara contra la rama base)
+      - name: Buscar vulnerabilidades en el código nuevo
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          semgrep scan --config p/default --config p/typescript --config p/react \
+            --baseline-commit "$BASE_SHA" --error --metrics=off

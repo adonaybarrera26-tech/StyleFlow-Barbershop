@@ -1,0 +1,20 @@
+name: Título del PR
+
+# El título del PR se vuelve el commit en main (squash) y release-please lo usa para la versión,
+# así que debe ser convencional: feat: …, fix: …, chore: …, docs: …, ci: …, etc.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  pull-requests: read
+
+jobs:
+  titulo:
+    name: Título convencional
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: amannn/action-semantic-pull-request@v5
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

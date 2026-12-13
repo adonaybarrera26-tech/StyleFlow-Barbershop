@@ -1,0 +1,24 @@
+{
+  "$schema": "https://github.com/IBM/audit-ci/raw/main/docs/schema.json",
+  // CI falla si alguna dependencia tiene una vulnerabilidad alta o crítica.
+  "high": true,
+  // Excepciones: cada una con motivo y fecha de vencimiento. Al vencer, CI vuelve a fallar hasta que se arregle.
+  "allowlist": [
+    // xlsx 0.18.5 (botón "Descargar Excel" del panel del dueño). npm ya no publica versiones nuevas de xlsx;
+    // la versión arreglada se instala desde https://cdn.sheetjs.com. Pendiente en el backlog.
+    {
+      "GHSA-4r6h-8v6p-xvw6": {
+        "active": true,
+        "notes": "xlsx: prototype pollution al LEER archivos de Excel. La app solo los escribe, así que no le afecta.",
+        "expiry": "31 January 2027 23:59"
+      }
+    },
+    {
+      "GHSA-5pgg-2g8v-p4x9": {
+        "active": true,
+        "notes": "xlsx: ReDoS. En el peor caso traba el navegador del dueño al exportar; no expone datos.",
+        "expiry": "31 January 2027 23:59"
+      }
+    }
+  ]
+}
