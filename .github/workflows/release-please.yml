@@ -14,12 +14,15 @@ permissions:
 jobs:
   release-please:
     runs-on: ubuntu-latest
+    # El secreto RELEASE_PLEASE_TOKEN vive en el ambiente "versiones", que solo acepta la rama main:
+    # una rama que cambie este flujo no puede leerlo.
+    environment: versiones
     timeout-minutes: 5
     steps:
       - uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4.4.1
         with:
-          # Token personal (secreto RELEASE_PLEASE_TOKEN): con el token automático de GitHub los PRs de versión
-          # no correrían los checks que exige la regla de main y no se podrían unir. Vence el 13/12/2027.
+          # Token personal: con el token automático de GitHub los PRs de versión no correrían los checks
+          # que exige la regla de main y no se podrían unir. Vence el 13/12/2027.
           token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json

@@ -18,6 +18,11 @@ test('R1.1 — release-please abre sus PRs con el secreto RELEASE_PLEASE_TOKEN, 
 test('R2.1 — ningún flujo trae un token escrito', () => {
   for (const archivo of fs.readdirSync(FLUJOS)) {
     const flujo = leer(archivo);
-    assert.doesNotMatch(flujo, /\b(ghp_|gho_|ghs_|github_pat_)[A-Za-z0-9_]{10,}/, `${archivo} trae un token`);
+    assert.doesNotMatch(flujo, /\b(ghp_|gho_|ghs_|ghu_|ghr_|github_pat_)[A-Za-z0-9_]{10,}/, `${archivo} trae un token`);
   }
+});
+
+test('R2.4 — release-please toma el token del ambiente versiones (solo main)', () => {
+  const flujo = leer('release-please.yml');
+  assert.match(flujo, /^\s+environment: versiones\s*$/m);
 });
