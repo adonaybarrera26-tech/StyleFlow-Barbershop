@@ -16,7 +16,7 @@ App de citas multi-negocio de Balam Logic: React + Vite + TypeScript, Supabase (
 
 Un cambio chico (un texto, un color) también lleva issue y PR, pero su spec puede ser solo `requirements.md` con 1 a 3 requisitos.
 
-Para dar de alta a un cliente nuevo usa el skill `balam-logic-new-client`: es carga de datos, no desarrollo.
+Para dar de alta a un cliente nuevo usa el skill `balam-logic-new-client`: es carga de datos, no desarrollo. Su PR (logo o imagen de vista previa) no necesita issue ni spec, pero sí título convencional (`chore: logo de <negocio>`) y CI en verde.
 
 ## Seguridad (va en cada paso, no al final)
 
