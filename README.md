@@ -186,6 +186,19 @@ npm install
 npm run dev
 ```
 
+Antes de abrir un PR: `npm run checar` (compila, revisa tipos y corre las pruebas).
+
+## 🔁 Cómo trabajamos (flujo de desarrollo)
+
+Cada cambio sigue el mismo camino; el detalle está en [`CLAUDE.md`](./CLAUDE.md):
+
+1. **Issue** en GitHub con la plantilla "Tarea del backlog" y el milestone del sprint.
+2. **Spec** en `.kiro/specs/` (requisitos EARS, diseño y tareas), revisada por el agente `revisor-frio` y aprobada por ti.
+3. **Construcción con pruebas primero** en una rama `feat/...` o `fix/...`.
+4. **PR** con la plantilla. CI revisa que compile, las pruebas, secretos, dependencias vulnerables y análisis estático.
+5. **Revisión en frío del PR** y prueba en la **vista previa** de Cloudflare.
+6. **Merge** a main (lo haces tú). release-please arma la versión y el CHANGELOG; Dependabot propone actualizaciones cada lunes.
+
 ## 🧰 Tecnologías
 
 React 18, TypeScript, Vite 5, Tailwind CSS (se compila al construir la app), React Router, Motion, Lucide React y xlsx.

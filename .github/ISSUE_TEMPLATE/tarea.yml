@@ -1,0 +1,43 @@
+name: Tarea del backlog
+description: Una función nueva, un arreglo o mantenimiento. Ponle el milestone del sprint.
+body:
+  - type: dropdown
+    id: tipo
+    attributes:
+      label: Tipo
+      options:
+        - Función nueva (feat)
+        - Arreglo (fix)
+        - Mantenimiento (chore)
+    validations:
+      required: true
+  - type: textarea
+    id: historia
+    attributes:
+      label: Historia
+      description: Como <quién>, quiero <qué>, para <para qué>.
+      placeholder: Como dueño de la barbería, quiero recibir un aviso cuando cancelen una cita, para ofrecer ese horario a otra persona.
+    validations:
+      required: true
+  - type: textarea
+    id: criterios
+    attributes:
+      label: Cómo sabemos que quedó
+      description: Lo que debe pasar cuando esté listo. Claude lo convierte en requisitos EARS en la spec.
+    validations:
+      required: true
+  - type: checkboxes
+    id: sensible
+    attributes:
+      label: ¿Toca algo sensible?
+      description: Marca todo lo que aplique; la spec tendrá requisitos de seguridad para cada punto.
+      options:
+        - label: Datos de clientes finales (nombre, celular)
+        - label: Login, permisos o panel del dueño
+        - label: Base de datos (tablas, políticas RLS, funciones)
+        - label: Llaves, tokens o servicios externos (Telegram, Turnstile, WhatsApp)
+  - type: input
+    id: negocio
+    attributes:
+      label: Negocio o cliente (si aplica)
+      placeholder: demo-barberia

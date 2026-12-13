@@ -1,0 +1,22 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "bootstrap-sha": "cda8fce498758e9dd50d826a5f0b0b787ccf1cad",
+  "packages": {
+    ".": {
+      "release-type": "node",
+      "package-name": "styleflow-barbershop",
+      "changelog-path": "CHANGELOG.md",
+      "changelog-sections": [
+        { "type": "feat", "section": "Novedades" },
+        { "type": "fix", "section": "Correcciones" },
+        { "type": "perf", "section": "Rendimiento" },
+        { "type": "revert", "section": "Reversiones" },
+        { "type": "docs", "section": "Documentación", "hidden": true },
+        { "type": "chore", "section": "Mantenimiento", "hidden": true },
+        { "type": "ci", "section": "CI", "hidden": true },
+        { "type": "test", "section": "Pruebas", "hidden": true },
+        { "type": "refactor", "section": "Reorganización", "hidden": true }
+      ]
+    }
+  }
+}

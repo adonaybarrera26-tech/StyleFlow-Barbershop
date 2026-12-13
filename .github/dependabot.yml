@@ -1,0 +1,38 @@
+version: 2
+updates:
+  # Paquetes de la app (package.json). Los PRs pasan por el mismo CI que cualquier cambio.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "08:00"
+      timezone: America/Mexico_City
+    # Espera 7 días antes de proponer una versión recién publicada (las de seguridad no esperan)
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      menores:
+        update-types: [minor, patch]
+
+  # Acciones de GitHub que usan los flujos de .github/workflows
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "08:00"
+      timezone: America/Mexico_City
+    # Espera 7 días antes de proponer una versión recién publicada (las de seguridad no esperan)
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: ci
+      include: scope
+    groups:
+      acciones:
+        patterns: ["*"]

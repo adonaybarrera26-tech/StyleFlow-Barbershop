@@ -1,23 +1,82 @@
-name: Revisar que compile
+name: Revisar PR
 
-# Corre en cada pull request: si la app no compila, el PR sale con una X roja
-# y se puede corregir antes de unirlo a main (y de publicar la página).
+# Corre en cada pull request. Si algo falla, el PR sale con una X roja: no lo unas a main
+# (unir a main publica la app). El flujo completo está en CLAUDE.md.
 on:
   pull_request:
 
 permissions:
   contents: read
 
+concurrency:
+  group: revisar-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
+  # Se llama "build" a propósito: la regla de main exige un check con ese nombre
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 20
           cache: npm
       - run: npm ci
+      # tsc revisa los tipos y Vite construye la app
       - run: npm run build
-      # Las etiquetas de vista previa de cada negocio las cambia worker/index.js; esto avisa si se rompen
-      - run: node worker/probar.mjs
+      # Pruebas de tests/ y la del Worker de vistas previas (worker/probar.mjs)
+      - run: npm test
+
+  secretos:
+    name: Escaneo de secretos
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+      # Revisa los commits del PR en busca de llaves, tokens y contraseñas
+      - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: false
+
+  dependencias:
+    name: Dependencias vulnerables
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 20
+      # Lo que se publica (dependencies): falla con altas o críticas. Excepciones, con fecha de vencimiento, en audit-ci.jsonc
+      - name: Dependencias de la app (alta o crítica)
+        run: npx --yes audit-ci@^7 --config ./audit-ci.jsonc
+      # Herramientas de construcción (devDependencies): falla con críticas; las demás las arregla Dependabot
+      - name: Herramientas de construcción (crítica)
+        run: npx --yes audit-ci@^7 --critical
+
+  analisis:
+    name: Análisis estático (Semgrep)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container:
+      image: semgrep/semgrep
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+      # Solo marca problemas nuevos de este PR (compara contra la rama base)
+      - name: Buscar vulnerabilidades en el código nuevo
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          semgrep scan --config p/default --config p/typescript --config p/react \
+            --baseline-commit "$BASE_SHA" --error --metrics=off

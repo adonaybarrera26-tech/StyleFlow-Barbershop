@@ -1,0 +1,22 @@
+name: Versiones (release-please)
+
+# Con cada merge a main, release-please abre (o actualiza) un PR con la nueva versión y el CHANGELOG.
+# Al unir ese PR se crea la versión en GitHub. Los commits feat: suben la versión menor y fix: la de parche.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4.4.1
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json

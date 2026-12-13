@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "npx --yes tsx@4.23.12 --test tests/*.test.ts && node worker/probar.mjs",
+    "checar": "npm run build && npm test"
   },
   "dependencies": {
     "lucide-react": "^0.363.0",
