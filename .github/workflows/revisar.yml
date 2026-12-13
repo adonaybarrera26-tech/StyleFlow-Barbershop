@@ -13,8 +13,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Se llama "build" a propósito: la regla de main exige un check con ese nombre
   build:
-    name: Compilar y probar
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
