@@ -39,6 +39,7 @@ Es un **extra por negocio**: solo lo tiene el negocio donde Balam Logic lo activ
   - cuándo le entregaron su premio, porque los sellos bajan de golpe.
 
   No ve nombres, fechas ni citas.
+- **Cuánto se guardan los canjes.** Los canjes se conservan mientras el negocio exista, y se borran solos (en cascada) si Balam Logic borra el negocio. Si una persona pide que se borre su información, el Dueño se lo pide a Balam Logic, que borra a mano sus canjes con SQL acotado por negocio y celular (`design.md`, Fuera de alcance). No hay pantalla para eso.
 
 Palabras que usa esta spec:
 - **Sello:** una cita que ya pasó, desde el día en que se activó la tarjeta. Ya pasó si su fecha es anterior a hoy en hora de Ciudad de México.
@@ -59,19 +60,18 @@ Palabras que usa esta spec:
 
 - **R1.1** MIENTRAS un negocio no tenga la tarjeta activada, o tenga plan Básica (sin agenda), la app NO DEBERÁ mostrar nada de la tarjeta: ni en la portada, ni en "Mis reservas", ni en Clientes, ni en Configuración.
 - **R1.2** El sistema DEBERÁ dejar activar o desactivar la tarjeta solo desde la base, a Balam Logic. Nadie del panel del negocio DEBERÁ poder activarla, desactivarla ni cambiar desde qué día cuenta, ni con una llamada directa a la API.
-- **R1.3** CUANDO el usuario una el PR, Balam Logic DEBERÁ activar la tarjeta para cami-interlomas:
-  - meta de 10 sellos;
-  - premio "1 clase gratis";
-  - cuenta desde ese día.
-
-  Violeta puede cambiar la meta y el premio en Configuración (R4.1).
+- **R1.3** Retirado: es un paso de operación, ver `tasks.md` (tarea 6, activar cami-interlomas después del merge).
 - **R1.4** El sistema DEBERÁ contar solo las citas con fecha igual o posterior al día en que se activó la tarjeta.
 - **R1.5** CUANDO Balam Logic vuelva a activar una tarjeta que estuvo apagada, la tarjeta DEBERÁ empezar de cero: no cuentan las citas ni los canjes de antes, aunque se reactive el mismo día de un canje.
+  - Las citas se cortan por **día**: cuenta toda cita con fecha igual o posterior al día de la reactivación. Una cita de ese mismo día, aunque sea de una hora anterior a la reactivación, sí cuenta (se acepta, porque la cita no guarda la hora exacta en que pasó).
+  - Los canjes se cortan por la **hora exacta**: un canje de antes de la reactivación no se resta, aunque sea del mismo día.
 - **R1.6** SI el negocio tiene la tarjeta apagada o plan Básica, ENTONCES el servidor, aunque la llamada no venga del panel:
   - DEBERÁ rechazar el canje con `loyalty_off` sin guardar nada;
   - DEBERÁ rechazar con `loyalty_off` la lectura de las fechas de R3.3;
   - NO DEBERÁ cambiar la meta ni el premio;
   - DEBERÁ regresar una lista vacía (no un error) al pedir los sellos del panel.
+
+  Un negocio que no tiene fila de tarjeta (casi todos) cuenta como tarjeta apagada: las dos funciones públicas regresan `null` y las del panel responden como arriba.
 - **R1.7** El sistema NO DEBERÁ contar como sello una cita de una fecha cancelada de una clase fija (#22): la que es del servicio de esa clase fija, a su hora, en la fecha cancelada. Tampoco DEBERÁ enseñarla en las fechas de R3.3.
 - **R1.8** El sistema DEBERÁ contar como 1 solo sello todas las citas de un mismo celular en la misma fecha y hora, en cualquier servicio o sucursal. En las fechas de R3.3 esa fecha y hora DEBERÁ salir una sola vez.
 - **R1.9** SI un celular no tiene ninguna cita que cuente (nunca vino, o le borraron todas sus citas), ENTONCES el sistema DEBERÁ darle 0 sellos, tenga o no canjes, en el panel, en "Mis reservas" y al canjear: "Mis reservas" DEBERÁ mostrar el texto de R2.3 (no el de R2.2) y el canje DEBERÁ rechazarse como dice R3.4.
@@ -108,7 +108,7 @@ Palabras que usa esta spec:
   - la marca "Premio listo";
   - el botón "Entregar premio";
   - un botón de WhatsApp con el mensaje "¡Hola <primer nombre>! Ya completaste tu tarjeta de lealtad en <negocio>: tu premio es 1 clase gratis. Pídelo en tu próxima visita."
-- **R3.3** CUANDO toquen "Entregar premio", el panel DEBERÁ pedir confirmación y enseñar, bajo el título "Las citas que cuentan para este premio:", las fechas y horas de esas citas (las más recientes, tantas como la meta), con la nota: "Si no vino a alguna, bórrala en Citas con «Cancelar cita» y no le mandes el aviso de cancelación. Si a esa fecha y hora tiene varias citas, bórralas todas.".
+- **R3.3** CUANDO toquen "Entregar premio", el panel DEBERÁ pedir confirmación y enseñar, bajo el título "Las citas que cuentan para este premio:", las fechas y horas de esas citas (las más recientes, tantas como la meta), cada una con el nombre de su clase o servicio (si a esa fecha y hora tiene varias citas, todos los nombres, separados por coma), con la nota: "Si no vino a alguna, bórrala en Citas con «Cancelar cita» y no le mandes el aviso de cancelación. Si a esa fecha y hora tiene varias citas, bórralas todas.".
   - En un negocio de clases el título dice "Las clases que cuentan para este premio:": el texto base se escribe con "citas" y `w()` lo cambia. La nota no pasa por `w()`, porque nombra la pestaña "Citas" y el botón «Cancelar cita» del panel, que se llaman igual en todos los negocios.
   - Borrar esa cita también la quita del historial del cliente en Clientes y del Resumen de ventas (riesgo aceptado en Decisiones).
   - Las citas de una fecha cancelada de una clase fija no salen en esta lista porque no cuentan (R1.7), así que no hace falta marcarlas.
@@ -117,7 +117,7 @@ Palabras que usa esta spec:
 - **R3.5** CUANDO Dueño o Gerencia deshaga un canje del mismo día ("Deshacer"), el sistema DEBERÁ borrarlo y los sellos DEBERÁN volver.
 - **R3.6** El sistema NO DEBERÁ dejar al Maestro ver los sellos ni entregar premios en el panel: hoy no ve Clientes. (Fuera del panel, como cualquier persona, solo vería en "Mis reservas" los sellos de un celular que conozca: R5.3.)
 - **R3.7** El sistema DEBERÁ sacar de la misma cuenta en la base los sellos que ve el panel y los que cuenta el servidor al canjear. El panel DEBERÁ volver a leerlos al actualizar la agenda (con "Actualizar" o con la actualización automática de cada 5 minutos), al borrar una cita, al entregar y al deshacer, siempre con el nivel de acceso actual de la persona. Así no dice "Premio listo" cuando el servidor diría que no.
-- **R3.8** SI Recepción borra citas que ya contaron para un premio entregado, ENTONCES los sellos de la tarjeta DEBERÁN mostrarse en 0, en el panel y en "Mis reservas", y las clases nuevas DEBERÁN cubrir primero lo que falta.
+- **R3.8** SI Recepción borra citas que ya contaron para un premio entregado, ENTONCES los sellos de la tarjeta DEBERÁN quedar en 0 (el panel muestra "0 de 10" y "Mis reservas" muestra el texto de R2.3, sin número), y las clases nuevas DEBERÁN cubrir primero lo que falta.
 - **R3.9** SI no se pueden leer los sellos, ENTONCES Citas y Clientes DEBERÁN mostrarse igual, sin la tarjeta: ni "0 de 10" ni el filtro. El Maestro no los pide.
 - **R3.10** Para controlar el riesgo aceptado de las citas a las que no llegaron:
   - CUANDO se borre una cita que ya pasó, el panel DEBERÁ volver a leer los sellos, así que deja de decir "Premio listo" si ya no le alcanza;
@@ -166,8 +166,11 @@ Palabras que usa esta spec:
   - `get_loyalty_program(negocio)`: la meta y el premio, si la tarjeta está activa y el plan es Completa;
   - `get_my_loyalty(negocio, celular)`: además, los sellos de ese celular, como máximo la meta.
 
-  Ninguna DEBERÁ regresar nombres, fechas ni citas. Las fechas de R3.3 solo las da una función para Dueño, Gerencia y Recepción.
-- **R5.4** SI llega una meta fuera de 3–50, un premio fuera de 3–80 caracteres, un premio con saltos de línea u otros caracteres de control (como tabuladores), o un celular de canje que no sea de 10 dígitos, ENTONCES la base DEBERÁ rechazarlo sin guardar nada. Así el premio no puede meter renglones de más en el mensaje de WhatsApp de R3.2 ni en la tarjeta.
+  Ninguna DEBERÁ regresar nombres, fechas ni citas. Las fechas de R3.3 solo las da una función para Dueño, Gerencia y Recepción, con la hora y el nombre de la clase o servicio, sin nombres de clientes.
+- **R5.4** SI llega una meta fuera de 3–50, o un premio fuera de 3–80 caracteres, con saltos de línea u otros caracteres de control (como tabuladores) o con los separadores de línea de Unicode U+2028 y U+2029, ENTONCES la base DEBERÁ rechazarlo sin guardar nada. Así el premio no puede meter renglones de más en el mensaje de WhatsApp de R3.2 ni en la tarjeta.
+  - **El celular sigue una sola regla**, la misma de `get_my_tickets` y `create_booking`: se limpia a dígitos; si quedan menos de 10 o más de 15, se rechaza con `invalid_phone` sin guardar nada; si no, se usa y se guarda la llave de los últimos 10 dígitos. Así "+52 1 55 0000 2424" y "55 0000 2424" son la misma tarjeta.
 - **R5.5** El sistema DEBERÁ contar los sellos en el servidor al canjear (R3.4), con un candado por negocio y celular, para que dos canjes al mismo tiempo no gasten más sellos de los que hay.
 - **R5.6** SI se intenta deshacer un canje de otro día, ENTONCES la base NO DEBERÁ borrar nada y el panel DEBERÁ decir "Solo se puede deshacer un premio entregado hoy.". Esto NO DEBERÁ impedir que Balam Logic borre un negocio completo.
 - **R5.7** El sistema NO DEBERÁ borrar solo las citas pasadas, porque son los sellos de las tarjetas.
+- **R5.8** SI quien llama a la lectura de sellos del panel, a la de las fechas de R3.3 o al canje no es Dueño, Gerencia ni Recepción de ese negocio (un admin de otro negocio, un usuario con sesión que no es admin, o el Maestro), ENTONCES el servidor DEBERÁ rechazarlo con `not_allowed` sin regresar ningún celular ni sello y sin guardar nada.
+- **R5.9** SI la consulta de "Mis reservas", la lectura de las fechas de R3.3 o el canje reciben un celular que no cumple la regla de R5.4 (también vacío o sin celular), ENTONCES el servidor DEBERÁ rechazarlo con `invalid_phone`, sin regresar ni guardar nada. Una consulta de un solo celular NUNCA DEBERÁ contar ni regresar los sellos de todo el negocio.
