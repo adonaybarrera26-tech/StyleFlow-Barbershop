@@ -69,12 +69,12 @@ Cada tarea empieza con su prueba (que debe fallar), sigue con el código mínimo
   - Código: `services/classes.ts`, `services/roles.ts` y tipos.
   - _Requisitos: R1.1, R1.2, R1.4, R1.5, R1.6, R1.7, R1.9, R2.1, R2.2, R2.3, R2.6, R2.7, R3.4, R4.2, R4.4, R4.7, R4.8, R5.1, R5.3, R5.4, R5.5, R5.7, R5.12, R6.5, R6.7, R6.9, R6.10_
 
-- [ ] 5. Datos
+- [x] 5. Datos
   - Pruebas en `tests/clases-pantallas.test.ts` (leen el archivo): `saveClassTimes` manda un solo `insert` con todas las filas; `getClassCancellations` recibe la fecha desde la que trae (`fromKey`); `createBooking` regresa `professionalId` y `professionalName` (R5.11).
   - Código: funciones en `dataService.ts`.
   - _Requisitos: R1.2, R4.4, R5.11_
 
-- [ ] 6. Panel: pestaña "Clases", "Mi horario", marcas y Equipo
+- [x] 6. Panel: pestaña "Clases", "Mi horario", marcas y Equipo
   - Pruebas en `tests/clases-pantallas.test.ts` (leen los `.tsx`):
     - la pestaña usa `canSeeClassesTab`;
     - "Mi horario" filtra por la ficha del Maestro, y solo con `isClassBusiness`;
@@ -95,7 +95,7 @@ Cada tarea empieza con su prueba (que debe fallar), sigue con el código mínimo
   - Código: `AdminClasses.tsx`, `AdminDashboard.tsx`, `AdminProfessionals.tsx`, `AdminReminders.tsx` y `AdminAccess.tsx`.
   - _Requisitos: R1.1, R1.2, R1.4, R1.8, R1.9, R1.10, R2.1, R2.2, R2.3, R2.4, R2.6, R2.7, R2.8, R3.1, R3.4, R3.5, R4.4, R4.5, R4.6, R6.9_
 
-- [ ] 7. Página de reservas y reagendado en pantalla
+- [x] 7. Página de reservas y reagendado en pantalla
   - Pruebas en `tests/clases-pantallas.test.ts`:
     - `BookingPage` pide las clases fijas solo con `isClassBusiness`, y usa `classSlotsFor` (con los minutos de ahora de `mexicoNow`, R5.12, y la sucursal de `classLocationOf`, R1.4) y `teacherBusyWithClass`;
     - en la tira de fechas, los días sin clase fija dicen "Sin clase" (R5.1, R5.4);
