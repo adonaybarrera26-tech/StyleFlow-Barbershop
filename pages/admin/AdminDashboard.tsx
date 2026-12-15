@@ -22,6 +22,8 @@ import AdminDepartures from './AdminDepartures';
 import AdminTourFields from './AdminTourFields';
 import AdminReschedule from './AdminReschedule';
 import { isTours } from '../../services/categories';
+import { isClassBusiness } from '../../services/classes';
+import { showClassFields } from '../../services/serviceForm';
 import { partyText } from '../../services/tours';
 import StatusChip from '../../components/StatusChip';
 import { buildBookingConfirmedMessage, buildGenericReviewMessage, buildReviewRequestMessage } from '../../services/ticket';
@@ -33,6 +35,8 @@ const AdminDashboard: React.FC = () => {
   // Plan Básica: sin agenda, así que el panel solo trae servicios, QR y horario de atención
   // Tours: pestaña Salidas, "Reservas" en vez de "Citas", "Tours" en vez de "Servicios" y sin Equipo
   const tours = isTours(business.category);
+  // Negocio de clases (estudios): ve cupo, maestro y WhatsApp por clase, y el nivel Maestro. Los demás giros no.
+  const classBusiness = isClassBusiness(business.category);
   const [activeTab, setActiveTab] = useState<'summary' | 'bookings' | 'departures' | 'customers' | 'services' | 'locations' | 'team' | 'myschedule' | 'qr' | 'settings'>(hasAgenda ? 'summary' : 'services');
   // Nivel de acceso de quien está en el panel (null = todavía se está revisando).
   // Sin Supabase (modo demo) hay una sola persona y es Dueño. La base de datos es la que manda: esto solo esconde lo que no le toca.
@@ -57,6 +61,9 @@ const AdminDashboard: React.FC = () => {
   // Enlace de reseñas de Google ya guardado (lo que se usa en los mensajes; el de Configuración puede estar sin guardar)
   const [savedReviewUrl, setSavedReviewUrl] = useState('');
   const [editingService, setEditingService] = useState<Partial<Service> | null>(null);
+  // El servicio como estaba al abrirlo (no el borrador): decide si salen los campos de clase, así vaciarlos no los esconde
+  const savedService = services.find(s => s.id === editingService?.id);
+  const classFields = hasAgenda && !tours && showClassFields(classBusiness, savedService);
   const [showTodayOnly, setShowTodayOnly] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -311,7 +318,7 @@ const AdminDashboard: React.FC = () => {
 
     // WhatsApp de la clase: vacío (usa el del negocio) o un celular de 10 dígitos
     const waRaw = (editingService.whatsapp || '').trim();
-    if (hasAgenda && !tours && waRaw && !isValidMexicanPhone(waRaw)) {
+    if (classFields && waRaw && !isValidMexicanPhone(waRaw)) {
       setNotification({ type: 'error', message: 'El WhatsApp de la clase debe ser un celular de 10 dígitos.' });
       return;
     }
@@ -323,9 +330,9 @@ const AdminDashboard: React.FC = () => {
       durationMinutes: Number(editingService.durationMinutes) || 30,
       description: editingService.description || '',
       locationId: editingService.locationId || null,
-      capacity: hasAgenda && !tours && editingService.capacity ? Math.min(50, Math.max(1, Math.round(Number(editingService.capacity)))) : null,
-      professionalId: hasAgenda && !tours ? editingService.professionalId || null : null,
-      whatsapp: hasAgenda && !tours && waRaw ? toWhatsAppNumber(waRaw) : null,
+      capacity: classFields && editingService.capacity ? Math.min(50, Math.max(1, Math.round(Number(editingService.capacity)))) : null,
+      professionalId: classFields ? editingService.professionalId || null : null,
+      whatsapp: classFields && waRaw ? toWhatsAppNumber(waRaw) : null,
       ...(tours
         ? {
             childPrice: editingService.childPrice == null ? null : Math.max(0, Number(editingService.childPrice) || 0),
@@ -339,7 +346,7 @@ const AdminDashboard: React.FC = () => {
     };
 
     try {
-      await saveService(business.id, newService);
+      await saveService(business.id, newService, classFields);
       setEditingService(null);
       loadData(true);
       setNotification({ type: 'success', message: tours ? 'Tour guardado correctamente.' : 'Servicio guardado correctamente.' });
@@ -1258,7 +1265,7 @@ const AdminDashboard: React.FC = () => {
                            />
                          </div>
                        )}
-                       {hasAgenda && !tours && (
+                       {classFields && (
                          <div className="md:col-span-2">
                            <label htmlFor="service-capacity" className="block text-slate-400 text-sm mb-2">Lugares por clase</label>
                            <input
@@ -1275,7 +1282,7 @@ const AdminDashboard: React.FC = () => {
                            <p className="text-xs text-slate-500 mt-2">Cuántas personas caben en cada clase o sesión de este servicio (de 1 a 50). Si lo dejas vacío, manda el cupo general del horario ({settings.capacity}).</p>
                          </div>
                        )}
-                       {hasAgenda && !tours && professionals.length > 0 && (
+                       {classFields && professionals.length > 0 && (
                          <div className="md:col-span-2">
                            <label htmlFor="service-teacher" className="block text-slate-400 text-sm mb-2">Maestro que da la clase</label>
                            <select
@@ -1301,7 +1308,7 @@ const AdminDashboard: React.FC = () => {
                            <p className="text-xs text-slate-500 mt-2">Si eliges maestro, esta clase siempre se reserva con él y el cliente ya no tiene que escoger. Los maestros salen de la pestaña Equipo.</p>
                          </div>
                        )}
-                       {hasAgenda && !tours && (
+                       {classFields && (
                          <div className="md:col-span-2">
                            <label htmlFor="service-whatsapp" className="block text-slate-400 text-sm mb-2">WhatsApp de la clase</label>
                            <input

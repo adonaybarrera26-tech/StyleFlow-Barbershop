@@ -1,6 +1,7 @@
 import { Booking, BookingStatus, Business, Departure, BusinessLocation, BusinessSettings, MyBooking, Professional, Promotion, Service } from '../types';
 import { INITIAL_SERVICES, DEFAULT_SETTINGS, ADMIN_CREDENTIALS, DEMO_BUSINESS } from '../constants';
 import { lastTenDigits } from './format';
+import { serviceBody } from './serviceForm';
 import { isSupabaseEnabled, supabaseRequest, signIn, signOut, getAccessToken, checkIsAdmin } from './supabase';
 
 // La app tiene dos modos:
@@ -272,27 +273,11 @@ export const getServices = async (businessId: string): Promise<Service[]> => {
   return getFromStorage<Service[]>(storageKey('services', businessId), [...INITIAL_SERVICES]);
 };
 
-export const saveService = async (businessId: string, service: Service): Promise<void> => {
+// classFields: si el formulario mostró los campos de clase (services/serviceForm.ts). Sin ellos no se mandan
+// cupo, maestro ni WhatsApp, así no se borran. Es obligatorio a propósito: quien guarda tiene que decidirlo.
+export const saveService = async (businessId: string, service: Service, classFields: boolean): Promise<void> => {
   if (isSupabaseEnabled()) {
-    const body: Record<string, unknown> = {
-      title: service.title,
-      price: service.price,
-      duration_minutes: service.durationMinutes,
-      description: service.description || '',
-      location_id: service.locationId || null,
-      capacity: service.capacity ?? null,
-      professional_id: service.professionalId || null,
-      whatsapp: service.whatsapp || null
-    };
-    // Tours: precio de niño, inglés, lugares que se visitan y foto (solo si el servicio los trae)
-    if (service.stops !== undefined) {
-      body.child_price = service.childPrice ?? null;
-      body.child_label = service.childLabel || '';
-      body.title_en = service.titleEn || '';
-      body.description_en = service.descriptionEn || '';
-      body.stops = service.stops;
-      body.photo_url = service.photoUrl || '';
-    }
+    const body = serviceBody(service, classFields);
 
     if (isUuid(service.id)) {
       await mutate(`/rest/v1/services?id=eq.${service.id}&business_id=eq.${businessId}`, 'PATCH', body);
