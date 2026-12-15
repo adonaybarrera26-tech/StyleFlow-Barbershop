@@ -31,6 +31,11 @@ test('R1.3, R1.4, R1.5 — Configuración, Sucursales y Equipo validan con la fu
   // Valida y limpia antes de guardar
   assert.ok(guardar.indexOf('validateWorkHours(') < guardar.indexOf('saveBusinessSettings('), 'valida después de guardar');
   assert.ok(guardar.indexOf('cleanWorkHours(') < guardar.indexOf('saveBusinessSettings('), 'limpia después de guardar');
+  // Lo que se guarda es lo ya limpio (no la Configuración tal cual, que puede traer "" en el descanso)
+  assert.match(guardar, /const (\w+) = cleanWorkHours\(settings\)/, 'no guarda el resultado de cleanWorkHours');
+  const limpio = guardar.match(/const (\w+) = cleanWorkHours\(settings\)/)![1];
+  assert.match(guardar, new RegExp(`saveBusinessSettings\\(business\\.id, \\{ \\.\\.\\.${limpio}\\b`), 'saveBusinessSettings no recibe lo limpio');
+  assert.doesNotMatch(guardar, /saveBusinessSettings\(business\.id, \{ \.\.\.settings\b/, 'guarda la Configuración sin limpiar');
 
   assert.match(leer('AdminLocations.tsx'), /validateWorkHours\([^)]*'apertura'\)/, "Sucursales no valida con 'apertura'");
   assert.match(leer('AdminProfessionals.tsx'), /validateWorkHours\([^)]*'entrada'\)/, "Equipo no valida con 'entrada'");
