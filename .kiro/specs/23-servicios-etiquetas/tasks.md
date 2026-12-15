@@ -32,21 +32,25 @@ Cada tarea empieza con su prueba (que debe fallar), sigue con el código mínimo
     - de archivo:
       - `AdminDashboard` pasa `classBusiness` a `canManageAccess` y a `AdminAccess`;
       - `AdminAccess` no usa `ROLE_HINTS[` ni `ROLE_ORDER.map`, usa `roleHints(` y `rolesToExplain(`, y no filtra la lista de accesos.
-  - Código: `services/roles.ts`, `access.ts` (con `export * from './roles'`), `AdminAccess.tsx` y `AdminDashboard.tsx`.
+  - Código: `services/roles.ts`, `access.ts` (con `export * from './roles'` y el `import` de lo que usa), `AdminAccess.tsx` y `AdminDashboard.tsx`.
+  - README: quitar que Gerencia y Recepción "agregan Maestros" en todos los negocios, y decir que "Lugares por clase" y "Maestro y WhatsApp por clase" son de los estudios.
   - _Requisitos: R2.2_
 
 - [ ] 5. Datos de `demo-barberia`
-  - Antes: `select` de la fila, con sus valores.
+  - Antes:
+    - `select` de la fila, con sus valores;
+    - los asesores de seguridad.
   - Con el conector de Supabase: el `update` de R3.2, con `returning`, que debe dar exactamente 1 fila.
-  - Después: los asesores de seguridad, sin alertas nuevas.
+  - Después: los asesores otra vez, sin alertas nuevas.
   - Todo va en el PR.
   - _Requisitos: R2.3, R3.2_
 
 - [ ] 6. Cierre
   - Comprobaciones:
-    - `npm run checar` (o CI, si en la sesión no se pueden instalar paquetes);
+    - `npm ci` y `npm run checar`. Si en la sesión no se pueden instalar paquetes, el PR lo dice claramente y CI es el que lo comprueba;
     - el diff no toca `supabase/` ni `worker/` (R3.1).
   - PR con la plantilla y la revisión en frío.
   - En la vista previa:
     - `demo-barberia` y `demo-spa` no muestran nada de clases ni de Maestro, y el formulario tiene etiquetas;
+    - en la página de reservas de `demo-barberia`, "Corte de cabello" ya no dice "2 lugares" ni "Con Luis Hernández";
     - `demo-pole` sí muestra "Lugares por clase", "Maestro que da la clase", "WhatsApp de la clase" y el nivel Maestro.

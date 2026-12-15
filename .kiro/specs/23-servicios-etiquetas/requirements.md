@@ -73,6 +73,8 @@ Los campos de clase hoy solo salen con agenda (plan Completa) y fuera de tours; 
 ## Fuera de alcance
 
 - **Servidor.** No se cambia. Por la API, en cualquier negocio, Dueño, Gerencia y Recepción pueden dar el nivel Maestro (`can_grant_role`, sección 18). La invitación de un Maestro nuevo crea una ficha de Equipo, que se ve en la página de reservas. Esto ya existe hoy y no es un permiso nuevo: el arreglo solo deja de ofrecerlo en pantalla fuera de los estudios. Limitarlo también en el servidor queda en el issue adonaybarrera26-tech/balam-logic#25.
-- **Deslinde por defecto:** su texto dice "condiciones físicas adecuadas para tomar mi clase" (`constants.ts`, PR #37), y una barbería que active el deslinde sin escribir el suyo lo vería. Es de antes y queda para otro issue, si el usuario lo quiere.
+- **Otros textos de clases para todos los giros**, que ya existían antes de C.A.M.I y quedan para otro issue, si el usuario lo quiere:
+  - el deslinde por defecto dice "condiciones físicas adecuadas para tomar mi clase" (`constants.ts`; ya estaba en el PR #37 o antes);
+  - la ayuda de "Lugares por horario" en Configuración dice "ponlo en 6 si tu clase tiene 6 lugares".
 - **Modo demo** (sin Supabase): la app publicada siempre usa Supabase (`SUPABASE_CONFIG` en `constants.ts`), así que no se cambia.
 - **Otros formularios.** Si otros formularios tienen el mismo problema de etiquetas, irán en otro issue.

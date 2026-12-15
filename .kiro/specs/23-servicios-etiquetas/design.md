@@ -18,7 +18,7 @@ Las funciones nuevas van en módulos **sin imports**. Hoy `services/access.ts` y
 - **`services/classes.ts`**
   - `CLASS_CATEGORIES = ['estudio']`.
   - `isClassBusiness(category: string | null | undefined): boolean`.
-  - Comentario: "Hoy la base no distingue giros (issue #25). #22 usa la misma condición en sus disparadores."
+  - Comentario: "Hoy la base no distingue giros (issue #25). #22 la va a usar también en sus disparadores."
 - **`services/roles.ts`**: lo que hoy está arriba de `access.ts` se mueve aquí:
   - `AdminRole`, `ROLE_ORDER`, `ROLE_LABELS`, `isAdminRole` y `canManageBusiness`.
   - Funciones que ahora reciben el tipo de negocio:
@@ -27,7 +27,7 @@ Las funciones nuevas van en módulos **sin imports**. Hoy `services/access.ts` y
     - `rolesToExplain(classBusiness: boolean)`: los niveles de la lista que explica, sin el Maestro fuera de los estudios;
     - `roleHints(classBusiness: boolean)`: las ayudas, con los textos de R2.2 fuera de los estudios.
   - `ROLE_HINTS` deja de exportarse.
-  - `access.ts` hace `export * from './roles'`, así `AdminDashboard` y `AdminAccess` siguen importando de `access.ts`.
+  - `access.ts` hace `export * from './roles'`, así `AdminDashboard` y `AdminAccess` siguen importando de `access.ts`. Como `access.ts` también usa esos nombres, además los importa: `import { isAdminRole, type AdminRole } from './roles'`.
 - **`services/serviceForm.ts`** (importa solo tipos, con `import type`):
   - `showClassFields(classBusiness: boolean, saved: Partial<Service> | undefined): boolean`: verdadero en un estudio, o si el servicio **guardado** tiene `capacity`, `professionalId` o `whatsapp` (R2.1). Un servicio nuevo no tiene guardado, así que fuera de los estudios da falso.
   - `serviceBody(service: Service, classFields: boolean): Record<string, unknown>`: lo que se manda a la base. Con `classFields = false` no trae las llaves `capacity`, `professional_id` ni `whatsapp`. Lo de tours queda igual, con la misma condición de hoy (`stops !== undefined`).
@@ -79,8 +79,8 @@ No aplica.
 
 | Requisito | Cómo | Prueba |
 |---|---|---|
-| R1.1 | Etiquetas con `htmlFor` e `id` | `tests/servicios-etiquetas.test.ts` (lee `AdminDashboard.tsx`): recorta cada `<label htmlFor="servicio-…">…</label>` y busca el texto de R1.1 adentro, en servicio y en tour; el campo que sigue tiene el `id` igual; "Duración (minutos)" queda dentro de `hasAgenda &&`. Los placeholders no cuentan |
-| R2.1 | `showClassFields`, `serviceBody` y `saveService` con parámetro obligatorio | `tests/servicios-clases.test.ts`: `serviceBody(…, false)` no trae las 3 llaves y `serviceBody(…, true)` sí; `showClassFields` en estudio, barbería sin datos, barbería con datos y servicio nuevo. Caso del borrador: barbería, servicio guardado con cupo y maestro, y borrador con los tres campos vacíos → `classFields` verdadero y el cuerpo lleva las tres llaves en `null`. Prueba de archivo: `showClassFields` recibe el servicio guardado y no `editingService`; `saveService` usa `serviceBody`; el panel la llama con `classFields`; los 3 campos y la revisión del WhatsApp están dentro de `classFields`; las tarjetas no cambian |
+| R1.1 | Etiquetas con `htmlFor` e `id` | `tests/servicios-etiquetas.test.ts` (lee `AdminDashboard.tsx`): recorta cada `<label htmlFor="servicio-…">…</label>` y busca el texto de R1.1 adentro, en servicio y en tour; el campo que sigue tiene el `id` igual; "Duración (minutos)" queda dentro de `hasAgenda &&`. Los ternarios van en su orden (`tours ? 'Nombre del tour' : 'Nombre del servicio'`, y lo mismo con el precio). Los placeholders no cuentan |
+| R2.1 | `showClassFields`, `serviceBody` y `saveService` con parámetro obligatorio | `tests/servicios-clases.test.ts`: `serviceBody(…, false)` no trae las 3 llaves y `serviceBody(…, true)` sí; `showClassFields` en estudio, barbería sin datos, servicio nuevo, y barbería con cada dato por separado (solo cupo, solo maestro, solo WhatsApp). Caso del borrador: barbería, servicio guardado con cupo y maestro, y borrador con los tres campos vacíos → `classFields` verdadero y el cuerpo lleva las tres llaves en `null`. Prueba de archivo: la expresión completa es `hasAgenda && !tours && showClassFields(classBusiness, savedService)`, con el servicio guardado y no `editingService`; `saveService` usa `serviceBody`; el panel la llama con `classFields`; los 3 campos y la revisión del WhatsApp están dentro de `classFields`; las tarjetas no cambian |
 | R2.2 | `rolesYouCanGrant`, `canManageAccess`, `rolesToExplain` y `roleHints` | `tests/accesos-clases.test.ts`: los 4 niveles en los 2 tipos de negocio, y los textos exactos. Prueba de archivo: `AdminDashboard` pasa `classBusiness` a `canManageAccess` y a `AdminAccess`; `AdminAccess` no usa `ROLE_HINTS[` ni `ROLE_ORDER.map`, usa `roleHints(` y `rolesToExplain(`, y no filtra `entries` |
 | R2.1, R2.2 | `isClassBusiness` | `tests/servicios-clases.test.ts`: recorre todas las llaves de `CATEGORIES` (leídas del texto de `categories.ts`), solo `estudio` da verdadero, y los giros con `noun: 'clase'` son justo `CLASS_CATEGORIES` |
 | R2.3, R3.2 | `update` de una fila | En el PR: fila antes, y `returning` con exactamente 1 fila |
