@@ -27,7 +27,8 @@ Es un **extra por negocio**: solo lo tiene el negocio donde Balam Logic lo activ
 - **El celular es la tarjeta.** Quien conozca un celular puede ver en "Mis reservas" cuántos sellos lleva, del 0 a la meta. Riesgo aceptado, pero con más de lo que hoy se ve (hoy, un celular sin citas próximas no revela nada). Con la tarjeta, quien conozca el celular sabe:
   - que ese celular ha ido al negocio desde que se activó la tarjeta;
   - cuántas clases lleva en su tarjeta;
-  - qué días fue, si consulta cada día.
+  - qué días fue, si consulta cada día;
+  - cuándo le entregaron su premio, porque los sellos bajan de golpe.
 
   No ve nombres, fechas ni citas.
 
@@ -55,6 +56,7 @@ Palabras que usa esta spec:
 
   Violeta puede cambiar la meta y el premio en Configuración (R4.1).
 - **R1.4** Solo DEBERÁN contar las citas con fecha igual o posterior al día en que se activó la tarjeta.
+- **R1.5** CUANDO Balam Logic vuelva a activar una tarjeta que estuvo apagada, la tarjeta DEBERÁ empezar de cero: no cuentan las citas ni los canjes de antes, aunque se reactive el mismo día de un canje.
 
 ## Requisito 2: la alumna ve su tarjeta
 
@@ -91,8 +93,11 @@ Palabras que usa esta spec:
 - **R3.4** SI el cliente no tiene la meta completa, ENTONCES el servidor DEBERÁ rechazar el canje con "Todavía no completa su tarjeta." sin guardar nada, aunque la llamada no venga del panel.
 - **R3.5** CUANDO Dueño o Gerencia deshaga un canje del mismo día ("Deshacer"), el sistema DEBERÁ borrarlo y los sellos DEBERÁN volver.
 - **R3.6** En el panel, el Maestro NO DEBERÁ ver los sellos ni entregar premios: hoy no ve Clientes. (Fuera del panel, como cualquier persona, solo vería en "Mis reservas" los sellos de un celular que conozca: R5.3.)
-- **R3.7** Los sellos que ve el panel y los que cuenta el servidor al canjear DEBERÁN salir de la misma cuenta en la base. Así el panel no dice "Premio listo" cuando el servidor diría que no.
+- **R3.7** Los sellos que ve el panel y los que cuenta el servidor al canjear DEBERÁN salir de la misma cuenta en la base. El panel DEBERÁ volver a leerlos al actualizar la agenda, al borrar una cita, al entregar y al deshacer. Así no dice "Premio listo" cuando el servidor diría que no.
 - **R3.8** SI Recepción borra citas que ya contaron para un premio entregado, ENTONCES los sellos de la tarjeta DEBERÁN mostrarse en 0, en el panel y en "Mis reservas", y las clases nuevas DEBERÁN cubrir primero lo que falta.
+- **R3.10** Para controlar el riesgo aceptado de las citas a las que no llegaron:
+  - CUANDO se borre una cita que ya pasó, el panel DEBERÁ volver a leer los sellos, así que deja de decir "Premio listo" si ya no le alcanza;
+  - SI no se pueden leer las fechas de R3.3, ENTONCES el panel NO DEBERÁ dejar confirmar el premio.
 - **R3.9** SI no se pueden leer los sellos, ENTONCES Citas y Clientes DEBERÁN mostrarse igual, sin la tarjeta: ni "0 de 10" ni el filtro. El Maestro no los pide.
 
 ## Requisito 4: Configuración
