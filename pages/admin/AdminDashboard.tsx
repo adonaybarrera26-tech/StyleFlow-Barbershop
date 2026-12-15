@@ -26,6 +26,7 @@ import { partyText } from '../../services/tours';
 import StatusChip from '../../components/StatusChip';
 import { buildBookingConfirmedMessage, buildGenericReviewMessage, buildReviewRequestMessage } from '../../services/ticket';
 import { hasEnded, isValidReviewUrl } from '../../services/reviews';
+import { cleanWorkHours, validateWorkHours } from '../../services/hours';
 
 const AdminDashboard: React.FC = () => {
   const { business, path, url: businessUrl, refreshLocations, hasAgenda } = useBusiness();
@@ -396,9 +397,16 @@ const AdminDashboard: React.FC = () => {
       setNotification({ type: 'error', message: 'El enlace de reseñas debe empezar con https:// y no llevar espacios.' });
       return;
     }
+    // "Sin descanso" va vacío (null). Los tours no ven las horas aquí, así que no se les revisan.
+    const hours = cleanWorkHours(settings);
+    const hoursError = tours ? '' : validateWorkHours(hours, 'apertura');
+    if (hoursError) {
+      setNotification({ type: 'error', message: hoursError });
+      return;
+    }
     setSavingSettings(true);
     try {
-      await saveBusinessSettings(business.id, { ...settings, googleReviewUrl: reviewUrl });
+      await saveBusinessSettings(business.id, { ...hours, googleReviewUrl: reviewUrl });
       setSettings(current => ({ ...current, googleReviewUrl: reviewUrl }));
       setSavedReviewUrl(reviewUrl);
       setNotification({ type: 'success', message: 'Configuración guardada correctamente.' });

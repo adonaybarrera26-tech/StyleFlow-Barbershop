@@ -22,3 +22,20 @@ test('R1.1 — ninguna pantalla genera solo horas cerradas y el selector de hora
   const config = leer('AdminDashboard.tsx');
   assert.equal((config.match(/<HourSelect\b/g) ?? []).length, 4, 'la Configuración no usa HourSelect en sus 4 horas');
 });
+
+test('R1.3, R1.4, R1.5 — Configuración, Sucursales y Equipo validan con la función compartida y sus palabras', () => {
+  const config = leer('AdminDashboard.tsx');
+  const guardar = config.slice(config.indexOf('const handleSaveSettings'), config.indexOf('const toggleDayOff'));
+  assert.match(guardar, /cleanWorkHours\(/, 'handleSaveSettings no limpia el descanso vacío');
+  assert.match(guardar, /validateWorkHours\([^)]*'apertura'\)/, "handleSaveSettings no valida con 'apertura'");
+  // Valida y limpia antes de guardar
+  assert.ok(guardar.indexOf('validateWorkHours(') < guardar.indexOf('saveBusinessSettings('), 'valida después de guardar');
+  assert.ok(guardar.indexOf('cleanWorkHours(') < guardar.indexOf('saveBusinessSettings('), 'limpia después de guardar');
+
+  assert.match(leer('AdminLocations.tsx'), /validateWorkHours\([^)]*'apertura'\)/, "Sucursales no valida con 'apertura'");
+  assert.match(leer('AdminProfessionals.tsx'), /validateWorkHours\([^)]*'entrada'\)/, "Equipo no valida con 'entrada'");
+  // Ya no repiten los mensajes por su cuenta
+  for (const archivo of PANTALLAS) {
+    assert.doesNotMatch(leer(archivo), /debe ser después de la de (apertura|entrada)/, `${archivo} repite el mensaje`);
+  }
+});

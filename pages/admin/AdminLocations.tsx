@@ -3,7 +3,7 @@ import { Plus, Edit2, MapPin, Eye, EyeOff, Users, Clock, Save } from 'lucide-rea
 import { BusinessLocation, BusinessSettings } from '../../types';
 import { saveLocation } from '../../services/dataService';
 import { formatTime } from '../../services/format';
-import { hourOptions } from '../../services/hours';
+import { hourOptions, validateWorkHours } from '../../services/hours';
 
 // id = número de día en JavaScript (0 = domingo ... 6 = sábado)
 export const WEEK_DAYS = [
@@ -126,13 +126,8 @@ const AdminLocations: React.FC<Props> = ({ businessId, locations, settings, onCh
       return 'El enlace del mapa debe empezar con http:// o https://.';
     }
     if (d.ownHours) {
-      if (d.workEndTime <= d.workStartTime) return 'La hora de cierre debe ser después de la de apertura.';
-      if (Boolean(d.breakStartTime) !== Boolean(d.breakEndTime)) {
-        return 'Elige el inicio y el fin del descanso, o deja los dos en «Sin descanso».';
-      }
-      if (d.breakStartTime && d.breakEndTime <= d.breakStartTime) {
-        return 'El fin del descanso debe ser después de su inicio.';
-      }
+      const hoursError = validateWorkHours(d, 'apertura');
+      if (hoursError) return hoursError;
     }
     return '';
   };

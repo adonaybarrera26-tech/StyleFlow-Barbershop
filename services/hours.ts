@@ -52,3 +52,35 @@ export const hourOptions = (current?: string | null): string[] => {
   if (!isValidTime(current) || HALF_HOURS.includes(current)) return [...HALF_HOURS];
   return [...HALF_HOURS, current].sort();
 };
+
+// Las horas de un horario tal como las captura el panel ("" = sin descanso)
+export interface WorkHours {
+  workStartTime: string;
+  workEndTime: string;
+  breakStartTime?: string | null;
+  breakEndTime?: string | null;
+}
+
+// Revisa un horario antes de guardarlo. Devuelve el mensaje para la persona, o '' si está bien.
+// "apertura" para Configuración y Sucursales; "entrada" para Equipo y "Mi horario".
+export const validateWorkHours = (hours: WorkHours, words: 'apertura' | 'entrada'): string => {
+  if (hours.workEndTime <= hours.workStartTime) {
+    return words === 'apertura'
+      ? 'La hora de cierre debe ser después de la de apertura.'
+      : 'La hora de salida debe ser después de la de entrada.';
+  }
+  if (Boolean(hours.breakStartTime) !== Boolean(hours.breakEndTime)) {
+    return 'Elige el inicio y el fin del descanso, o deja los dos en «Sin descanso».';
+  }
+  if (hours.breakStartTime && hours.breakEndTime && hours.breakEndTime <= hours.breakStartTime) {
+    return 'El fin del descanso debe ser después de su inicio.';
+  }
+  return '';
+};
+
+// "Sin descanso" se guarda vacío (null): la base rechaza el texto vacío como hora.
+export const cleanWorkHours = <T extends WorkHours>(hours: T): T & { breakStartTime: string | null; breakEndTime: string | null } => ({
+  ...hours,
+  breakStartTime: hours.breakStartTime || null,
+  breakEndTime: hours.breakEndTime || null,
+});
