@@ -1,72 +1,81 @@
 # Tareas: clases con horario fijo semanal
 
-Cada tarea empieza con su prueba (que debe fallar), sigue con el código mínimo para que pase y termina con un commit. Se empieza cuando #21 esté unido (rama nueva desde main).
+Cada tarea empieza con su prueba (que debe fallar), sigue con el código mínimo para que pase y termina con un commit. Se empieza cuando #21 esté unido, en una rama nueva desde main. El SQL de prueba va en `supabase/pruebas/22-clases-fijas.sql`, con el formato de `design.md`, y su resultado se pega en el PR.
 
-- [ ] 1. Tablas, permisos y disparadores en la base
-  - Pruebas en `tests/clases-base.test.ts` (lee `supabase/schema.sql`):
-    - las 2 tablas, sus `check` y `unique`
-    - RLS activada y las políticas por nivel
-    - `grant` exactos y `search_path` fijo
-    - límites de 300 y 500
-    - sin columnas de clientes
-  - Código: bloque `22-clases-fijas` en `schema.sql` y migración en Supabase
-  - En Supabase: `supabase/pruebas/22-clases-fijas.sql`, con todo revertido. Usa sesiones simuladas de Dueño, Recepción, Maestro y alguien de otro negocio, sobre negocios `demo-*`. Cubre:
-    - R1.4 (repetida) y R1.5 (cruce)
-    - R2.3 (Maestro con clase ajena o con otro maestro)
-    - R3.2 (fecha pasada o de otro día)
-    - R5.4, R5.5 y R5.7
-  - Asesores de seguridad sin alertas nuevas
-  - _Requisitos: R1.4, R1.5, R2.2, R2.3, R3.1, R3.2, R5.4, R5.5, R5.6, R5.7_
+- [ ] 1. Tablas, permisos y disparadores de captura
+  - Pruebas:
+    - `tests/clases-base.test.ts` (lee `schema.sql`): tablas, `check`, `unique`, `on delete restrict`, RLS, políticas, `revoke` y `grant` exactos, `search_path`, candado, límites y que no haya columnas de clientes.
+    - SQL, con sesiones simuladas: R1.3 a R1.8, R3.2, R3.3, R6.4, R6.5, R6.7 y R6.9 (borrar ficha). Incluye positivos: Recepción crea; el Maestro crea lo suyo; varios días en un solo `insert`, que se rechaza completo si un día falla.
+  - Código: tablas, `class_times_guard`, `can_edit_class` y políticas.
+  - _Requisitos: R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R3.2, R3.3, R6.4, R6.5, R6.6, R6.7, R6.9_
 
-- [ ] 2. Reservas y reagendado de clases fijas en el servidor
-  - Pruebas en `supabase/pruebas/22-clases-fijas.sql`:
-    - `create_booking` rechaza `not_a_class_time` (hora que no es clase fija, fecha cancelada) y `class_alone`
-    - acepta la clase fija con su maestro aunque el pedido traiga otro
-    - acepta una clase fija fuera del horario general
-    - un servicio normal se aparta igual que antes
-    - `reschedule_my_booking` solo acepta otra clase fija
-  - Prueba en `tests/clases-base.test.ts`: las nuevas `create_booking` y `reschedule_booking_core` conservan sus pasos actuales (CAPTCHA, límite por celular, cupo) y traen el paso de clases fijas
-  - Código: las 2 funciones dentro del bloque
-  - _Requisitos: R4.5, R4.7, R5.1, R5.2, R5.3_
+- [ ] 2. Cambios de maestro y de día, y cancelaciones
+  - Pruebas:
+    - SQL: al cambiar de maestro pasan solo las citas próximas de esa clase fija, de ese negocio (R2.1); al cambiar de día se quitan sus fechas canceladas (R2.5); `class_cancellations_guard` (R4.1, R4.2: hoy sí, ayer no, otro día no); `class_cancel_notice` con el texto exacto y sin nombres (R4.3, R6.6).
+    - Antes de construir: lista de los disparadores de `bookings` que corren al cambiar `professional_id`, anotada en el PR.
+  - Código: `class_times_after_change`, `class_cancellations_guard`, `class_cancellations_after_insert` y `class_cancel_notice`.
+  - _Requisitos: R2.1, R2.5, R4.1, R4.2, R4.3, R4.5_
 
-- [ ] 3. Lógica de clases fijas
+- [ ] 3. Reservas y reagendado en el servidor
+  - Antes: `supabase/respaldos/22-antes.sql` con `pg_get_functiondef` de `create_booking`, `reschedule_booking_core` y `reschedule_my_booking`.
+  - Pruebas:
+    - SQL:
+      - `not_a_class_time` (hora que no es clase fija, fecha cancelada, maestro oculto) y `class_alone`;
+      - maestro A por defecto y clase fija del miércoles con B, con `p_professional` = A y con `p_professional` = null: la cita queda con B (R6.3);
+      - clase fija fuera del horario general (R5.6);
+      - cupo con dos maestros (R5.2);
+      - servicio de cita libre cruzado con la clase fija del maestro: `slot_taken` (R5.7);
+      - servicio normal igual que antes (R5.8);
+      - reagendar solo a otra clase fija y con el maestro nuevo (R5.9).
+    - `tests/clases-base.test.ts`: el bloque conserva `'whatsapp', s.whatsapp`, `'professionalId', s.professional_id` y `array[v_old.professional_id`; no trae `drop function` ni `grant execute` a `anon`; sus anclas se cuentan (R6.8).
+  - Código: parches con anclas, en el estilo de las secciones 20 y 21.
+  - Asesores de seguridad sin alertas nuevas.
+  - _Requisitos: R5.2, R5.6, R5.7, R5.8, R5.9, R6.1, R6.2, R6.3, R6.8_
+
+- [ ] 4. Lógica de clases fijas
   - Pruebas en `tests/clases.test.ts`:
-    - `hasFixedTimes`
-    - `classSlotsFor`: días sin clase, horas en orden, cancelada fuera, maestro de cada día
-    - `classTimesFromForm` (varios días)
-    - `fixedClassOverlap` (se cruza / no se cruza / otro maestro)
-    - `cancelDateError` (pasada, otro día, hoy)
-    - `affectedBookings`
-    - `sortClassTimes`
-  - Código: `services/classes.ts` y tipos en `types.ts`
-  - _Requisitos: R1.2, R1.5, R1.6, R3.2, R3.3, R4.1, R4.3, R4.5, R4.6_
+    - `weekdayOf`: fecha local y 0 = domingo.
+    - `hasFixedTimes` y `classSlotsFor`: días sin clase, orden, cancelada fuera, maestro oculto fuera, maestro por día.
+    - `classTimesFromForm`, `classEndsAfterMidnight` y `fixedClassOverlap`.
+    - `cancelDateError`.
+    - `bookingsOfClassTime`, `bookingsOutsideClassTimes` e `isCancelledClassBooking`.
+    - `teacherBusyWithClass` y `sortClassTimes`.
+    - `classErrorMessage`: cada código, 23505 y 23503.
+    - `canSeeClassesTab`.
+  - Código: `services/classes.ts`, `services/access.ts` y tipos.
+  - _Requisitos: R1.1, R1.2, R1.5, R1.6, R1.7, R2.1, R2.2, R2.3, R4.2, R4.4, R5.1, R5.3, R5.4, R5.7, R6.9_
 
-- [ ] 4. Datos y mensajes
-  - Prueba en `tests/clases.test.ts`: los códigos `not_a_class_time`, `class_alone`, `class_overlap` e `invalid_cancel_date` tienen su mensaje en español
-  - Código: funciones de `dataService.ts` y mensajes
-  - _Requisitos: R1.4, R1.5, R3.2, R5.1, R5.2_
+- [ ] 5. Datos
+  - Prueba en `tests/clases-pantallas.test.ts`: `saveClassTimes` manda un solo `insert` con todas las filas.
+  - Código: funciones en `dataService.ts`.
+  - _Requisitos: R1.2_
 
-- [ ] 5. Pestaña "Clases" y "Mi horario"
-  - Prueba en `tests/clases-pantallas.test.ts` (lee los `.tsx`):
-    - la pestaña "Clases" se muestra a Dueño, Gerencia y Recepción, y no a Maestro, tours ni plan Básica
-    - "Mi horario" del Maestro filtra por su ficha
-    - el formulario usa `HourSelect`
-  - Código: `AdminClasses.tsx`, pestaña en `AdminDashboard.tsx`, sección en "Mi horario"
-  - _Requisitos: R1.1, R1.2, R1.3, R1.6, R2.1, R2.2, R3.1, R3.3, R3.4, R3.5_
+- [ ] 6. Panel: pestaña "Clases", "Mi horario", marcas y Equipo
+  - Pruebas en `tests/clases-pantallas.test.ts` (leen los `.tsx`):
+    - la pestaña usa `canSeeClassesTab`;
+    - "Mi horario" filtra por la ficha del Maestro;
+    - el formulario usa `HourSelect`;
+    - quitar la última clase fija muestra el aviso de R2.4;
+    - Citas y Recordatorios usan `isCancelledClassBooking`;
+    - Equipo usa `classErrorMessage` al borrar.
+  - Código: `AdminClasses.tsx`, `AdminDashboard.tsx`, `AdminReminders.tsx` y `AdminProfessionals.tsx`.
+  - _Requisitos: R1.1, R1.8, R2.1, R2.2, R2.3, R2.4, R3.1, R4.4, R4.5, R4.6, R6.9_
 
-- [ ] 6. Página de reservas y reagendado en pantalla
-  - Prueba en `tests/clases-pantallas.test.ts`:
-    - `BookingPage` usa `classSlotsFor` cuando la clase tiene clases fijas
-    - `toggleService` no junta una clase fija con otra cosa
-    - existen los textos "Sin clase este día" y "Esta clase se aparta sola."
-  - Código: `BookingPage.tsx`, `AdminReschedule.tsx`
-  - _Requisitos: R4.1, R4.2, R4.3, R4.4, R4.6, R4.7_
+- [ ] 7. Página de reservas y reagendado en pantalla
+  - Pruebas en `tests/clases-pantallas.test.ts`:
+    - `BookingPage` usa `classSlotsFor` y `teacherBusyWithClass`;
+    - `toggleService` deja lo elegido y muestra el aviso;
+    - el boleto usa el maestro que regresa el servidor;
+    - `AdminReschedule` fija "Con quién" en la clase fija.
+  - Código: `BookingPage.tsx` y `AdminReschedule.tsx`.
+  - _Requisitos: R5.1, R5.3, R5.4, R5.5, R5.7, R5.9_
 
-- [ ] 7. Cierre
-  - `npm run checar` en verde (o CI, si en la sesión no se pueden instalar paquetes)
-  - PR con la plantilla y revisión en frío
+- [ ] 8. Cierre
+  - `npm run checar` en verde (o CI, si en la sesión no se pueden instalar paquetes).
+  - PR con la plantilla, el resultado del SQL, los asesores, y la revisión en frío.
   - En la vista previa, con un negocio `demo-*`:
-    - una clase con 2 clases fijas (lunes 7:00 y miércoles 7:30 p.m., con maestros distintos) solo se ofrece esos días
-    - cancelar un lunes la quita ese día
-    - un Maestro solo ve y cambia las suyas
-    - un servicio normal sigue igual
+    - una clase con 2 clases fijas (lunes 7:00 con A y miércoles 7:30 p.m. con B) solo se ofrece esos días, y con su maestro;
+    - cancelar un lunes la quita ese día, manda el aviso y marca las citas;
+    - cambiar de maestro pasa las citas;
+    - un Maestro solo ve y cambia las suyas;
+    - un servicio normal sigue igual, y no se ofrece a la hora de la clase fija de su maestro.
