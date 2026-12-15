@@ -44,6 +44,6 @@ Una barbería no tiene clases ni maestros.
 |---|---|
 | R1.1 | `tests/servicios-etiquetas.test.ts` lee `AdminDashboard.tsx`: cada campo del formulario tiene su `label htmlFor` con el texto pedido y su `id` |
 | R2.1 | Función pura `isClassBusiness(category)` en `services/words.ts`, con su prueba para cada giro. En la misma prueba de archivo: los tres campos están dentro de una condición con `isClassBusiness`, y lo que se guarda no lleva esos datos fuera de un negocio de clases |
-| R2.2 | `rolesYouCanGrant(role, classBusiness)` y `canSeeAccess(role, classBusiness)` en `services/access.ts`, con pruebas para los 4 niveles y los dos tipos de negocio |
+| R2.2 | `rolesYouCanGrant(role, classBusiness)` y `canManageAccess(role, classBusiness)` en `services/access.ts`, con pruebas para los 4 niveles y los dos tipos de negocio |
 | R2.3, R3.2 | Valores de antes y de después en el PR; `select` que muestra que solo cambió esa fila |
 | R3.1 | El diff no toca `supabase/schema.sql`. Lo revisa la revisión en frío |
