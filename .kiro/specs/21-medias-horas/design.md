@@ -25,27 +25,33 @@ Las opciones de los selectores de hora salen de una función pura nueva en `serv
   - `locations_times_order` y `professionals_times_order`: `(work_start is null) = (work_end is null)`; si hay horario, `work_end > work_start`; `(break_start is null) = (break_end is null)`; si hay descanso, `break_end > break_start` y hay horario propio (`work_start is not null`).
   - El texto `HH:MM` con ceros a la izquierda se compara bien como texto, así que `>` sirve.
   - Antes de aplicarla se comprobó que todas las filas actuales la cumplen: 18 de `settings`, 11 de `locations` y 14 de `professionals`, sin formato malo, sin horario a medias, sin orden al revés y sin descanso a medias o sin horario.
+- **Plan de la migración:**
+  - Si `add constraint` falla porque alguna fila cambió desde la comprobación, se detiene y se reporta. No se usa `not valid` y no se corrigen datos de clientes sin su visto bueno (R3.5).
+  - La vista previa usa la misma base que producción, así que las reglas entran antes del merge. El panel que hoy está en producción es compatible: ya manda `null` en "Sin descanso" (AdminDashboard.tsx:1479 y 1493) y en Sucursales y Equipo sin horario propio.
+  - El alta de clientes (skill `balam-logic-new-client`) debe escribir las horas como `HH:MM` con cero a la izquierda y `null` sin descanso. Si no lo hace, ahora la base lo rechaza con error en vez de guardarlo mal.
+  - El bloque nuevo de `schema.sql` va entre dos comentarios, `-- 21-medias-horas: inicio` y `-- 21-medias-horas: fin`, para que su prueba lea solo ese bloque.
+  - El SQL de comprobación se guarda en `supabase/pruebas/21-medias-horas.sql`. Cada caso va en su propio sub-bloque que atrapa solo `check_violation` (23514): un error de otro tipo no cuenta como "rechazado". Todo el archivo termina en un error a propósito para que se revierta.
 - **Worker:** sin cambios.
 
 ## Cómo se cumple cada requisito
 
 | Requisito | Cómo | Prueba |
 |---|---|---|
-| R1.1 | `hourOptions()` da 48 horas sin repetir; `HourSelect` las usa | `tests/hours.test.ts` |
+| R1.1 | `hourOptions()` da 48 horas sin repetir; `HourSelect` las usa y ya no quedan generadores de 24 horas | `tests/hours.test.ts` y `tests/horas-pantallas.test.ts` (lee los `.tsx`) |
 | R1.2 | `hourOptions('07:15')` en su lugar; `hourOptions('07:30')` sigue con 48; `''`, `null` y `'24:00'` no se agregan | `tests/hours.test.ts` |
-| R1.3 | `validateWorkHours` con `'apertura'` y `'entrada'` | `tests/hours.test.ts` |
+| R1.3 | `validateWorkHours` con `'apertura'` y `'entrada'`; Configuración, Sucursales y Equipo la llaman | `tests/hours.test.ts` y `tests/horas-pantallas.test.ts` |
 | R1.4 | `validateWorkHours`: descanso a medias y al revés | `tests/hours.test.ts` |
-| R1.5 | `cleanWorkHours` convierte `''` en `null` | `tests/hours.test.ts` |
+| R1.5 | `cleanWorkHours` convierte `''` en `null`; `handleSaveSettings` la llama | `tests/hours.test.ts` y `tests/horas-pantallas.test.ts` |
 | R2.1 | `effectiveSchedule` + `generateTimeSlots` con un maestro de 19:30 a 21:00 | `tests/slots.test.ts` |
-| R2.2 | `formatTime` | `tests/format.test.ts` |
-| R2.3 | `generateTimeSlots` con descanso fuera de la cuadrícula; las pruebas actuales de descanso siguen igual | `tests/slots.test.ts` |
+| R2.2 | `formatTime`, `formatSlot(…, 'en')`, `describeHours` y `format_slot_es` (ya escriben minutos) | `tests/format.test.ts` y `supabase/pruebas/21-medias-horas.sql` (`format_slot_es`) |
+| R2.3 | `generateTimeSlots` con descanso fuera de la cuadrícula, entrada dentro del descanso y descanso hasta la salida; las pruebas actuales de descanso siguen igual | `tests/slots.test.ts`, más la consulta en Supabase de horarios no múltiplos del intervalo (hoy: ninguno) |
 | R3.1 | El bloque nuevo de `schema.sql` no trae `policy`, `grant`, `revoke`, `update`, `insert` ni `delete` | `tests/horas-base.test.ts` (lee `supabase/schema.sql`) |
-| R3.2 | Las 3 reglas de formato con la expresión estricta en las 4 columnas | `tests/horas-base.test.ts`, más SQL de comprobación en Supabase |
-| R3.3 | Las 3 reglas de orden con sus condiciones | `tests/horas-base.test.ts`, más SQL de comprobación |
+| R3.2 | Las 3 reglas de formato con la expresión estricta en cada una de las 4 columnas (se revisa columna por columna) | `tests/horas-base.test.ts` y `supabase/pruebas/21-medias-horas.sql` |
+| R3.3 | Las 3 reglas de orden con sus condiciones | `tests/horas-base.test.ts` y `supabase/pruebas/21-medias-horas.sql` |
 | R3.4 | Siguen `slot_interval between 5 and 240` en `settings` y en `locations` | `tests/horas-base.test.ts` |
 | R3.5 | Sin `update`, `insert` ni `delete` en el bloque; filas iguales antes y después | `tests/horas-base.test.ts`, más conteo en Supabase |
 
-La comprobación SQL se hace en Supabase dentro de un bloque `do` que siempre termina en error a propósito (para que se revierta todo), sobre un negocio `demo-*`. Prueba "24:00", "25:00", "7:3", "", cierre antes de apertura, horario a medias, descanso a medias, descanso sin horario e intervalo 1 (deben rechazarse) y 07:30 (debe aceptarse). El resultado va en el PR.
+La comprobación SQL (`supabase/pruebas/21-medias-horas.sql`) se corre en Supabase sobre un negocio `demo-*` y se revierte toda. Prueba "24:00", "25:00", "7:3", "", cierre antes de apertura, horario a medias, descanso a medias, descanso sin horario e intervalo 1 (deben rechazarse) y 07:30 (debe aceptarse). El resultado va en el PR.
 
 ## Seguridad: qué puede salir mal
 
@@ -65,4 +71,6 @@ La comprobación SQL se hace en Supabase dentro de un bloque `do` que siempre te
 - Ocultar un horario cuando la clase no termina antes de la salida o se cruza con el descanso. Hoy se ofrece igual, y el servidor solo revisa la hora de inicio.
 - Endurecer el formato de `bookings.time_slot`: con las 3 tablas de horarios limpias, la página ya no genera horas de 24 en adelante.
 - La gráfica de horas del Resumen sigue agrupando por hora: una cita de 7:30 cuenta en "7".
+- "Hoy" se calcula con el reloj del celular y no con la hora de Ciudad de México, y `create_booking` no rechaza horas de hoy que ya pasaron. Ya era así; con medias horas pesa un poco más (la clase de 7:30 p.m. debe seguir apareciendo a las 7:10 p.m.). Puede ser otro issue.
+- Horas distintas según el día para un mismo maestro, y dos clases de 30 minutos seguidas con intervalo de 60.
 - El demo del MCP (`supabase/functions/mcp-demo`) calcula sus horarios por su cuenta y no cambia.
