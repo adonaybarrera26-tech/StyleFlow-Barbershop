@@ -1,49 +1,70 @@
 # Requisitos: servicios con etiquetas, y cosas de clases solo en estudios
 
-Issue: adonaybarrera26-tech/balam-logic#23 (este repo tiene los Issues desactivados) · Cambio chico: spec solo con requisitos.
+Issue: adonaybarrera26-tech/balam-logic#23 (este repo tiene los Issues desactivados) · Sin sprint (el backlog no tiene milestones)
 
 ## Introducción
 
-**Las etiquetas.** El formulario de Servicios tiene campos sin etiqueta: en cuanto tienen un valor ("Corte de cabello", "150", "30"), ya no se sabe qué es cada uno.
+**Etiquetas.** El formulario de Servicios tiene campos sin etiqueta: en cuanto tienen valor ("Corte de cabello", "150", "30"), ya no se sabe qué es cada uno.
 
-**Las clases.** Lo que se hizo para C.A.M.I Interlomas (secciones 18 a 21 de `schema.sql`, PRs #62 y #63) quedó a la vista de todos los giros:
-- en Servicios: "Lugares por clase", "Maestro que da la clase" y "WhatsApp de la clase";
-- en Accesos: el nivel "Maestro".
+**Clases.** Lo que se hizo para C.A.M.I Interlomas quedó a la vista de todos los giros:
+- el nivel Maestro y la cadena de accesos (sección 18, PR #59);
+- "Lugares por clase" (sección 19, PR #61);
+- "Maestro que da la clase" y "WhatsApp de la clase" (sección 20, PR #62);
+- los avisos por maestro (sección 21, PR #63).
 
-Una barbería no tiene clases ni maestros.
+Una barbería no tiene clases ni maestros: tiene barberos.
 
-**Qué es "negocio de clases".** El que tiene giro "Estudio de pole, yoga o baile", que hoy son los que dicen "clase" en vez de "cita": `nounFor(category) === 'clase'` (`services/words.ts`). Los demás giros son negocios de citas.
+**Negocio de clases.** Es el de giro "Estudio de pole, yoga o baile" (`category = 'estudio'`), el único que dice "clase" en vez de "cita": `nounFor(category) === 'clase'` en `services/words.ts`. Los demás giros son negocios de citas.
+
+**Datos comprobados en la base** (15 dic 2026, solo lectura):
+- C.A.M.I Interlomas (`cami-interlomas`) tiene `category = 'estudio'`, así que sigue viendo todo lo de clases.
+- El único negocio que no es estudio y tiene datos de clases es `demo-barberia`. En su servicio "Corte de cabello" tiene `capacity = 2` y maestro "Luis Hernández".
+  - Luis Hernández es una de sus 3 fichas de barberos de siempre (creadas el 28 nov 2026), así que la ficha se queda.
+  - No tiene `whatsapp` de servicio, ni accesos Maestro, ni chats de Telegram por maestro.
+  - Ningún otro negocio que no sea estudio tiene `capacity`, `professional_id`, `whatsapp` de servicio, accesos Maestro ni chats por maestro.
 
 ## Requisito 1: etiquetas en Servicios (todos los negocios)
 
+**Historia:** Como dueño de cualquier negocio, quiero saber qué es cada campo del formulario de Servicios.
+
 - **R1.1** El formulario de Servicios DEBERÁ mostrar arriba de cada campo una etiqueta visible, aunque el campo tenga valor:
   - en un servicio: "Nombre del servicio", "Precio (MXN)", "Duración (minutos)" (solo con agenda) y "Descripción (opcional)";
-  - en un tour: "Nombre del tour" y "Precio por adulto (MXN)".
+  - en un tour: "Nombre del tour", "Precio por adulto (MXN)", "Duración (minutos)" (solo con agenda) y "Descripción (opcional)".
 
   Cada etiqueta DEBERÁ estar ligada a su campo (`label` con `htmlFor` e `id`), para lectores de pantalla.
 
 ## Requisito 2: cosas de clases solo en negocios de clases
 
-- **R2.1** MIENTRAS el negocio no sea de clases, el formulario de Servicios NO DEBERÁ mostrar "Lugares por clase", "Maestro que da la clase" ni "WhatsApp de la clase". Al guardar, el servicio NO DEBERÁ mandar ni cambiar esos tres datos. En los negocios de clases se ven y funcionan igual que hoy.
-- **R2.2** MIENTRAS el negocio no sea de clases, Accesos NO DEBERÁ ofrecer el nivel "Maestro" al dar acceso. Si con eso alguien no tiene ningún nivel que dar (Recepción), NO DEBERÁ ver la pestaña Accesos. En los negocios de clases queda igual que hoy.
-- **R2.3** Los datos de `demo-barberia` DEBERÁN quedar como estaban antes de las cosas de clases: el servicio "Corte de cabello" sin "Lugares por clase" y sin "Maestro que da la clase" (`capacity` y `professional_id` en `null`). No se toca ningún otro negocio, solo ese servicio de ese negocio.
+**Historia:** Como dueño de una barbería, quiero que mi panel no me hable de clases ni de maestros.
+
+- **R2.1** MIENTRAS el negocio no sea de clases:
+  - el formulario de Servicios NO DEBERÁ mostrar "Lugares por clase", "Maestro que da la clase" ni "WhatsApp de la clase";
+  - las tarjetas de la lista de servicios NO DEBERÁN mostrar "N lugares", "Con <maestro>" ni "WhatsApp …";
+  - al guardar, NO DEBERÁ revisarse el WhatsApp de la clase;
+  - lo que se manda a la base NO DEBERÁ llevar `capacity`, `professional_id` ni `whatsapp`, así que esos datos no se cambian. En modo demo (sin Supabase) tampoco se pierden.
+
+  En los negocios de clases todo se ve y funciona igual que hoy.
+- **R2.2** MIENTRAS el negocio no sea de clases, Accesos NO DEBERÁ mencionar al Maestro en ningún lado:
+  - ni en los niveles que se pueden dar;
+  - ni en la lista que explica los niveles;
+  - ni en las ayudas de cada nivel ("Agrega Recepción y Maestros." pasa a "Agrega Recepción.");
+  - ni debajo del selector.
+
+  Recepción, que entonces no tiene ningún nivel que dar, DEBERÁ ver la pestaña como "Mi cuenta", sin la sección Accesos. Gerencia sigue pudiendo dar Recepción, como hoy: es una decisión, no "como estaba", porque antes de #59 solo el Dueño daba accesos. Si un negocio que no es de clases ya tuviera un acceso Maestro (hoy ninguno), se seguiría viendo en la lista con su nivel para poder quitarlo. En los negocios de clases todo queda igual que hoy.
+- **R2.3** Los datos de `demo-barberia` DEBERÁN quedar como antes de las cosas de clases: el servicio "Corte de cabello" con `capacity` y `professional_id` en `null`. Las 3 fichas de barberos se quedan. No se toca ningún otro dato ni otro negocio.
 
 ## Requisito 3: Seguridad (obligatorio)
 
-- **R3.1** El cambio NO DEBERÁ agregar, quitar ni ampliar políticas RLS, permisos (`grant`) ni funciones. Esconder campos y niveles es solo de pantalla: no le quita permisos a nadie ni le da de más.
-- **R3.2** La corrección de datos de R2.3 DEBERÁ ser un `update` con `where` por el `id` de ese servicio y por el `business_id` de `demo-barberia`. Antes se guardan los valores que tenía, para poder regresarlos, y se anotan en el PR.
+**Historia:** Como Balam Logic, quiero que este arreglo no abra ni cierre permisos a nadie.
+
+- **R3.1** El cambio NO DEBERÁ agregar, quitar ni ampliar políticas RLS, permisos (`grant`) ni funciones, y NO DEBERÁ tocar `supabase/schema.sql`. Esconder campos y niveles es solo de pantalla.
+- **R3.2** La corrección de R2.3 DEBERÁ:
+  - ser un solo `update` con `where id = <id de Corte de cabello> and business_id = <id de demo-barberia>`;
+  - correrse con el conector de Supabase, no en `schema.sql`;
+  - guardarse antes los valores que tenía (`capacity = 2` y el `professional_id` de Luis Hernández) en el PR, para poder regresarlos;
+  - comprobarse después con un `select` que solo cambió esa fila.
 
 ## Fuera de alcance
 
-- **Servidor:** no se cambia. Un dueño de barbería que llame directo a la API todavía podría crear un acceso "Maestro" o un cupo por clase. No le da permisos de más a nadie, así que se queda así.
-- **Otros formularios:** solo se trabaja el de Servicios. Si otros formularios tienen el mismo problema de etiquetas, irá en otro issue.
-
-## Cómo se prueba
-
-| Requisito | Prueba |
-|---|---|
-| R1.1 | `tests/servicios-etiquetas.test.ts` lee `AdminDashboard.tsx`: cada campo del formulario tiene su `label htmlFor` con el texto pedido y su `id` |
-| R2.1 | Función pura `isClassBusiness(category)` en `services/words.ts`, con su prueba para cada giro. En la misma prueba de archivo: los tres campos están dentro de una condición con `isClassBusiness`, y lo que se guarda no lleva esos datos fuera de un negocio de clases |
-| R2.2 | `rolesYouCanGrant(role, classBusiness)` y `canManageAccess(role, classBusiness)` en `services/access.ts`, con pruebas para los 4 niveles y los dos tipos de negocio |
-| R2.3, R3.2 | Valores de antes y de después en el PR; `select` que muestra que solo cambió esa fila |
-| R3.1 | El diff no toca `supabase/schema.sql`. Lo revisa la revisión en frío |
+- **Servidor.** No se cambia. Por la API, en cualquier negocio, Dueño, Gerencia y Recepción pueden dar el nivel Maestro (`can_grant_role`, sección 18). La invitación de un Maestro nuevo crea una ficha de Equipo, que se ve en la página de reservas. Esto ya existe hoy y no es un permiso nuevo: el arreglo solo deja de ofrecerlo en pantalla fuera de los estudios.
+- **Otros formularios.** Si otros formularios tienen el mismo problema de etiquetas, irán en otro issue.
