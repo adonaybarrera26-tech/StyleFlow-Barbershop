@@ -2,7 +2,7 @@
 
 Cada tarea empieza con su prueba (que debe fallar), sigue con el código mínimo para que pase y termina con un commit.
 
-- [ ] 1. Opciones de hora cada media hora
+- [x] 1. Opciones de hora cada media hora
   - Prueba en `tests/hours.test.ts`:
     - `test('R1.1 — …')`: 48 opciones sin repetir, primera 00:00, última 23:30, 07:30 y 19:30 incluidas, en orden
     - `test('R1.2 — …')`: 07:15 entra entre 07:00 y 07:30; 07:30 no se repite; `''`, `null` y `'24:00'` no se agregan
@@ -10,7 +10,7 @@ Cada tarea empieza con su prueba (que debe fallar), sigue con el código mínimo
   - Código: `hourOptions` en `services/hours.ts`; `HourSelect` la usa; la Configuración usa `HourSelect`
   - _Requisitos: R1.1, R1.2_
 
-- [ ] 2. Validar y limpiar las horas en las tres pantallas
+- [x] 2. Validar y limpiar las horas en las tres pantallas
   - Prueba en `tests/hours.test.ts`:
     - `test('R1.3 — …')`: cierre igual o antes que apertura con `'apertura'` y salida antes que entrada con `'entrada'` dan cada uno su mensaje
     - `test('R1.4 — …')`: descanso a medias y descanso al revés dan sus dos mensajes; un horario válido de 7:30 a.m. a 9:00 p.m. da `''`
@@ -19,7 +19,7 @@ Cada tarea empieza con su prueba (que debe fallar), sigue con el código mínimo
   - Código: `validateWorkHours` y `cleanWorkHours` en `services/hours.ts`; las usan `handleSaveSettings`, Sucursales y Equipo
   - _Requisitos: R1.3, R1.4, R1.5_
 
-- [ ] 3. Horarios y textos a la media hora
+- [x] 3. Horarios y textos a la media hora
   - Pruebas en `tests/slots.test.ts`:
     - `test('R2.1 — …')`: maestro de 19:30 a 21:00 con intervalo 60 → 19:30 y 20:30
     - `test('R2.3 — …')`: entrada 07:30, descanso de 14:00 a 15:00, salida 17:00, intervalo 60 → 07:30 … 13:30, 15:00, 16:00; entrada 07:30 con descanso de 07:00 a 08:00 → empieza en 08:00; descanso que termina en la salida → nada después
@@ -28,7 +28,7 @@ Cada tarea empieza con su prueba (que debe fallar), sigue con el código mínimo
   - Código: en `generateTimeSlots`, seguir desde el fin del descanso
   - _Requisitos: R2.1, R2.2, R2.3_
 
-- [ ] 4. Seguridad en la base
+- [x] 4. Seguridad en la base
   - Prueba en `tests/horas-base.test.ts` (lee `supabase/schema.sql`):
     - `test('R3.2 — …')`: las reglas de formato de las 3 tablas usan la expresión estricta en sus 4 columnas
     - `test('R3.3 — …')`: las reglas de orden tienen todas sus condiciones
