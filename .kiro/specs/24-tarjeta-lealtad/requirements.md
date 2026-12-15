@@ -24,7 +24,12 @@ Es un **extra por negocio**: solo lo tiene el negocio donde Balam Logic lo activ
 - **Cuenta toda cita que ya pasó**, esté confirmada o no, porque Cami no confirma sus citas.
   - Riesgo aceptado: alguien podría apartar clases y no ir, solo para juntar sellos.
   - Cómo se controla: el premio se entrega en persona. Al entregarlo, el panel enseña las fechas de las clases que cuentan, para que Recepción las revise. Si alguien no llegó a una clase, Recepción borra esa cita y deja de contar.
-- **El celular es la tarjeta.** Quien conozca un celular puede ver cuántos sellos lleva, del 0 a la meta. Es lo mismo que pasa hoy en "Mis reservas", donde con el celular se ven las citas próximas.
+- **El celular es la tarjeta.** Quien conozca un celular puede ver en "Mis reservas" cuántos sellos lleva, del 0 a la meta. Riesgo aceptado, pero con más de lo que hoy se ve (hoy, un celular sin citas próximas no revela nada). Con la tarjeta, quien conozca el celular sabe:
+  - que ese celular ha ido al negocio desde que se activó la tarjeta;
+  - cuántas clases lleva en su tarjeta;
+  - qué días fue, si consulta cada día.
+
+  No ve nombres, fechas ni citas.
 
 Palabras que usa esta spec:
 - **Sello:** una cita que ya pasó, desde el día en que se activó la tarjeta. Ya pasó si su fecha es anterior a hoy en hora de Ciudad de México.
@@ -32,7 +37,8 @@ Palabras que usa esta spec:
   - Se suman las citas de todas las sucursales.
   - Un celular compartido por dos personas es una sola tarjeta.
 - **Canje:** cuando se entrega un premio. Gasta tantos sellos como la meta que había ese día.
-- **Sellos de la tarjeta:** sellos ganados menos sellos gastados en canjes, y nunca menos de 0.
+- **Sellos de la tarjeta:** sellos ganados menos sellos gastados en canjes, y nunca menos de 0. Solo cuentan los canjes hechos desde el día de activación, así que al volver a activar una tarjeta, empieza de cero.
+- **Idioma:** la tarjeta solo está en español. En un negocio con inglés se ve en español.
 
 ## Requisito 1: el extra se activa por negocio
 
@@ -56,12 +62,12 @@ Palabras que usa esta spec:
 
 ### Criterios de aceptación
 
-- **R2.1** CUANDO la alumna busque sus citas en "Mis reservas" con su celular, la página DEBERÁ mostrar su tarjeta: una fila de círculos (tantos como la meta, en renglones de 10) con los sellos marcados, y el texto:
+- **R2.1** CUANDO la alumna busque sus citas en "Mis reservas" con su celular, la página DEBERÁ mostrar su tarjeta, también si no tiene citas próximas: una fila de círculos (tantos como la meta, en renglones de 10) con los sellos marcados, y el texto:
   - con 7 de 10: "Tarjeta de lealtad: llevas 7 de 10 clases · Te faltan 3 para: 1 clase gratis";
   - con 1 de 10: "Tarjeta de lealtad: llevas 1 de 10 clases · Te faltan 9 para: 1 clase gratis";
   - con 9 de 10: "Tarjeta de lealtad: llevas 9 de 10 clases · Te falta 1 para: 1 clase gratis".
 
-  En un negocio de citas dice "citas" en vez de "clases" (`w()`). Con inglés usa `tr()`, como el resto de la página.
+  En un negocio de citas dice "citas" en vez de "clases" (`w()`).
 - **R2.2** SI ya juntó la meta, ENTONCES DEBERÁ mostrar los círculos llenos y "¡Ya tienes tu premio: 1 clase gratis! Pídelo en tu próxima visita.".
 - **R2.3** SI ese celular todavía no tiene sellos, ENTONCES DEBERÁ mostrar "Tarjeta de lealtad: cada 10 clases te regalamos 1 clase gratis.".
 - **R2.4** DONDE el negocio tenga la tarjeta activada, la portada DEBERÁ mostrar una tarjeta corta, con un enlace a "Mis reservas": "Tarjeta de lealtad: cada 10 clases te regalamos 1 clase gratis. Consulta tu avance en Mis reservas.".
@@ -81,12 +87,13 @@ Palabras que usa esta spec:
   - la marca "Premio listo";
   - el botón "Entregar premio";
   - un botón de WhatsApp con el mensaje "¡Hola <primer nombre>! Ya completaste tu tarjeta de lealtad en <negocio>: tu premio es 1 clase gratis. Pídelo en tu próxima visita."
-- **R3.3** CUANDO toquen "Entregar premio", el panel DEBERÁ pedir confirmación y enseñar las fechas y horas de las clases que cuentan para ese premio (las más recientes, tantas como la meta). CUANDO Dueño, Gerencia o Recepción confirme, el sistema DEBERÁ guardar el canje con la meta de ese día como sellos gastados, y los sellos del cliente DEBERÁN bajar en esa cantidad.
+- **R3.3** CUANDO toquen "Entregar premio", el panel DEBERÁ pedir confirmación y enseñar las fechas y horas de las clases que cuentan para ese premio (las más recientes, tantas como la meta), con la nota: "Si no vino a alguna, bórrala en Citas con «Cancelar cita» y no le mandes el aviso de cancelación.". CUANDO Dueño, Gerencia o Recepción confirme, el sistema DEBERÁ guardar el canje con la meta de ese día como sellos gastados, y los sellos del cliente DEBERÁN bajar en esa cantidad.
 - **R3.4** SI el cliente no tiene la meta completa, ENTONCES el servidor DEBERÁ rechazar el canje con "Todavía no completa su tarjeta." sin guardar nada, aunque la llamada no venga del panel.
 - **R3.5** CUANDO Dueño o Gerencia deshaga un canje del mismo día ("Deshacer"), el sistema DEBERÁ borrarlo y los sellos DEBERÁN volver.
 - **R3.6** En el panel, el Maestro NO DEBERÁ ver los sellos ni entregar premios: hoy no ve Clientes. (Fuera del panel, como cualquier persona, solo vería en "Mis reservas" los sellos de un celular que conozca: R5.3.)
 - **R3.7** Los sellos que ve el panel y los que cuenta el servidor al canjear DEBERÁN salir de la misma cuenta en la base. Así el panel no dice "Premio listo" cuando el servidor diría que no.
-- **R3.8** SI Recepción borra citas que ya contaron para un premio entregado, ENTONCES los sellos de la tarjeta DEBERÁN mostrarse en 0, y las clases nuevas DEBERÁN cubrir primero lo que falta.
+- **R3.8** SI Recepción borra citas que ya contaron para un premio entregado, ENTONCES los sellos de la tarjeta DEBERÁN mostrarse en 0, en el panel y en "Mis reservas", y las clases nuevas DEBERÁN cubrir primero lo que falta.
+- **R3.9** SI no se pueden leer los sellos, ENTONCES Citas y Clientes DEBERÁN mostrarse igual, sin la tarjeta: ni "0 de 10" ni el filtro. El Maestro no los pide.
 
 ## Requisito 4: Configuración
 
@@ -94,7 +101,7 @@ Palabras que usa esta spec:
 
 ### Criterios de aceptación
 
-- **R4.1** DONDE el negocio tenga la tarjeta activada, Configuración DEBERÁ dejar a Dueño y Gerencia cambiar:
+- **R4.1** DONDE el negocio tenga la tarjeta activada y plan Completa, Configuración DEBERÁ dejar a Dueño y Gerencia cambiar:
   - la meta, de 3 a 50 sellos;
   - el premio, un texto de 3 a 80 caracteres, por ejemplo "1 clase gratis".
 - **R4.2** CUANDO cambie la meta, los canjes de antes NO DEBERÁN cambiar: cada uno gastó la meta de su día. Desde ahí se usa la meta nueva.

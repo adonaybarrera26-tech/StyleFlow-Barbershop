@@ -22,13 +22,13 @@ Cada tarea empieza con su prueba (que debe fallar), sigue con el código mínimo
 - [ ] 2. Lógica de la tarjeta
   - Pruebas en `tests/lealtad.test.ts`:
     - `loyaltyProgress`: 0, 1, 7, 9, 10 y 13 de 10; meta 50 en 5 renglones;
-    - `loyaltyLine`: los textos exactos de R2.1 a R2.3, "Te faltan" y "Te falta", "clases" y "citas", y en inglés;
+    - `loyaltyLine`: los textos exactos de R2.1 a R2.3, "Te faltan" y "Te falta", "clases" y "citas";
     - `buildLoyaltyWhatsApp` con el primer nombre;
     - `isRedemptionUndoable`: hoy sí, ayer no, y de noche en Ciudad de México;
     - `loyaltyErrorMessage`;
-    - `customersWithStamps`: por los 10 dígitos, y 0 si el celular no viene en los saldos.
+    - `customersWithStamps`: por los 10 dígitos; 0 si el celular no viene en los saldos; sin sellos si los saldos son `null` (R3.9).
   - Código: `services/loyalty.ts` y tipos.
-  - _Requisitos: R2.1, R2.2, R2.3, R3.1, R3.2, R3.5_
+  - _Requisitos: R2.1, R2.2, R2.3, R3.1, R3.2, R3.5, R3.9_
 
 - [ ] 3. Datos
   - Pruebas en `tests/lealtad.test.ts`:
@@ -41,24 +41,48 @@ Cada tarea empieza con su prueba (que debe fallar), sigue con el código mínimo
 - [ ] 4. Pantallas
   - Pruebas en `tests/lealtad-pantallas.test.ts` (leen los `.tsx`):
     - Home (solo con agenda), "Mis reservas", Clientes y Configuración solo pintan la tarjeta con programa activo;
-    - en "Mis reservas", un error de `getMyLoyalty` no esconde las citas;
-    - "Entregar premio" pide confirmación con `getLoyaltyDates`;
+    - en "Mis reservas", un error de `getMyLoyalty` no esconde las citas, y la tarjeta sale también sin citas próximas;
+    - en el panel, la tarjeta se carga en un efecto aparte, fuera del `try` de `loadData`, con `.catch` y sin el Maestro (R3.9);
+    - Configuración muestra la tarjeta solo con `hasAgenda`;
+    - "Entregar premio" pide confirmación con `getLoyaltyDates` y la nota de R3.3;
     - "Deshacer" solo para Dueño y Gerencia;
     - el Excel lleva "Sellos" solo con tarjeta;
     - Configuración con meta y premio solo para Dueño y Gerencia.
   - Código: `Home.tsx`, `MyBookingsPage.tsx`, `AdminCustomers.tsx` y `AdminDashboard.tsx`.
-  - _Requisitos: R1.1, R2.1, R2.4, R2.5, R3.1, R3.2, R3.3, R3.5, R3.6, R4.1_
+  - _Requisitos: R1.1, R2.1, R2.4, R2.5, R3.1, R3.2, R3.3, R3.5, R3.6, R3.9, R4.1_
 
 - [ ] 5. README
-  - Sección nueva "Extras por negocio": qué es la tarjeta de lealtad, el SQL para activarla con `returning`, cómo desactivarla y la advertencia de que cuenta desde el día de activación.
+  - Sección nueva "Extras por negocio": qué es la tarjeta de lealtad, el SQL para activarla, desactivarla y volver a activarla (todos con `returning`), y la advertencia de que cuenta desde el día de activación.
   - _Requisitos: R1.3_
 
 - [ ] 6. Cierre
   - `npm run checar` en verde (o CI, si en la sesión no se pueden instalar paquetes).
   - PR con la plantilla, el resultado del SQL y los asesores, y la revisión en frío.
-  - En la vista previa:
-    - `demo-barberia` no muestra nada de la tarjeta;
-    - se activa en `demo-pole` (estudio, demo) con el paso del README, y ahí se revisan la portada, "Mis reservas", Clientes y Configuración, entregando y deshaciendo un premio con citas de prueba de `demo-pole`;
-    - al terminar, se desactiva en `demo-pole`.
+  - En la vista previa, solo con negocios demo, con este SQL (siempre con `where` por `slug`). Las citas de prueba van directo con SQL porque `create_booking` no acepta fechas pasadas.
+    ```sql
+    -- 1. Activar en demo-pole (meta 3, cuenta desde hace 7 días) y en demo-pole-basica (para R1.1)
+    insert into public.loyalty_programs (business_id, enabled, goal, reward, starts_on)
+    select id, true, 3, '1 clase gratis', (now() at time zone 'America/Mexico_City')::date - 7
+    from public.businesses where slug in ('demo-pole', 'demo-pole-basica')
+    returning business_id;
+    -- 2. 3 citas pasadas de prueba en demo-pole
+    insert into public.bookings (business_id, customer_name, customer_phone, booking_date, time_slot)
+    select b.id, 'Prueba Lealtad', '5500002424', (now() at time zone 'America/Mexico_City')::date - d, '10:00'
+    from public.businesses b, generate_series(1, 3) d where b.slug = 'demo-pole'
+    returning id;
+    ```
+    - Qué se revisa:
+      - en `demo-pole`: la portada, "Mis reservas" con `5500002424` (3 de 3), Clientes ("Premio listo"), entregar y deshacer el premio, y Configuración;
+      - en `demo-pole-basica` y en `demo-barberia`: nada de la tarjeta.
+    - Limpieza al terminar:
+    ```sql
+    delete from public.loyalty_redemptions where phone_key = '5500002424'
+      and business_id = (select id from public.businesses where slug = 'demo-pole');
+    delete from public.bookings where customer_phone = '5500002424' and customer_name = 'Prueba Lealtad'
+      and business_id = (select id from public.businesses where slug = 'demo-pole');
+    delete from public.loyalty_programs
+      where business_id in (select id from public.businesses where slug in ('demo-pole', 'demo-pole-basica'));
+    ```
+    El `delete` de canjes lo corre Balam Logic con el conector, que no pasa por la política del día.
   - En `cami-interlomas` no se cambia nada antes del merge.
   - Después de que el usuario una el PR: activar `cami-interlomas` con el paso del README y anotar en el PR la fila que regresa (R1.3).
