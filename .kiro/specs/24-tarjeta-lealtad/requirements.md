@@ -6,17 +6,33 @@ Issue: adonaybarrera26-tech/balam-logic#24 (este repo tiene los Issues desactiva
 
 Violeta, dueña de C.A.M.I Interlomas, quiere un sistema de fidelidad. Se eligió la forma más fácil de entender y de operar: una **tarjeta de sellos**.
 
-- **Cómo se ganan:** cada cita que ya pasó es un sello, y se cuentan solas por celular. En un estudio la app dice "clase", así que una clase que ya pasó es un sello. Nadie tiene que marcar nada.
+- **Cómo se ganan:** cada clase que ya pasó es un sello, y se cuentan solas por celular. Nadie tiene que marcar nada.
 - **El premio:** al juntar la meta (por ejemplo, 10), la alumna se gana el premio (por ejemplo, "1 clase gratis").
 - **Quién la ve:** la alumna ve su avance en "Mis reservas", y el equipo lo ve en Clientes.
-- **Cómo se canjea:** al entregar el premio en el negocio, el equipo lo marca en el panel y la tarjeta vuelve a empezar.
+- **Cómo se canjea:** el premio se entrega en persona. El equipo lo marca en el panel y la tarjeta vuelve a empezar.
 
-Es un **extra por negocio**: solo lo tiene el negocio donde Balam Logic lo activa. Por ahora solo cami-interlomas. Los demás negocios y las demos no ven ningún cambio.
+Es un **extra por negocio**: solo lo tiene el negocio donde Balam Logic lo activa. Por ahora es solo cami-interlomas. Los demás negocios no ven ningún cambio.
+
+**Datos comprobados en la base** (15 dic 2026, solo lectura):
+- El slug `cami-interlomas` existe, con giro estudio y plan Completa.
+- Cami tiene 8 citas, 4 de ellas ya pasadas, con un máximo de 2 por celular.
+- Las 8 están en "pendiente": Cami no usa "Confirmar".
+- El negocio con más citas tiene 45.
+
+**Decisiones** (tomadas para que sea fácil):
+- **Cuenta desde que se activa.** La tarjeta empieza en cero el día que se activa. Las clases de antes no cuentan, para que no salgan premios de golpe.
+- **Cuenta toda cita que ya pasó**, esté confirmada o no, porque Cami no confirma sus citas.
+  - Riesgo aceptado: alguien podría apartar clases y no ir, solo para juntar sellos.
+  - Cómo se controla: el premio se entrega en persona. Al entregarlo, el panel enseña las fechas de las clases que cuentan, para que Recepción las revise. Si alguien no llegó a una clase, Recepción borra esa cita y deja de contar.
+- **El celular es la tarjeta.** Quien conozca un celular puede ver cuántos sellos lleva, del 0 a la meta. Es lo mismo que pasa hoy en "Mis reservas", donde con el celular se ven las citas próximas.
 
 Palabras que usa esta spec:
-- **Sello:** una cita que ya pasó. Su fecha es anterior a hoy en hora de Ciudad de México, igual que "citas que ya pasaron" en Clientes.
+- **Sello:** una cita que ya pasó, desde el día en que se activó la tarjeta. Ya pasó si su fecha es anterior a hoy en hora de Ciudad de México.
+  - Una cita con varios servicios es 1 sello.
+  - Se suman las citas de todas las sucursales.
+  - Un celular compartido por dos personas es una sola tarjeta.
 - **Canje:** cuando se entrega un premio. Gasta tantos sellos como la meta que había ese día.
-- **Sellos de la tarjeta:** sellos ganados menos sellos gastados en canjes.
+- **Sellos de la tarjeta:** sellos ganados menos sellos gastados en canjes, y nunca menos de 0.
 
 ## Requisito 1: el extra se activa por negocio
 
@@ -24,9 +40,15 @@ Palabras que usa esta spec:
 
 ### Criterios de aceptación
 
-- **R1.1** MIENTRAS un negocio no tenga la tarjeta activada, la app NO DEBERÁ mostrar nada de la tarjeta: ni en la portada, ni en "Mis reservas", ni en Clientes, ni en Configuración.
-- **R1.2** La tarjeta DEBERÁ activarse o desactivarse solo desde la base, por Balam Logic. Nadie del panel del negocio DEBERÁ poder activarla ni desactivarla, ni con una llamada directa a la API.
-- **R1.3** CUANDO se aplique este cambio, la tarjeta DEBERÁ quedar activada para cami-interlomas con meta de 10 sellos y premio "1 clase gratis". Violeta puede cambiar los dos en Configuración (R4.1).
+- **R1.1** MIENTRAS un negocio no tenga la tarjeta activada, o tenga plan Básica (sin agenda), la app NO DEBERÁ mostrar nada de la tarjeta: ni en la portada, ni en "Mis reservas", ni en Clientes, ni en Configuración.
+- **R1.2** La tarjeta DEBERÁ activarse o desactivarse solo desde la base, por Balam Logic. Nadie del panel del negocio DEBERÁ poder activarla, desactivarla ni cambiar desde qué día cuenta, ni con una llamada directa a la API.
+- **R1.3** CUANDO el usuario una el PR, Balam Logic DEBERÁ activar la tarjeta para cami-interlomas:
+  - meta de 10 sellos;
+  - premio "1 clase gratis";
+  - cuenta desde ese día.
+
+  Violeta puede cambiar la meta y el premio en Configuración (R4.1).
+- **R1.4** Solo DEBERÁN contar las citas con fecha igual o posterior al día en que se activó la tarjeta.
 
 ## Requisito 2: la alumna ve su tarjeta
 
@@ -34,10 +56,16 @@ Palabras que usa esta spec:
 
 ### Criterios de aceptación
 
-- **R2.1** CUANDO la alumna busque sus citas en "Mis reservas" con su celular, la página DEBERÁ mostrar su tarjeta: "Tarjeta de lealtad: llevas 7 de 10 · Te faltan 3 para: 1 clase gratis". Arriba, una fila de 10 círculos con 7 marcados. Se dice "1 sello" o "2 sellos" según el número, y "clase" o "cita" según el negocio (`w()`).
-- **R2.2** SI ya juntó la meta o más, ENTONCES DEBERÁ mostrar "¡Ya tienes tu premio: 1 clase gratis! Pídelo en tu próxima visita.".
+- **R2.1** CUANDO la alumna busque sus citas en "Mis reservas" con su celular, la página DEBERÁ mostrar su tarjeta: una fila de círculos (tantos como la meta, en renglones de 10) con los sellos marcados, y el texto:
+  - con 7 de 10: "Tarjeta de lealtad: llevas 7 de 10 clases · Te faltan 3 para: 1 clase gratis";
+  - con 1 de 10: "Tarjeta de lealtad: llevas 1 de 10 clases · Te faltan 9 para: 1 clase gratis";
+  - con 9 de 10: "Tarjeta de lealtad: llevas 9 de 10 clases · Te falta 1 para: 1 clase gratis".
+
+  En un negocio de citas dice "citas" en vez de "clases" (`w()`). Con inglés usa `tr()`, como el resto de la página.
+- **R2.2** SI ya juntó la meta, ENTONCES DEBERÁ mostrar los círculos llenos y "¡Ya tienes tu premio: 1 clase gratis! Pídelo en tu próxima visita.".
 - **R2.3** SI ese celular todavía no tiene sellos, ENTONCES DEBERÁ mostrar "Tarjeta de lealtad: cada 10 clases te regalamos 1 clase gratis.".
-- **R2.4** DONDE el negocio tenga la tarjeta activada, la portada DEBERÁ mostrar una tarjeta corta: "Tarjeta de lealtad: cada 10 clases te regalamos 1 clase gratis. Consulta tu avance en Mis reservas.", con un enlace a "Mis reservas".
+- **R2.4** DONDE el negocio tenga la tarjeta activada, la portada DEBERÁ mostrar una tarjeta corta, con un enlace a "Mis reservas": "Tarjeta de lealtad: cada 10 clases te regalamos 1 clase gratis. Consulta tu avance en Mis reservas.".
+- **R2.5** SI no se puede leer la tarjeta (sin internet, error del servidor), ENTONCES "Mis reservas" DEBERÁ seguir mostrando las citas, sin la tarjeta y sin mensaje de error.
 
 ## Requisito 3: el equipo ve y entrega premios
 
@@ -45,15 +73,20 @@ Palabras que usa esta spec:
 
 ### Criterios de aceptación
 
-- **R3.1** DONDE el negocio tenga la tarjeta activada, la pestaña Clientes DEBERÁ mostrar en cada cliente sus sellos ("7 de 10"). Y DEBERÁ tener un filtro "Con premio listo" para los clientes que ya juntaron la meta.
+- **R3.1** DONDE el negocio tenga la tarjeta activada, la pestaña Clientes DEBERÁ:
+  - mostrar en cada cliente sus sellos ("7 de 10"), con el número que da el servidor (R3.7);
+  - tener un filtro "Con premio listo" para los clientes que ya juntaron la meta;
+  - agregar la columna "Sellos" al Excel de Clientes.
 - **R3.2** CUANDO un cliente tenga la meta o más, Clientes DEBERÁ mostrarle:
   - la marca "Premio listo";
   - el botón "Entregar premio";
-  - un botón de WhatsApp con el mensaje "¡Hola <nombre>! Ya completaste tu tarjeta de lealtad en <negocio>: tu premio es 1 clase gratis. Pídelo en tu próxima visita."
-- **R3.3** CUANDO Dueño, Gerencia o Recepción toque "Entregar premio" y lo confirme, el sistema DEBERÁ guardar el canje con la meta de ese día como sellos gastados. Los sellos del cliente DEBERÁN bajar en esa cantidad.
+  - un botón de WhatsApp con el mensaje "¡Hola <primer nombre>! Ya completaste tu tarjeta de lealtad en <negocio>: tu premio es 1 clase gratis. Pídelo en tu próxima visita."
+- **R3.3** CUANDO toquen "Entregar premio", el panel DEBERÁ pedir confirmación y enseñar las fechas y horas de las clases que cuentan para ese premio (las más recientes, tantas como la meta). CUANDO Dueño, Gerencia o Recepción confirme, el sistema DEBERÁ guardar el canje con la meta de ese día como sellos gastados, y los sellos del cliente DEBERÁN bajar en esa cantidad.
 - **R3.4** SI el cliente no tiene la meta completa, ENTONCES el servidor DEBERÁ rechazar el canje con "Todavía no completa su tarjeta." sin guardar nada, aunque la llamada no venga del panel.
 - **R3.5** CUANDO Dueño o Gerencia deshaga un canje del mismo día ("Deshacer"), el sistema DEBERÁ borrarlo y los sellos DEBERÁN volver.
-- **R3.6** El Maestro NO DEBERÁ ver los sellos ni entregar premios: hoy no ve Clientes.
+- **R3.6** En el panel, el Maestro NO DEBERÁ ver los sellos ni entregar premios: hoy no ve Clientes. (Fuera del panel, como cualquier persona, solo vería en "Mis reservas" los sellos de un celular que conozca: R5.3.)
+- **R3.7** Los sellos que ve el panel y los que cuenta el servidor al canjear DEBERÁN salir de la misma cuenta en la base. Así el panel no dice "Premio listo" cuando el servidor diría que no.
+- **R3.8** SI Recepción borra citas que ya contaron para un premio entregado, ENTONCES los sellos de la tarjeta DEBERÁN mostrarse en 0, y las clases nuevas DEBERÁN cubrir primero lo que falta.
 
 ## Requisito 4: Configuración
 
@@ -73,14 +106,28 @@ Palabras que usa esta spec:
 ### Criterios de aceptación
 
 - **R5.1** Las tablas nuevas DEBERÁN tener RLS:
-  - **La tarjeta del negocio** (meta y premio): la leen solo los admins de ese negocio, y la ven las demás personas a través de las funciones de R5.3. La cambian solo Dueño y Gerencia de ese negocio, y solo la meta y el premio.
-  - **Los canjes:** los leen y crean Dueño, Gerencia y Recepción de ese negocio, y los borran Dueño y Gerencia. Nadie de otro negocio puede hacer nada.
-- **R5.2** Un canje DEBERÁ guardar solo los últimos 10 dígitos del celular, cuándo se hizo, cuántos sellos gastó y quién lo hizo. NO DEBERÁ guardar nombres ni otros datos.
-- **R5.3** Las funciones públicas DEBERÁN dar solo lo necesario:
-  - `get_loyalty_program(negocio)`: la meta y el premio, si la tarjeta está activa;
-  - `get_my_loyalty(negocio, celular)`: además, solo el número de sellos de ese celular.
+  - **La tarjeta del negocio** (meta, premio, desde qué día cuenta):
+    - la leen solo los admins de ese negocio; las demás personas la ven a través de las funciones de R5.3;
+    - la cambian solo Dueño y Gerencia de ese negocio, y solo la meta y el premio.
+  - **Los canjes:**
+    - los leen Dueño, Gerencia y Recepción de ese negocio;
+    - se crean solo con la función de canje (R3.4);
+    - los borran Dueño y Gerencia, solo si son de hoy.
 
-  Ninguna DEBERÁ regresar nombres, fechas ni citas.
-- **R5.4** SI llega una meta fuera de 3–50, un premio fuera de 3–80 caracteres, o un celular de canje que no son 10 dígitos, ENTONCES la base DEBERÁ rechazarlo sin guardar nada.
+  Nadie de otro negocio DEBERÁ poder hacer nada.
+- **R5.2** Un canje DEBERÁ guardar solo:
+  - los últimos 10 dígitos del celular;
+  - cuándo se hizo;
+  - cuántos sellos gastó;
+  - quién lo hizo.
+
+  NO DEBERÁ guardar nombres ni otros datos.
+- **R5.3** Las funciones públicas DEBERÁN dar solo lo necesario:
+  - `get_loyalty_program(negocio)`: la meta y el premio, si la tarjeta está activa y el plan es Completa;
+  - `get_my_loyalty(negocio, celular)`: además, los sellos de ese celular, como máximo la meta.
+
+  Ninguna DEBERÁ regresar nombres, fechas ni citas. Las fechas de R3.3 solo las da una función para Dueño, Gerencia y Recepción.
+- **R5.4** SI llega una meta fuera de 3–50, un premio fuera de 3–80 caracteres o un celular de canje que no sea de 10 dígitos, ENTONCES la base DEBERÁ rechazarlo sin guardar nada.
 - **R5.5** El servidor DEBERÁ contar los sellos él mismo al canjear (R3.4), con un candado por negocio y celular, para que dos canjes al mismo tiempo no gasten más sellos de los que hay.
-- **R5.6** SI se intenta deshacer un canje de otro día, ENTONCES el servidor DEBERÁ rechazarlo sin borrar nada.
+- **R5.6** SI se intenta deshacer un canje de otro día, ENTONCES la base DEBERÁ rechazarlo sin borrar nada. Esto NO DEBERÁ impedir que Balam Logic borre un negocio completo.
+- **R5.7** MIENTRAS haya tarjetas activas, la app NO DEBERÁ borrar sola las citas pasadas, porque son los sellos.
