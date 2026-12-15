@@ -16,6 +16,33 @@ export const isClassBusiness = (category: string | null | undefined): boolean =>
 // lo que la base rechazaría. Días: 0 = domingo … 6 = sábado, como en JavaScript y en Postgres.
 // ---------------------------------------------------------------
 
+// "AAAA-MM-DD" más (o menos) días, sin pasar por la zona horaria del celular
+export const addDaysKey = (dateKey: string, days: number): string => {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d + days));
+  return date.toISOString().slice(0, 10);
+};
+
+// Las próximas fechas (desde hoy) que caen en el día de una clase fija y todavía no llegan, para cancelar una (R4.2)
+export const nextClassDates = (classTime: ClassTime, now: MexicoNow, count: number): string[] => {
+  const dates: string[] = [];
+  for (let i = 0; dates.length < count && i < 7 * count + 7; i++) {
+    const key = addDaysKey(now.todayKey, i);
+    if (weekdayOf(key) === classTime.weekday && isUpcoming(key, classTime.timeSlot, now)) dates.push(key);
+  }
+  return dates;
+};
+
+// Fechas canceladas próximas de una clase fija (R3.1, R4.6), en orden
+export const upcomingCancellations = (
+  classTime: ClassTime,
+  cancellations: ClassCancellation[],
+  now: MexicoNow
+): ClassCancellation[] =>
+  cancellations
+    .filter(x => x.classTimeId === classTime.id && isUpcoming(x.classDate, classTime.timeSlot, now))
+    .sort((a, b) => a.classDate.localeCompare(b.classDate));
+
 // Fecha y minutos de ahora en Ciudad de México (todayKey "AAAA-MM-DD")
 export interface MexicoNow {
   todayKey: string;

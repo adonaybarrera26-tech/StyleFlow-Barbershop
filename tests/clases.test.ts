@@ -4,6 +4,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   weekdayOf,
+  addDaysKey,
+  nextClassDates,
+  upcomingCancellations,
   hasFixedTimes,
   classLocationOf,
   classSlotsFor,
@@ -427,4 +430,25 @@ test('R1.1 — canSeeClassesTab: solo negocios de clases con plan Completa, y no
   }
   assert.equal(canSeeClassesTab('teacher', 'completa', true), false);
   assert.equal(canSeeClassesTab(null, 'completa', true), false);
+});
+
+test('R4.4 — addDaysKey suma y resta días sin la zona del celular', () => {
+  assert.equal(addDaysKey('2026-12-15', -60), '2026-10-16');
+  assert.equal(addDaysKey('2026-12-31', 1), '2027-01-01');
+  assert.equal(addDaysKey('2028-03-01', -1), '2028-02-29');
+});
+
+test('R4.2, R4.6 — nextClassDates y upcomingCancellations solo dan fechas próximas de su día', () => {
+  const lunes: ClassTime = { id: 'ct1', serviceId: 's1', weekday: 1, timeSlot: '07:00', professionalId: 'p1' };
+  // Lunes 21 de diciembre a las 8:00: la de hoy ya pasó
+  const ahora = { todayKey: '2026-12-21', nowMinutes: 8 * 60 };
+  assert.deepEqual(nextClassDates(lunes, ahora, 3), ['2026-12-28', '2027-01-04', '2027-01-11']);
+  assert.deepEqual(nextClassDates(lunes, { todayKey: '2026-12-21', nowMinutes: 6 * 60 }, 1), ['2026-12-21']);
+  const fechas = [
+    { id: 'x1', classTimeId: 'ct1', classDate: '2027-01-04' },
+    { id: 'x2', classTimeId: 'ct1', classDate: '2026-12-21' },
+    { id: 'x3', classTimeId: 'otra', classDate: '2026-12-28' },
+    { id: 'x4', classTimeId: 'ct1', classDate: '2026-12-28' }
+  ];
+  assert.deepEqual(upcomingCancellations(lunes, fechas, ahora).map(x => x.id), ['x4', 'x1']);
 });

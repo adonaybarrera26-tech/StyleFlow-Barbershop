@@ -1,4 +1,5 @@
-import { Booking, BookingStatus, Business, Departure, BusinessLocation, BusinessSettings, MyBooking, Professional, Promotion, Service } from '../types';
+import { Booking, BookingStatus, Business, ClassCancellation, ClassTime, Departure, BusinessLocation, BusinessSettings, MyBooking, Professional, Promotion, Service } from '../types';
+import type { NewClassTime } from './classes';
 import { INITIAL_SERVICES, DEFAULT_SETTINGS, ADMIN_CREDENTIALS, DEMO_BUSINESS } from '../constants';
 import { lastTenDigits } from './format';
 import { serviceBody } from './serviceForm';
@@ -399,7 +400,7 @@ export const createBooking = async (
   booking: Omit<Booking, 'id' | 'createdAt'>,
   waiverAccepted = false,
   captchaToken?: string
-): Promise<{ id: string; folio?: string }> => {
+): Promise<{ id: string; folio?: string; professionalId?: string | null; professionalName?: string }> => {
   if (isSupabaseEnabled()) {
     // El precio y la duración los calcula el servidor a partir de los servicios elegidos
     const id = await callBookingRpc('booking', 'create_booking', {
@@ -413,15 +414,21 @@ export const createBooking = async (
       p_waiver: waiverAccepted,
       p_professional: booking.professionalId || null
     }, captchaToken);
-    // El folio lo genera la base de datos: se lee de la cita recién creada
+    // El folio lo genera la base de datos: se lee de la cita recién creada, junto con el maestro que guardó
+    // el servidor (en una clase fija puede ser otro del que vio la alumna, R5.11)
     let folio: string | undefined;
+    let professionalId: string | null | undefined;
+    let professionalName: string | undefined;
     try {
       const mine = await getMyBookings(businessId, booking.customerPhone);
-      folio = mine.find(b => b.id === id)?.folio;
+      const saved = mine.find(b => b.id === id);
+      folio = saved?.folio;
+      professionalId = saved?.professionalId;
+      professionalName = saved?.professionalName;
     } catch (e) {
       console.error('No se pudo leer el folio de la cita', e);
     }
-    return { id, folio };
+    return { id, folio, professionalId, professionalName };
   }
 
   const bookings = await getBookings(businessId);
@@ -821,6 +828,96 @@ export const saveProfessional = async (
     list.push({ ...pro, id: Math.random().toString(36).substr(2, 9), sortOrder: list.length + 1 });
   }
   saveToStorage(storageKey('professionals', businessId), list);
+};
+
+// ---------------------------------------------------------------
+// Clases con horario fijo (#22): días y horas fijos por semana, y fechas en que no se dan
+// ---------------------------------------------------------------
+
+const mapClassTime = (row: any): ClassTime => ({
+  id: row.id,
+  serviceId: row.service_id,
+  weekday: Number(row.weekday),
+  timeSlot: row.time_slot,
+  professionalId: row.professional_id
+});
+
+const mapClassCancellation = (row: any): ClassCancellation => ({
+  id: row.id,
+  classTimeId: row.class_time_id,
+  classDate: row.class_date
+});
+
+// Todas las clases fijas del negocio. En modo demo no hay clases fijas.
+export const getClassTimes = async (businessId: string): Promise<ClassTime[]> => {
+  if (!isSupabaseEnabled()) return [];
+  const rows = await supabaseRequest<any[]>(
+    `/rest/v1/class_times?business_id=eq.${businessId}&select=id,service_id,weekday,time_slot,professional_id&order=weekday.asc,time_slot.asc`
+  );
+  return rows.map(mapClassTime);
+};
+
+// Fechas canceladas desde fromKey ("AAAA-MM-DD"). La página pide desde hoy; el panel, desde hace 60 días (R4.4).
+export const getClassCancellations = async (businessId: string, fromKey: string): Promise<ClassCancellation[]> => {
+  if (!isSupabaseEnabled()) return [];
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fromKey)) throw new Error('invalid_date');
+  const rows = await supabaseRequest<any[]>(
+    `/rest/v1/class_cancellations?business_id=eq.${businessId}&class_date=gte.${fromKey}&select=id,class_time_id,class_date&order=class_date.asc`
+  );
+  return rows.map(mapClassCancellation);
+};
+
+// Todas las filas en un solo insert: si una falla (un día repetido, un cruce), no se guarda ninguna (R1.2)
+export const saveClassTimes = async (rows: NewClassTime[]): Promise<void> => {
+  if (!isSupabaseEnabled() || rows.length === 0) return;
+  await supabaseRequest('/rest/v1/class_times', {
+    method: 'POST',
+    body: rows.map(r => ({
+      business_id: r.businessId,
+      service_id: r.serviceId,
+      weekday: r.weekday,
+      time_slot: r.timeSlot,
+      professional_id: r.professionalId
+    })),
+    asAdmin: true,
+    prefer: 'return=minimal'
+  });
+};
+
+// Cambia el día, la hora o el maestro de una clase fija. El servicio y el negocio no cambian.
+export const updateClassTime = async (
+  businessId: string,
+  id: string,
+  change: { weekday: number; timeSlot: string; professionalId: string }
+): Promise<void> => {
+  if (!isSupabaseEnabled()) return;
+  await mutate(`/rest/v1/class_times?id=eq.${id}&business_id=eq.${businessId}`, 'PATCH', {
+    weekday: change.weekday,
+    time_slot: change.timeSlot,
+    professional_id: change.professionalId
+  });
+};
+
+export const deleteClassTime = async (businessId: string, id: string): Promise<void> => {
+  if (!isSupabaseEnabled()) return;
+  await mutate(`/rest/v1/class_times?id=eq.${id}&business_id=eq.${businessId}`, 'DELETE');
+};
+
+// Cancela una fecha de una clase fija (un festivo). La base manda el aviso (R4.3).
+export const cancelClassDate = async (businessId: string, classTimeId: string, dateKey: string): Promise<void> => {
+  if (!isSupabaseEnabled()) return;
+  await supabaseRequest('/rest/v1/class_cancellations', {
+    method: 'POST',
+    body: { business_id: businessId, class_time_id: classTimeId, class_date: dateKey },
+    asAdmin: true,
+    prefer: 'return=minimal'
+  });
+};
+
+// Vuelve a dar una fecha cancelada. La base manda el aviso (R4.5).
+export const restoreClassDate = async (businessId: string, id: string): Promise<void> => {
+  if (!isSupabaseEnabled()) return;
+  await mutate(`/rest/v1/class_cancellations?id=eq.${id}&business_id=eq.${businessId}`, 'DELETE');
 };
 
 // ---------------------------------------------------------------
