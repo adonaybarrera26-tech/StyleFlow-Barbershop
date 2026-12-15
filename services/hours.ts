@@ -35,3 +35,20 @@ export const describeHours = (schedule: Schedule): { line: string; breakLine: st
         : ''
   };
 };
+
+// Una hora "HH:MM" de 00:00 a 23:59 (igual que la regla de la base)
+export const isValidTime = (value: string | null | undefined): value is string =>
+  typeof value === 'string' && /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(value);
+
+// Las 48 horas del día cada media hora ("00:00" … "23:30")
+const HALF_HOURS = Array.from(
+  { length: 48 },
+  (_, i) => `${String(Math.floor(i / 2)).padStart(2, '0')}:${i % 2 === 0 ? '00' : '30'}`
+);
+
+// Opciones de un selector de hora: cada media hora y, si la hora guardada es válida y no cae en la lista
+// (por ejemplo 07:15), también esa, en su lugar, para no cambiarla sin que nadie la toque.
+export const hourOptions = (current?: string | null): string[] => {
+  if (!isValidTime(current) || HALF_HOURS.includes(current)) return [...HALF_HOURS];
+  return [...HALF_HOURS, current].sort();
+};

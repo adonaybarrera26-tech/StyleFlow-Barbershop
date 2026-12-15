@@ -8,7 +8,7 @@ import { useBusiness } from '../../services/BusinessContext';
 import { isSupabaseEnabled } from '../../services/supabase';
 import { formatMXN, formatTime, formatDateTimeShort, getDateParts, escapeHtml, buildCustomerWhatsAppLink, buildShareWhatsAppLink, isValidMexicanPhone, toWhatsAppNumber } from '../../services/format';
 import AdminSummary from './AdminSummary';
-import AdminLocations, { WEEK_DAYS } from './AdminLocations';
+import AdminLocations, { HourSelect, WEEK_DAYS } from './AdminLocations';
 import AdminProfessionals from './AdminProfessionals';
 import AdminAccount from './AdminAccount';
 import AdminAccess from './AdminAccess';
@@ -1439,32 +1439,18 @@ const AdminDashboard: React.FC = () => {
                   <div className="space-y-4">
                       <h3 className="font-bold text-white text-lg">Horario de trabajo</h3>
                       <div className="grid grid-cols-2 gap-4">
-                          <div>
-                              <label className="block text-slate-400 text-sm mb-2">Hora de apertura</label>
-                              <select
-                                value={settings.workStartTime}
-                                onChange={(e) => setSettings({...settings, workStartTime: e.target.value})}
-                                className="w-full p-3 bg-slate-950 border border-slate-700 rounded-xl text-white outline-none focus:border-amber-500"
-                              >
-                                  {Array.from({length: 24}, (_, i) => {
-                                      const t = `${i.toString().padStart(2, '0')}:00`;
-                                      return <option key={t} value={t}>{formatTime(t)}</option>
-                                  })}
-                              </select>
-                          </div>
-                          <div>
-                              <label className="block text-slate-400 text-sm mb-2">Hora de cierre</label>
-                              <select
-                                value={settings.workEndTime}
-                                onChange={(e) => setSettings({...settings, workEndTime: e.target.value})}
-                                className="w-full p-3 bg-slate-950 border border-slate-700 rounded-xl text-white outline-none focus:border-amber-500"
-                              >
-                                  {Array.from({length: 24}, (_, i) => {
-                                      const t = `${i.toString().padStart(2, '0')}:00`;
-                                      return <option key={t} value={t}>{formatTime(t)}</option>
-                                  })}
-                              </select>
-                          </div>
+                          <HourSelect
+                            id="config-apertura"
+                            label="Hora de apertura"
+                            value={settings.workStartTime}
+                            onChange={v => setSettings({...settings, workStartTime: v})}
+                          />
+                          <HourSelect
+                            id="config-cierre"
+                            label="Hora de cierre"
+                            value={settings.workEndTime}
+                            onChange={v => setSettings({...settings, workEndTime: v})}
+                          />
                       </div>
                   </div>
 
@@ -1472,34 +1458,20 @@ const AdminDashboard: React.FC = () => {
                   <div className="space-y-4">
                       <h3 className="font-bold text-white text-lg">Descanso (hora de comida)</h3>
                       <div className="grid grid-cols-2 gap-4">
-                          <div>
-                              <label className="block text-slate-400 text-sm mb-2">Inicio del descanso</label>
-                              <select
-                                value={settings.breakStartTime || ''}
-                                onChange={(e) => setSettings({...settings, breakStartTime: e.target.value || null})}
-                                className="w-full p-3 bg-slate-950 border border-slate-700 rounded-xl text-white outline-none focus:border-amber-500"
-                              >
-                                  <option value="">Sin descanso</option>
-                                  {Array.from({length: 24}, (_, i) => {
-                                      const t = `${i.toString().padStart(2, '0')}:00`;
-                                      return <option key={t} value={t}>{formatTime(t)}</option>
-                                  })}
-                              </select>
-                          </div>
-                          <div>
-                              <label className="block text-slate-400 text-sm mb-2">Fin del descanso</label>
-                              <select
-                                value={settings.breakEndTime || ''}
-                                onChange={(e) => setSettings({...settings, breakEndTime: e.target.value || null})}
-                                className="w-full p-3 bg-slate-950 border border-slate-700 rounded-xl text-white outline-none focus:border-amber-500"
-                              >
-                                  <option value="">Sin descanso</option>
-                                  {Array.from({length: 24}, (_, i) => {
-                                      const t = `${i.toString().padStart(2, '0')}:00`;
-                                      return <option key={t} value={t}>{formatTime(t)}</option>
-                                  })}
-                              </select>
-                          </div>
+                          <HourSelect
+                            id="config-descanso-inicio"
+                            label="Inicio del descanso"
+                            value={settings.breakStartTime || ''}
+                            allowEmpty
+                            onChange={v => setSettings({...settings, breakStartTime: v || null})}
+                          />
+                          <HourSelect
+                            id="config-descanso-fin"
+                            label="Fin del descanso"
+                            value={settings.breakEndTime || ''}
+                            allowEmpty
+                            onChange={v => setSettings({...settings, breakEndTime: v || null})}
+                          />
                       </div>
                   </div>
               </div>

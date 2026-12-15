@@ -3,6 +3,7 @@ import { Plus, Edit2, MapPin, Eye, EyeOff, Users, Clock, Save } from 'lucide-rea
 import { BusinessLocation, BusinessSettings } from '../../types';
 import { saveLocation } from '../../services/dataService';
 import { formatTime } from '../../services/format';
+import { hourOptions } from '../../services/hours';
 
 // id = número de día en JavaScript (0 = domingo ... 6 = sábado)
 export const WEEK_DAYS = [
@@ -15,7 +16,6 @@ export const WEEK_DAYS = [
   { id: 0, label: 'Domingo' },
 ];
 
-const HOURS = Array.from({ length: 24 }, (_, i) => `${String(i).padStart(2, '0')}:00`);
 
 export const inputClass =
   'w-full p-3 bg-slate-950 border border-slate-700 rounded-lg text-white focus:border-amber-500 outline-none';
@@ -92,7 +92,7 @@ export const HourSelect: React.FC<{
     <label htmlFor={id} className="block text-slate-400 text-sm mb-2">{label}</label>
     <select id={id} value={value} onChange={e => onChange(e.target.value)} className={inputClass}>
       {allowEmpty && <option value="">Sin descanso</option>}
-      {HOURS.map(t => (
+      {hourOptions(value).map(t => (
         <option key={t} value={t}>{formatTime(t)}</option>
       ))}
     </select>
