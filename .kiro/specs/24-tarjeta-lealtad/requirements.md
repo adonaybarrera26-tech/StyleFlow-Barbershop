@@ -49,7 +49,7 @@ Palabras que usa esta spec:
   - Varias citas del mismo celular en la misma fecha y hora son 1 sello (R1.8).
   - Una cita de una fecha cancelada de una clase fija no es sello (R1.7).
 - **Canje:** cuando se entrega un premio. Gasta tantos sellos como la meta que había ese día.
-- **Sellos de la tarjeta:** sellos ganados menos sellos gastados en canjes, y nunca menos de 0. Un celular sin sellos ganados tiene 0, con o sin canjes (R1.9). Solo cuentan los canjes hechos desde el día de activación, así que al volver a activar una tarjeta, empieza de cero.
+- **Sellos de la tarjeta:** sellos ganados menos sellos gastados en canjes, y nunca menos de 0. Un celular sin sellos ganados tiene 0, con o sin canjes (R1.9). Solo cuentan los canjes hechos desde el momento de activación (la hora exacta, R1.5), así que al volver a activar una tarjeta, empieza de cero.
 - **Idioma:** la tarjeta solo está en español. En un negocio con inglés se ve en español.
 
 ## Requisito 1: el extra se activa por negocio
@@ -173,4 +173,4 @@ Palabras que usa esta spec:
 - **R5.6** SI se intenta deshacer un canje de otro día, ENTONCES la base NO DEBERÁ borrar nada y el panel DEBERÁ decir "Solo se puede deshacer un premio entregado hoy.". Esto NO DEBERÁ impedir que Balam Logic borre un negocio completo.
 - **R5.7** El sistema NO DEBERÁ borrar solo las citas pasadas, porque son los sellos de las tarjetas.
 - **R5.8** SI quien llama a la lectura de sellos del panel, a la de las fechas de R3.3 o al canje no es Dueño, Gerencia ni Recepción de ese negocio (un admin de otro negocio, un usuario con sesión que no es admin, o el Maestro), ENTONCES el servidor DEBERÁ rechazarlo con `not_allowed` sin regresar ningún celular ni sello y sin guardar nada.
-- **R5.9** SI la consulta de "Mis reservas", la lectura de las fechas de R3.3 o el canje reciben un celular que no cumple la regla de R5.4 (también vacío o sin celular), ENTONCES el servidor DEBERÁ rechazarlo con `invalid_phone`, sin regresar ni guardar nada. Una consulta de un solo celular NUNCA DEBERÁ contar ni regresar los sellos de todo el negocio.
+- **R5.9** SI, con la tarjeta activa, la consulta de "Mis reservas", la lectura de las fechas de R3.3 o el canje reciben un celular que no cumple la regla de R5.4 (también vacío o sin celular), ENTONCES el servidor DEBERÁ rechazarlo con `invalid_phone`, sin regresar ni guardar nada. Una consulta de un solo celular NUNCA DEBERÁ contar ni regresar los sellos de todo el negocio.

@@ -43,6 +43,7 @@ Cada tarea empieza con su prueba (que debe fallar), sigue con el código mínimo
       - R3.3: `get_loyalty_dates` trae `services` con el nombre del servicio de cada fecha; 2 citas de servicios distintos a la misma fecha y hora salen en una sola fecha con los dos nombres separados por coma; una cita con `services` vacío cuenta y sale con `services` en `null`; ninguna fila trae nombres de clientes ni celulares;
       - R1.8: tres citas del mismo celular a la misma fecha y hora (mismo servicio, otro servicio y otra sucursal) dan 1 sello y una sola fecha;
       - R3.11: con 13 sellos, `get_loyalty_balances` da 13; después del canje, 3;
+      - R3.1, lista vacía: con la tarjeta activa y sin ninguna visita, `get_loyalty_balances` da `[]` (no `null`), y `get_loyalty_dates` de un celular válido sin visitas da `[]`;
       - R5.6: deshacer un canje de ayer borra 0 filas y el canje sigue.
     - **R5.5 se prueba en secuencia, no al mismo tiempo:** el SQL corre en una sola conexión, así que los dos canjes van uno tras otro y solo prueban que el servidor cuenta él mismo. El candado se comprueba leyendo el código (`pg_advisory_xact_lock` antes de contar). El PR lo debe decir así.
   - Código: bloque `24-tarjeta-lealtad` y migración en Supabase.
@@ -70,8 +71,9 @@ Cada tarea empieza con su prueba (que debe fallar), sigue con el código mínimo
 - [ ] 3. Datos
   - Pruebas en `tests/lealtad.test.ts`:
     - sin Supabase, todas las funciones de la tarjeta regresan `null` o `[]`;
-    - `saveLoyaltySettings` solo manda `goal` y `reward`, pide `.select(` y lanza un error si regresa 0 filas (R4.3);
-    - `undoRedemption` pide `.select(` en el `delete` y lanza `undo_not_today` si regresa 0 filas (R5.6);
+    - `saveLoyaltySettings` solo manda `goal` y `reward`, usa `mutate(` con `'PATCH'` y lanza un error si no cambia ninguna fila (`not_saved`) (R4.3);
+    - `undoRedemption` usa `mutate(` con `'DELETE'` y convierte `not_saved` en `undo_not_today` (R5.6);
+    - `getLoyaltyBalances` trata un `null` del servidor como `[]` (R3.1);
     - `getTodayRedemptions` pide las últimas 48 horas y se queda con las que `isRedemptionUndoable` da como de hoy en Ciudad de México (R3.5);
     - `cleanupOldBookings` no borra nada (R5.7).
   - Código: funciones en `dataService.ts` y el comentario de `cleanupOldBookings`.
