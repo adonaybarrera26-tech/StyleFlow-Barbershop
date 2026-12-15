@@ -4,14 +4,14 @@ Cada tarea empieza con su prueba (que debe fallar), sigue con el código mínimo
 
 **Orden de construcción:** primero #23, luego #22 (esta), luego #24 (tarjeta de lealtad). Las tres tocan `supabase/schema.sql`, `pages/admin/AdminDashboard.tsx` y `services/dataService.ts`, así que cada una sale de main con la anterior ya unida, para no pelear con los mismos archivos. Cuando se haga #24, su conteo de visitas NO deberá contar las citas de fechas canceladas de clases fijas (R4.4): esas citas siguen apartadas, pero la clase no se dio. Las pruebas que importan código solo importan módulos sin imports (`services/classes.ts`, `services/roles.ts`); las de pantallas leen los archivos como texto. El SQL de prueba va en `supabase/pruebas/22-clases-fijas.sql`, con el formato de `design.md`, y su resultado se pega en el PR.
 
-- [ ] 1. Tablas, permisos y disparadores de captura
+- [x] 1. Tablas, permisos y disparadores de captura
   - Pruebas:
     - `tests/clases-base.test.ts` (lee `schema.sql`): tablas, `check`, `unique`, `on delete no action`, los giros del bloque iguales a `CLASS_CATEGORIES`, RLS, políticas, `revoke` y `grant` exactos, `search_path`, candado, límites y que no haya columnas de clientes.
     - SQL, con sesiones simuladas: R1.2 (sin lugares: `class_needs_capacity`; vaciar lugares con clases fijas: `class_keeps_capacity`, con candado), borrar un negocio de prueba con clases fijas, R1.3 a R1.8 (incluye `class_duplicate`, `one_change_at_a_time`, y el texto exacto de `class_overlap` a las 7:00 a.m. y a la 1:00 p.m.: "… a la 1:00 p.m. ese día."), R3.2, R3.3, R6.4, R6.5 y R6.7, una clase fija en `demo-barberia` (giro que no es de clases) y otra en `demo-pole-basica` (plan Básica): las dos dan `invalid_class`. Incluye positivos: Recepción crea; el Maestro crea lo suyo; varios días en un solo `insert`, que se rechaza completo si un día falla; sucursal efectiva (R1.3, R1.4): negocio con una sola sucursal y clase sin sucursal, con un maestro de esa sucursal y con uno sin sucursal, se guarda; negocio sin sucursales, con maestro sin sucursal, se guarda; negocio con dos sucursales y clase sin sucursal da `class_needs_location` (no `teacher_not_available`).
   - Código: tablas, `class_times_guard`, `services_keep_class_capacity`, `can_edit_class` y políticas.
   - _Requisitos: R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R3.2, R3.3, R6.4, R6.5, R6.6, R6.7, R6.9_
 
-- [ ] 2. Cambios de maestro y de día, y cancelaciones
+- [x] 2. Cambios de maestro y de día, y cancelaciones
   - Pruebas:
     - SQL:
       - al cambiar de maestro pasan solo las citas próximas de esa clase fija y de ese negocio (buscadas con `services @>`): no las de otra clase fija del mismo servicio, ni las de hoy que ya pasaron; una cita vieja que junta la clase con otro servicio sí pasa y cuenta en N (R2.1);
@@ -28,7 +28,7 @@ Cada tarea empieza con su prueba (que debe fallar), sigue con el código mínimo
   - Código: `class_times_after_change`, `class_cancellations_guard` (primero `for update` de la fila, luego el candado), `class_cancellations_before_delete`, los dos disparadores de avisos, las funciones de texto, `class_notices` y `class_notices_left`.
   - _Requisitos: R2.1, R2.5, R2.8, R4.1, R4.2, R4.3, R4.5, R4.7, R4.8, R6.7, R6.10_
 
-- [ ] 3. Reservas y reagendado en el servidor
+- [x] 3. Reservas y reagendado en el servidor
   - Antes: `supabase/respaldos/22-antes.sql`, con `pg_get_functiondef` de `create_booking`, `reschedule_booking_core`, `reschedule_my_booking` y `remove_business_admin`.
   - Pruebas:
     - SQL:
@@ -49,7 +49,7 @@ Cada tarea empieza con su prueba (que debe fallar), sigue con el código mínimo
   - Asesores de seguridad sin alertas nuevas.
   - _Requisitos: R1.4, R5.2, R5.6, R5.7, R5.8, R5.9, R5.12, R6.1, R6.2, R6.3, R6.8_
 
-- [ ] 4. Lógica de clases fijas
+- [x] 4. Lógica de clases fijas
   - Pruebas en `tests/clases.test.ts`:
     - `weekdayOf`: fecha local y 0 = domingo.
     - `hasFixedTimes` y `classSlotsFor`: días sin clase, orden, cancelada fuera, maestro oculto fuera, maestro por día; hoy, con los minutos de ahora, la clase que ya empezó (a la hora y después) fuera y la que todavía no llega dentro; otro día, todas (R5.12); clase sin sucursal con 2 sucursales activas, o de otra sucursal que la elegida, sin horas (R1.4).
