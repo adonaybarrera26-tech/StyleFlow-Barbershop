@@ -3,7 +3,7 @@
 -- Se corre en Supabase (editor de SQL) después de aplicar el bloque "21-medias-horas" de schema.sql.
 -- No deja nada guardado: todo va dentro de un bloque que al final lanza un error a propósito, y ese error
 -- revierte todos los cambios. El resultado viene en el mensaje de ese error:
---   "RESULTADO: N casos bien. Fallos: ninguno"
+--   "RESULTADO: N casos bien de N. Fallos: ninguno"
 -- Usa solo negocios demo: demo-pole (tiene sucursales) y demo-barberia (tiene equipo).
 --
 -- Cada caso dice qué regla lo debe rechazar ('ok' = se debe aceptar). Cada uno corre en su propio sub-bloque

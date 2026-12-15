@@ -37,8 +37,15 @@ test('R1.3, R1.4, R1.5 — Configuración, Sucursales y Equipo validan con la fu
   assert.match(guardar, new RegExp(`saveBusinessSettings\\(business\\.id, \\{ \\.\\.\\.${limpio}\\b`), 'saveBusinessSettings no recibe lo limpio');
   assert.doesNotMatch(guardar, /saveBusinessSettings\(business\.id, \{ \.\.\.settings\b/, 'guarda la Configuración sin limpiar');
 
+  // Solo se validan las horas que la pantalla muestra: en tours la Configuración no las enseña
+  assert.match(guardar, /const \w+ = tours \? '' : validateWorkHours\(/, 'la Configuración valida las horas también en tours (o nunca)');
+
   assert.match(leer('AdminLocations.tsx'), /validateWorkHours\([^)]*'apertura'\)/, "Sucursales no valida con 'apertura'");
   assert.match(leer('AdminProfessionals.tsx'), /validateWorkHours\([^)]*'entrada'\)/, "Equipo no valida con 'entrada'");
+  // Sucursales y Equipo validan solo con "Tiene su propio horario" marcado
+  for (const archivo of ['AdminLocations.tsx', 'AdminProfessionals.tsx']) {
+    assert.match(leer(archivo), /if \(d\.ownHours\) \{\s*const hoursError = validateWorkHours\(/, `${archivo} no valida solo con horario propio`);
+  }
   // Ya no repiten los mensajes por su cuenta
   for (const archivo of PANTALLAS) {
     assert.doesNotMatch(leer(archivo), /debe ser después de la de (apertura|entrada)/, `${archivo} repite el mensaje`);
