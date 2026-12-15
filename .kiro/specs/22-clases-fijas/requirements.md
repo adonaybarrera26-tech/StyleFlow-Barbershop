@@ -1,6 +1,6 @@
 # Requisitos: clases con horario fijo semanal
 
-Issue: adonaybarrera26-tech/balam-logic#22 (este repo tiene los Issues desactivados) · Sin sprint (el backlog no tiene milestones) · Depende de #21 (horas a la media hora, PR #66)
+Issue: adonaybarrera26-tech/balam-logic#22 (este repo tiene los Issues desactivados) · Sin sprint (el backlog no tiene milestones) · Depende de #21 (horas a la media hora, PR #66) y de #23 (giro "estudio", `services/classes.ts` y `services/roles.ts`, que todavía no están en main): #22 se construye después de que #23 esté unida
 
 ## Introducción
 
@@ -43,11 +43,13 @@ Decisiones del usuario (15 dic 2026):
 
   Se guarda una clase fija por cada día elegido, todas juntas o ninguna. La clase DEBERÁ tener "Lugares por clase". SI no los tiene, ENTONCES el sistema DEBERÁ rechazarla con "Primero pon cuántos lugares tiene esta clase: Dueño o Gerencia lo hacen en Servicios." Y mientras tenga clases fijas, "Lugares por clase" NO DEBERÁ poder quedar vacío: SI se intenta vaciar en Servicios, ENTONCES el panel DEBERÁ decir "Esta clase tiene horario fijo: necesita sus lugares por clase.".
 - **R1.3** El maestro de una clase fija DEBERÁ ser una ficha activa de Equipo del mismo negocio que atienda en la sucursal de la clase. SI no lo es, ENTONCES el sistema DEBERÁ rechazarla con "Elige un maestro activo de esa sucursal." sin guardar nada.
-- **R1.4** SI el negocio tiene 2 o más sucursales activas y la clase no tiene sucursal, ENTONCES el sistema NO DEBERÁ dejarle poner clases fijas, y DEBERÁ decir "Esta clase necesita una sucursal: Dueño o Gerencia la eligen en Servicios.". Con una sola sucursal, la clase fija es de esa sucursal.
+- **R1.4** SI el negocio tiene 2 o más sucursales activas y la clase no tiene sucursal, ENTONCES el sistema NO DEBERÁ dejarle poner clases fijas, y DEBERÁ decir "Esta clase necesita una sucursal: Dueño o Gerencia la eligen en Servicios.". Con una sola sucursal activa, una clase sin sucursal es de esa sucursal; sin sucursales activas, es de todo el negocio. Esa es la sucursal que cuenta en R1.3.
 - **R1.5** SI ya existe la misma clase el mismo día a la misma hora, ENTONCES el sistema DEBERÁ rechazarla con "Esa clase ya está ese día a esa hora." sin guardar nada.
 - **R1.6** SI con la clase nueva o cambiada el maestro quedaría con dos clases fijas que se cruzan el mismo día (según la duración de cada clase), ENTONCES el sistema DEBERÁ rechazarla con "<Maestro> ya tiene <clase> <a las/a la> <hora> ese día." sin guardar nada. Ejemplo: "Carlos ya tiene Box Matutino a las 7:00 a.m. ese día.".
 - **R1.7** SI la clase terminaría después de las 12:00 a.m. (hora + duración pasa de 24:00), ENTONCES el sistema DEBERÁ rechazarla con "La clase terminaría después de la medianoche." sin guardar nada.
 - **R1.8** CUANDO Dueño, Gerencia o Recepción cambie una clase fija, el sistema DEBERÁ dejar cambiar su día, su hora y su maestro, o quitarla, con las mismas reglas de R1.3 a R1.7. En un mismo guardado se cambia el maestro, o el día y la hora, pero no las dos cosas. SI llegan las dos, ENTONCES el sistema DEBERÁ rechazarlo con "Cambia primero el maestro y luego el día o la hora.".
+- **R1.9** SI Dueño, Gerencia, Recepción o el Maestro intenta guardar una clase fija sin elegir ningún día, ENTONCES el panel DEBERÁ decir "Elige al menos un día." sin guardar nada.
+- **R1.10** MIENTRAS el negocio no tenga clases fijas, la pestaña "Clases" DEBERÁ decir "Todavía no hay clases fijas. Agrega la primera con «Agregar clase fija»." en vez de una lista vacía.
 
 ## Requisito 2: lo que pasa con las citas que ya existen
 
@@ -61,6 +63,11 @@ Decisiones del usuario (15 dic 2026):
 - **R2.4** CUANDO se vaya a quitar la última clase fija de una clase, el panel DEBERÁ avisar antes de confirmar: "Esta clase volverá a apartarse en cualquier hora libre de su maestro.".
 - **R2.5** CUANDO se cambie el día de una clase fija, el sistema DEBERÁ quitar sus fechas canceladas próximas, porque ya no caen en su día, y el panel DEBERÁ decir cuántas quitó.
 - **R2.6** CUANDO se cree una clase fija o se le asigne un maestro, SI ese maestro ya tiene citas próximas de cita libre que se cruzan con esa clase, ENTONCES el panel DEBERÁ listarlas con su botón de WhatsApp. Esas citas NO DEBERÁN cancelarse solas.
+- **R2.7** CUANDO alguien vaya a borrar una clase que tiene clases fijas, o a ocultar a un maestro que tiene clases fijas, el panel DEBERÁ decir, antes de confirmar, cuántas clases fijas son y cuántas citas próximas tienen:
+  - al borrar la clase: "Esta clase tiene N clases fijas: se quitarán con ella. Sus M citas próximas no se cancelan solas.";
+  - al ocultar al maestro: "<Maestro> tiene N clases fijas: dejarán de ofrecerse hasta que las pases a otro maestro en «Clases». Sus M citas próximas no se cancelan solas.".
+
+  Con 1 dice "1 clase fija" y "Su cita próxima no se cancela sola."; con 0 citas, "No tienen citas próximas.". Sin clases fijas, borrar y ocultar quedan igual que hoy (ocultar hoy no pregunta nada).
 
 ## Requisito 3: el maestro y sus clases fijas
 
@@ -71,6 +78,8 @@ Decisiones del usuario (15 dic 2026):
 - **R3.1** DONDE el negocio sea de clases, CUANDO un Maestro abra "Mi horario", el panel DEBERÁ mostrar sus clases fijas (las que tienen su nombre), por día y hora, con sus fechas canceladas próximas. En otros negocios, "Mi horario" queda igual que hoy.
 - **R3.2** El Maestro DEBERÁ poder agregar, cambiar y quitar clases fijas, y cancelar o reactivar fechas, solo cuando la clase fija es suya: tiene su nombre como maestro y su servicio también tiene su nombre. No puede poner a otro maestro.
 - **R3.3** SI un Maestro intenta crear, cambiar, quitar o cancelar una clase fija que no cumple R3.2, ENTONCES el servidor DEBERÁ rechazarlo sin guardar nada.
+- **R3.4** SI una clase fija tiene el nombre del Maestro pero su servicio no (no cumple R3.2), ENTONCES "Mi horario" DEBERÁ mostrarla sin botones de cambiar, quitar, cancelar ni reactivar fechas. Y SI el servidor rechaza un cambio por permisos, ENTONCES el panel DEBERÁ decir "No tienes permiso para cambiar esta clase, o alguien ya la cambió. Recarga la página." en vez de un error en inglés.
+- **R3.5** DONDE el negocio sea de clases, MIENTRAS el Maestro no tenga clases fijas, "Mi horario" DEBERÁ decir "No tienes clases fijas." en vez de una lista vacía.
 
 ## Requisito 4: cancelar una clase un solo día
 
@@ -87,6 +96,8 @@ Decisiones del usuario (15 dic 2026):
   - Las citas NO DEBERÁN cancelarse solas.
 - **R4.5** CUANDO alguien quite a mano la cancelación de una fecha que no ha pasado, la clase DEBERÁ volver a ofrecerse ese día y sus citas DEBERÁN dejar de tener la marca. Y se DEBERÁ mandar a los mismos chats: "✅ Siempre sí hay <clase> el <fecha> <a las/a la> <hora>.". Este aviso NO DEBERÁ salir cuando la fecha se borra sola: al cambiar el día (R2.5), al quitar la clase fija o al borrar el servicio.
 - **R4.6** El panel DEBERÁ mostrar en cada clase fija sus próximas fechas canceladas.
+- **R4.7** SI se intenta cancelar una fecha que ya estaba cancelada para esa clase fija, ENTONCES el sistema DEBERÁ rechazarlo con "Esa fecha ya estaba cancelada." sin guardar nada ni mandar aviso.
+- **R4.8** SI se intenta quitar la cancelación de una fecha que ya pasó, o de hoy cuya hora ya llegó (en hora de Ciudad de México), ENTONCES el sistema DEBERÁ rechazarlo con "Esa clase ya pasó: no se puede reactivar." sin borrar nada, sin mandar aviso y sin contar en el tope de R6.10.
 
 ## Requisito 5: apartar una clase fija
 
@@ -105,6 +116,7 @@ Decisiones del usuario (15 dic 2026):
 - **R5.9** CUANDO una alumna reagende una cita de clase fija (desde "Mis reservas", o Recepción desde el panel), el sistema DEBERÁ ofrecer y aceptar solo clases fijas de la misma clase. La cita reagendada DEBERÁ quedar con el maestro de la clase fija nueva. Y el mensaje de WhatsApp, el boleto y los avisos de Telegram DEBERÁN nombrar y avisar a ese maestro, además de avisar al anterior si cambió. SI el maestro de la cita ya está oculto, ENTONCES la alumna DEBERÁ poder pasarse a otra clase fija de la misma clase con maestro activo, en vez de solo cancelar.
 - **R5.10** SI al apartar o reagendar una clase fija el servidor la rechaza porque esa hora ya no es clase fija (se quitó, se canceló esa fecha o su maestro quedó oculto), ENTONCES la página y el panel DEBERÁN volver a cargar las clases fijas, regresar a elegir hora y decir "Esa hora ya no está disponible. Elige otra.".
 - **R5.11** CUANDO se aparte una clase fija, el boleto DEBERÁ nombrar al maestro que guardó el servidor, aunque haya cambiado mientras la alumna elegía.
+- **R5.12** SI la fecha es hoy y la hora de la clase fija ya llegó (en hora de Ciudad de México), ENTONCES la página NO DEBERÁ ofrecerla, y el servidor DEBERÁ rechazarla con `past_time` sin guardar nada, al apartar y al reagendar (desde "Mis reservas" o desde el panel). La página lo trata como R5.10.
 
 ## Requisito 6: Seguridad (obligatorio)
 

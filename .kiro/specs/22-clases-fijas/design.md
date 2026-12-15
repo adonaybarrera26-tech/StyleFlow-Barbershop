@@ -1,6 +1,6 @@
 # Diseño: clases con horario fijo semanal
 
-Spec: `requirements.md` de esta carpeta. Se construye después de unir #21 (usa `hourOptions`, `HourSelect` y la regla de formato de hora), en una rama nueva desde main.
+Spec: `requirements.md` de esta carpeta. Se construye después de unir #21 (usa `hourOptions`, `HourSelect` y la regla de formato de hora) y #23 (crea `services/classes.ts`, `services/roles.ts` e `isClassBusiness`), en una rama nueva desde main.
 
 ## Resumen
 
@@ -53,18 +53,24 @@ Todos son `security definer`, con `search_path = public` y sin permiso de ejecuc
 | La clase no tiene "Lugares por clase" (`services.capacity` vacío) | `class_needs_capacity` |
 | En un `update`, cambian a la vez `professional_id` y (`weekday` o `time_slot`) | `one_change_at_a_time` |
 | Ya hay otra fila con el mismo servicio, día y hora (se revisa antes del `unique`, para dar un código propio) | `class_duplicate` |
-| Maestro inactivo, o con una sucursal distinta a la de la clase | `teacher_not_available` |
 | Negocio con 2 o más sucursales activas y clase sin sucursal | `class_needs_location` |
+| Maestro inactivo, o que no atiende en la sucursal efectiva de la clase (abajo) | `teacher_not_available` |
 | Hora + `services.duration_minutes` > 1440 | `class_after_midnight` |
-| Se cruza con otra clase fija del mismo maestro ese día | `class_overlap: <Maestro> ya tiene <clase> a las <hora> ese día.` El texto va dentro del mensaje, porque el panel hoy solo recibe `message` (`services/supabase.ts`) |
+| Se cruza con otra clase fija del mismo maestro ese día | `'class_overlap: ' \|\| <Maestro> \|\| ' ya tiene ' \|\| <clase> \|\| ' ' \|\| es_at(<hora>) \|\| ' ese día.'`, así sale "a las 7:00 a.m." o "a la 1:00 p.m." (R1.6). El texto va dentro del mensaje, porque el panel hoy solo recibe `message` (`services/supabase.ts`) |
 | Más de 300 filas en el negocio (al crear) | `too_many_classes` |
 | Cambio de maestro con el tope de avisos lleno (R6.10). Si no, anota el aviso en el tope en este mismo paso | `class_changes_limit` |
+
+`class_needs_location` va antes de `teacher_not_available`, para que una clase sin sucursal en un negocio con varias dé su propio mensaje y no "Elige un maestro activo de esa sucursal.".
+
+**Sucursal efectiva de la clase (R1.3, R1.4).** Es `services.location_id`. Si está vacía y el negocio tiene una sola sucursal activa, es esa. Si el negocio no tiene sucursales activas, no hay sucursal (todo el negocio). El maestro atiende ahí si `p.location_id is null or p.location_id is not distinct from <sucursal efectiva>`, la misma regla que usa `create_booking` para elegir profesional, así una clase fija que se acepta al guardarse también se puede apartar.
 
 **`services_keep_class_capacity`**, antes de cambiar `services.capacity`: toma el mismo candado `class_times:<negocio>` y, si queda vacío y el servicio tiene clases fijas, rechaza con `class_keeps_capacity` (R1.2). Con el candado, vaciar los lugares y agregar la primera clase fija no pueden pasar al mismo tiempo.
 
 **`class_times_after_change`**, después de cambiar una fila:
 
-- Si cambió `professional_id` (el día y la hora no cambian: R1.8), pasa al nuevo maestro las citas de esa clase fija: `bookings` del mismo `business_id` y `service_id`, con `extract(dow from booking_date) = weekday`, `time_slot` igual, y fecha futura, o de hoy con `time_slot` mayor a la hora actual, en hora de Ciudad de México. Después llama a `send_telegram(business, class_teacher_change_notice(clase, weekday, time_slot, n), array[nuevo], true)`. El aviso ya quedó anotado en el tope por `class_times_guard` (R2.1, R6.10).
+- Si cambió `professional_id` (el día y la hora no cambian: R1.8), pasa al nuevo maestro las citas de esa clase fija: `bookings` del mismo `business_id` que traen ese servicio, con `extract(dow from booking_date) = weekday`, `time_slot` igual, y fecha futura, o de hoy con `time_slot` mayor a la hora actual, en hora de Ciudad de México. Después llama a `send_telegram(business, class_teacher_change_notice(clase, weekday, time_slot, n), array[nuevo], true)`. El aviso ya quedó anotado en el tope por `class_times_guard` (R2.1, R6.10).
+  - `bookings` no tiene columna `service_id`: el servicio va en el jsonb `services`. Se busca con `b.services @> jsonb_build_array(jsonb_build_object('id', <service_id>))`, igual que el ciclo "Cupo por clase" de `create_booking`.
+  - Las citas viejas que juntan la clase con otro servicio (de antes de las clases fijas; ya no se pueden crear por `class_alone`) también entran: la cita tiene un solo maestro, así que pasa completa y cuenta en N. Esas mismas citas cuentan para el cupo (R5.2), salen en las listas de R2 y llevan la marca de R4.4. En el navegador se usa la misma regla: la cita trae ese servicio entre los suyos (`serviceIds`).
 - Si cambió `weekday`, borra las fechas canceladas próximas de esa fila (R2.5).
 - Antes de construir, se comprueba qué disparadores existentes de `bookings` corren con ese `update` (avisos de reagendado y otros), para que no manden avisos de más. El resultado se anota en el PR.
 
@@ -73,11 +79,12 @@ Todos son `security definer`, con `search_path = public` y sin permiso de ejecuc
 | Caso | Código |
 |---|---|
 | La clase fija es de otro negocio | `invalid_class` |
+| Ya hay una cancelación de esa clase fija en esa fecha (se revisa antes del `unique`, para dar un código propio y no gastar el tope) | `class_already_cancelled` (R4.7) |
 | Fecha antes de hoy en Ciudad de México; hoy con `time_slot` que ya llegó; o `extract(dow from class_date) <> weekday` | `invalid_cancel_date` |
 | Más de 500 fechas próximas en el negocio | `too_many_cancellations` |
 | Tope de avisos lleno (R6.10). Si no, anota el aviso en el tope en este mismo paso | `class_changes_limit` |
 
-El `for update` choca con el `for share` de `create_booking`: una cita que entra al mismo tiempo, o queda antes y se cuenta en el aviso, o espera y ve la fecha cancelada.
+El `for update` choca con el `for share` de `create_booking`. Pero `create_booking` revisa la cancelación **en dos pasos** (ver abajo): primero bloquea la fila de `class_times` con `for share`, y luego, en otra consulta, revisa la cancelación. Si lo hiciera en una sola consulta, en READ COMMITTED el `not exists` sobre `class_cancellations` se evaluaría con la foto del inicio de la consulta: al soltarse el candado de la fila, Postgres solo vuelve a leer la fila bloqueada (`class_times`), no la otra tabla, y la cita entraría en una fecha recién cancelada. En dos pasos, la segunda consulta toma una foto nueva después de la espera. Así una cita que entra al mismo tiempo, o queda antes y se cuenta en el aviso, o espera y ve la fecha cancelada.
 
 **`class_cancellations_after_insert`** cuenta las citas de esa clase fija esa fecha y llama a `send_telegram(business, class_cancel_notice(...), array[maestro], false)`, que llega a los chats de todo el negocio y a los del maestro.
 
@@ -86,7 +93,9 @@ El `for update` choca con el `for share` de `create_booking`: una cita que entra
 - la fila de `class_times` sigue existiendo y `extract(dow from class_date) = weekday`;
 - la fecha no ha pasado.
 
-**`class_cancellations_before_delete`**, antes de borrar, solo con `pg_trigger_depth() = 1` (no bloquea cascadas ni el borrado de R2.5): toma la fila y el candado en el mismo orden, revisa el tope y anota el aviso, o rechaza con `class_changes_limit`.
+**`class_cancellations_before_delete`**, antes de borrar, solo con `pg_trigger_depth() = 1` (no bloquea cascadas ni el borrado de R2.5): toma la fila y el candado en el mismo orden y rechaza, en este orden:
+- fecha antes de hoy en Ciudad de México, o hoy con `time_slot` que ya llegó: `invalid_restore_date` (R4.8). Va antes del tope, así no lo gasta;
+- tope lleno: `class_changes_limit`. Si no, anota el aviso.
 
 **Tope de avisos (R6.10).** Tabla `class_notices (id, business_id, created_at)`, sin datos de clientes, con RLS y sin políticas ni permisos para nadie: solo la usan las funciones.
 - La revisión y la anotación van **juntas en el disparador *before***, con el candado `class_times:<negocio>`: `class_times_guard` (cambio de maestro), `class_cancellations_guard` y `class_cancellations_before_delete`.
@@ -129,11 +138,15 @@ Se usan anclas que se cuentan: si un ancla no está exactamente una vez, se abor
 **`create_booking`** recibe un paso nuevo **antes** de las revisiones de profesional (`professional_required` e `invalid_professional`). Si algún servicio elegido tiene clases fijas:
 
 1. Si hay más de un servicio: `class_alone`.
-2. Busca la fila de `class_times` de ese servicio con `weekday = extract(dow from p_date)` y `time_slot = p_time_slot`, sin cancelación en `p_date`, con maestro activo y con `services.capacity` lleno. La lee con `for share`, para que un cambio de maestro o una cancelación al mismo tiempo espere a esta cita, o esta cita espere y lea lo nuevo. Si no hay: `not_a_class_time`.
-3. Pone `p_professional` con su maestro, ignorando el del pedido (R6.3), y marca `v_clase_fija`.
-4. Con `v_clase_fija` se saltan la regla de la sección 20 (maestro de la clase), las revisiones de horario general, horario del maestro, descanso y día libre (R5.6), y el cupo general. El cupo de la clase cuenta las citas de ese servicio, esa fecha y esa hora, sin filtrar por maestro (R5.2), y da `slot_taken` si está lleno.
+2. **Primer paso: bloquear la fila.** `select … from class_times where service_id = <servicio> and weekday = extract(dow from p_date) and time_slot = p_time_slot for share`, sin más condiciones. Si no hay fila: `not_a_class_time`. Con el `for share`, un cambio de maestro o una cancelación al mismo tiempo espera a esta cita, o esta cita espera a que terminen. Si esperó, Postgres le regresa la fila ya cambiada (con el maestro nuevo), o ninguna si se borró.
+3. **Segundo paso, en otra consulta:** revisa que no haya cancelación de esa fila en `p_date`, que su maestro siga activo y atienda en la sucursal efectiva, y que `services.capacity` esté lleno. Si algo falla: `not_a_class_time`. Va en una consulta aparte porque cada consulta de PL/pgSQL toma una foto nueva en READ COMMITTED: si el paso 2 esperó una cancelación, esta consulta ya la ve (ver `class_cancellations_guard`).
+4. Si `p_date` es hoy en Ciudad de México y la hora de `p_time_slot` ya llegó (minutos de la clase ≤ minutos de ahora): `past_time` (R5.12). Hoy `create_booking` solo rechaza fechas pasadas (`past_date`), `reschedule_booking_core` ya tiene `past_time` y `reschedule_my_booking` no; como los dos reagendados llaman a `create_booking`, este paso los cubre a los tres.
+5. Pone `p_professional` con su maestro, ignorando el del pedido (R6.3), y marca `v_clase_fija`.
+6. Con `v_clase_fija` se saltan la regla de la sección 20 (maestro de la clase) y las revisiones de horario general, horario del maestro, descanso y día libre (R5.6). Todas están antes del bloque `-- Límite de citas próximas por celular`.
+7. **Cupo de la clase fija (R5.2).** Va **después** del bloque del celular y de los candados `bookings:` y `pro:`, igual que hoy el cupo. El ciclo `-- Cupo por clase` filtra por maestro (`case when v_pro.id is not null then b.professional_id = v_pro.id …`), y en una clase fija `v_pro` es su maestro, así que contaría solo las citas de ese maestro. Por eso el ciclo se envuelve en un salto, y en su lugar, con `v_clase_fija`, se cuentan las citas del negocio con ese servicio (`b.services @> jsonb_build_array(jsonb_build_object('id', <servicio>))`), esa fecha y ese `time_slot`, **sin filtrar por maestro**; si llegan a `services.capacity`: `slot_taken`. El candado `bookings:<negocio>:<fecha>:<sucursal>` basta para que dos citas no se queden con el último lugar: todas las citas de esa clase caen en la misma sucursal (la efectiva, R1.4). Las citas viejas que juntan la clase con otro servicio también cuentan.
+8. **El cupo general no necesita salto.** Con `class_alone` la cita trae un solo servicio, y con `class_needs_capacity`, `services_keep_class_capacity` y el paso 3 ese servicio tiene lugares, así que `v_with_cap = v_found` y la condición `v_with_cap < v_found` ya lo deja fuera.
 
-El paso nuevo va **antes** de las revisiones de profesional, porque la página manda `p_professional = null` en clases fijas y `professional_required` la rechazaría. El freno `rate_limited` va antes del paso y queda igual. El candado `phone:` y `too_many_bookings` van **después**, en el bloque `-- Límite de citas próximas por celular`, y tampoco se saltan. Cada salto se escribe como `if not v_clase_fija then -- 22: salto` … `end if; -- 22: fin del salto`, y todos se cierran antes de ese bloque.
+El paso nuevo va **antes** de las revisiones de profesional, porque la página manda `p_professional = null` en clases fijas y `professional_required` la rechazaría. El freno `rate_limited` va antes del paso y queda igual. El candado `phone:` y `too_many_bookings` van en el bloque `-- Límite de citas próximas por celular`, que no se salta ni se toca. Cada salto se escribe como `if not v_clase_fija then -- 22: salto` … `end if; -- 22: fin del salto`. **Ningún salto queda abierto a través del bloque del celular:** los de horarios se abren y se cierran antes de él, y el del ciclo "Cupo por clase" se abre y se cierra después.
 
 Si la cita **no** es de clase fija y trae maestro, se agrega una revisión: se rechaza con `slot_taken` si se cruza con una clase fija de ese maestro esa fecha que no esté cancelada (R5.7).
 
@@ -143,19 +156,21 @@ Todo lo demás queda igual (R6.8):
 - no se da ningún `grant execute` nuevo.
 
 **`reschedule_booking_core` y `reschedule_my_booking`** reciben el mismo paso para la cita nueva (R5.9):
-- con clase fija, el maestro sale de `class_times` (con `for share`) en vez de `coalesce(p_professional, old)`; el maestro de la cita vieja puede estar oculto (R5.9);
+- con clase fija, el maestro sale de `class_times` en vez de `coalesce(p_professional, old)`, leído en los mismos dos pasos que en `create_booking` (primero `for share` de la fila por servicio, día y hora; luego, en otra consulta, la cancelación, el maestro activo y los lugares); el maestro de la cita vieja puede estar oculto (R5.9);
+- `past_time` de una clase fija de hoy que ya empezó sale del paso 4 de `create_booking`, al que llaman los dos (R5.12). En `reschedule_booking_core` su propio `past_time` ya lo rechaza antes;
 - el aviso de Telegram va a `array[v_old.professional_id, v_nuevo]`, y la línea "🧑 Con …" usa el maestro de la cita nueva;
 - **no** cambia lo que regresan: la página lee el maestro nuevo con `get_my_tickets`, que ya lo da (`professional_id` y `professional_name`), igual que hoy lee el folio después de reservar.
 
 Reagendar y cambiar de maestro al mismo tiempo pueden pedir los mismos dos candados en orden contrario. Postgres cancela uno con "deadlock detected" y no guarda nada; `classErrorMessage` lo traduce a "Alguien cambió esta clase al mismo tiempo. Intenta de nuevo.".
 
-**`remove_business_admin`** se parcha para no borrar la ficha si tiene clases fijas, igual que ya no la borra si tiene citas (R6.9). El texto de la casilla en `AdminAccess.tsx` dice: "Borrar también su ficha de Equipo (si no tiene citas ni clases fijas)".
+**`remove_business_admin`** se parcha para no borrar la ficha si tiene clases fijas, igual que ya no la borra si tiene citas (R6.9). En `AdminAccess.tsx` la casilla sigue diciendo "Borrar también su ficha de Equipo (<Nombre>)." como hoy; solo cambia la línea chica de abajo. En negocios de clases dice "Si ya tuvo citas o tiene clases fijas, la ficha se queda para no perder su historial ni sus clases; puedes ocultarla en Equipo."; en los demás queda igual: "Si ya tuvo citas, la ficha se queda para no perder su historial; puedes ocultarla en Equipo.".
 
 **Comprobación después de cada parche.** El bloque vuelve a leer la función con `pg_get_functiondef` y aborta si le falta algo de lo que ya hacía:
 - en `create_booking`:
   - siguen `rate_limited`, `slot_taken`, `''whatsapp'', s.whatsapp`, `''professionalId'', s.professional_id`, la regla `invalid_professional` de la sección 20 y el paso nuevo;
   - el texto desde `-- Límite de citas próximas por celular` hasta `raise exception 'too_many_bookings'` está una sola vez y es idéntico al de la definición de antes;
-  - hay tantos `-- 22: salto` como `-- 22: fin del salto`, y antes de esa ancla no queda ningún salto abierto;
+  - hay tantos `-- 22: salto` como `-- 22: fin del salto`, y ningún salto queda abierto a través del bloque del celular: al llegar a su inicio están todos cerrados, y los que se abren después se cierran después de su fin;
+  - el ciclo `-- Cupo por clase` está dentro de un salto, y el conteo de la clase fija va después del candado `bookings:`;
 - en reagendar: `array[v_old.professional_id`.
 
 También compara `has_function_privilege` para `anon` y `authenticated` en `public.create_booking(uuid,text,text,uuid[],date,text,uuid,boolean,uuid)` antes y después del parche, y aborta si cambió (R6.8). No es una regla absoluta porque, en un proyecto nuevo, `schema.sql` corre de principio a fin y una sección vieja da el permiso que la sección 13 quita después. En esta base, hoy los dos dan falso.
@@ -168,17 +183,22 @@ También compara `has_function_privilege` para `anon` y `authenticated` en `publ
 
 - `weekdayOf(dateKey)`: lee "AAAA-MM-DD" como fecha local, igual que `fromKey` de `AdminReschedule.tsx`, y no con `new Date(texto)`, que es UTC.
 - `hasFixedTimes(serviceId, classTimes)`.
-- `classSlotsFor(serviceId, dateKey, classTimes, cancellations, activeProIds)`: las horas de ese día con su maestro, sin canceladas ni de maestros ocultos, en orden (R5.1, R5.4, R6.9).
-- `classTimesFromForm(form)`: una fila por día elegido (R1.2).
+- `classSlotsFor(serviceId, dateKey, classTimes, cancellations, activeProIds, todayKey, nowMinutes)`: las horas de ese día con su maestro, sin canceladas ni de maestros ocultos, en orden (R5.1, R5.4, R6.9). Si `dateKey` es `todayKey`, quita las de hora ≤ `nowMinutes` (R5.12): hoy la página quita las horas pasadas dentro del camino de la cuadrícula (`BookingPage.tsx`, después de juntar los horarios), que la clase fija ya no usa. `todayKey` y `nowMinutes` salen de `mexicoNow(new Date())`.
+- `mexicoNow(date)` → `{ todayKey, nowMinutes }` en hora de Ciudad de México, con `Intl.DateTimeFormat` y `timeZone: 'America/Mexico_City'` (no importa nada). Hoy no hay ningún ayudante así en `services/`. Lo usan `classSlotsFor` y `cancelDateError`, para que la página, el panel y la base digan lo mismo aunque el celular de la alumna tenga otra zona.
+- `classTimesFromForm(form)`: una fila por día elegido (R1.2). Sin días regresa `{ error: 'Elige al menos un día.' }` y no se llama a la base (R1.9).
 - `classEndsAfterMidnight(time, duration)` (R1.7) y `fixedClassOverlap(nueva, classTimes, services, professionals)` (R1.6). Avisan antes de guardar; la base lo vuelve a revisar.
 - `cancelDateError(dateKey, classTime, todayKey, nowMinutes)` (R4.2): con los minutos de ahora, para "hoy, pero la clase ya pasó".
 - `bookingsOfClassTime(bookings, classTime, fromKey, dateKey?)` (R2.1, R2.2, R4.4) y `bookingsOutsideClassTimes(bookings, serviceId, classTimes, fromKey)` (R2.3).
 - `isCancelledClassBooking(booking, classTimes, cancellations)`: la marca de R4.4.
 - `teacherBusyWithClass(proId, dateKey, start, minutes, classTimes, services, cancellations)` (R5.7).
-- `classErrorMessage(message)`: lee el código propio al inicio del mensaje de la base y da su texto en español. Cubre `class_duplicate`, `class_overlap: …`, `class_needs_capacity`, `class_keeps_capacity`, `class_needs_location`, `teacher_not_available`, `class_after_midnight`, `one_change_at_a_time`, `invalid_cancel_date`, `not_a_class_time`, `class_alone`, `invalid_class`, `too_many_classes`, `too_many_cancellations`, `class_changes_limit` y "deadlock detected".
+- `classErrorMessage(message)`: lee el código propio al inicio del mensaje de la base y da su texto en español. Cubre `class_duplicate`, `class_overlap: …`, `class_needs_capacity`, `class_keeps_capacity`, `class_needs_location`, `teacher_not_available`, `class_after_midnight`, `one_change_at_a_time`, `invalid_cancel_date`, `class_already_cancelled` ("Esa fecha ya estaba cancelada.", R4.7), `invalid_restore_date` ("Esa clase ya pasó: no se puede reactivar.", R4.8), `not_a_class_time`, `past_time` (los dos con "Esa hora ya no está disponible. Elige otra.", R5.10, R5.12), `class_alone`, `invalid_class`, `too_many_classes`, `too_many_cancellations`, `class_changes_limit` y "deadlock detected". También los rechazos por permisos (R3.4), con "No tienes permiso para cambiar esta clase, o alguien ya la cambió. Recarga la página.":
+  - en altas (`insert` de clase fija o de fecha cancelada), el error de RLS de PostgREST (`new row violates row-level security policy`, código 42501);
+  - en cambios y bajas, `not_saved`, que lanza `mutate` de `services/dataService.ts` cuando el `PATCH` o el `DELETE` no tocó ninguna fila (la RLS la escondió, o alguien ya la quitó).
 - `esTime`, `esAt`, `esWeekdayPlural` y `esDate`: los mismos textos que las funciones SQL, para los avisos que el panel arma antes de guardar (R1.6) y las horas de la página.
 - `canAddService(selected, candidate, classTimes)` → `{ ok, message }`: la regla de R5.5 para `toggleService`.
 - `bookingsOverlappingTeacherClass(bookings, classTime, services, fromKey)` (R2.6).
+- `teacherCanEditClass(myProId, classTime, service)`: verdadero si la clase fija y su servicio tienen su nombre, la misma regla que `can_edit_class` (R3.2). Con falso, "Mi horario" la muestra sin botones (R3.4).
+- `fixedClassesNotice(kind, name, classTimes, bookings, todayKey)`, con `kind` "servicio" o "maestro": el texto de R2.7 con sus cuentas, o `null` si no tiene clases fijas.
 - `isClassBusiness` ya está en este módulo (#23).
 - `sortClassTimes`: de lunes a domingo, y por hora.
 - En `services/roles.ts` (módulo sin imports de #23): `canSeeClassesTab(role, plan, classBusiness)` (R1.1).
@@ -199,30 +219,36 @@ También compara `has_function_privilege` para `anon` y `authenticated` en `publ
   - el formulario, con `HourSelect` y casillas de días;
   - cambiar y quitar, con las listas y avisos de R2;
   - cancelar y reactivar fechas, con su lista y marcas (R4);
-  - "Maestro oculto".
+  - "Maestro oculto";
+  - sin clases fijas, el texto de R1.10 (pestaña "Clases") o de R3.5 ("Mi horario");
+  - en "Mi horario", las clases fijas que no pasan `teacherCanEditClass` se ven sin botones (R3.4);
+  - al guardar sin días, el error de `classTimesFromForm` (R1.9).
 
   Se muestra como pestaña "Clases" (`canSeeClassesTab`), y dentro de "Mi horario" filtrada al Maestro, solo si `isClassBusiness` (R3.1).
 - **`AdminDashboard.tsx`:**
   - la marca "Clase cancelada este día" en Citas (R4.4);
-  - en Servicios, `class_keeps_capacity` se traduce con `classErrorMessage` en vez de "No se pudo guardar el servicio." (R1.2).
+  - en Servicios, `class_keeps_capacity` se traduce con `classErrorMessage` en vez de "No se pudo guardar el servicio." (R1.2);
+  - en la ventana "Eliminar servicio", debajo de "¿Seguro que quieres eliminar «…»?", el aviso de `fixedClassesNotice('servicio', …)` (R2.7). El borrado en cascada quita las clases fijas y sus fechas canceladas sin aviso de Telegram (R4.5); las citas se quedan.
+- **`AdminProfessionals.tsx`:** recibe las clases fijas del negocio. Hoy "Ocultar al reservar" (`toggleActive`) no pregunta nada; si la ficha tiene clases fijas, antes muestra una ventana con el aviso de `fixedClassesNotice('maestro', …)` y los botones "Cancelar" y "Ocultar" (R2.7). Sin clases fijas, y al volver a mostrarla, queda igual que hoy.
 - **`AdminReminders.tsx`:** en las citas de una fecha cancelada, la marca, sin "Recordar" ni "Mandar otra vez", y fuera de la cuenta de `pending` (R4.4).
 - **`AdminAccess.tsx`:**
-  - el texto nuevo de la casilla;
+  - la línea chica de la casilla, en negocios de clases (ver `remove_business_admin`); la casilla en sí no cambia;
   - recibe las clases fijas del negocio. Después de quitar un Maestro con "borrar ficha", si su ficha tiene clases fijas, muestra el mensaje de R6.9 en vez de "<correo> ya no tiene acceso.".
 - **`BookingPage.tsx`:**
   - con clase fija, los horarios salen de `classSlotsFor` más `freeSpots`, que cuenta solo ese servicio a esa hora, sin importar el maestro (R5.2);
   - no se pregunta con quién; cada hora dice su maestro; la tarjeta del servicio dice "Horario fijo" en vez de "Con <maestro de la clase>", y `classTeacher` no se usa para clases fijas (R5.3);
-  - en la tira de fechas, "Sin clase" en los días sin clase fija (R5.1);
+  - en la tira de fechas, "Sin clase" en los días sin clase fija (R5.1). En una clase fija no se usa `isDayOff`: un día de descanso del negocio o del maestro con clase fija se ofrece normal y no dice "El negocio está cerrado este día." ni "<Maestro> no atiende este día." (R5.6);
+  - `classSlotsFor` recibe la fecha de hoy y los minutos de ahora, en hora de Ciudad de México (R5.12);
   - `toggleService` usa `canAddService` y muestra su aviso (R5.5);
   - en servicios de cita libre se quitan las horas en que `teacherBusyWithClass` (R5.7);
   - al reagendar, solo clases fijas de la misma clase, y el boleto y el WhatsApp usan el maestro que regresa `get_my_tickets` después de reagendar (R5.9);
   - al reagendar una clase fija, no se bloquea si el maestro de la cita está oculto, y el paso de hora no dice "Con <maestro anterior>": cada hora dice su maestro (R5.9);
   - al apartar, el boleto toma el maestro que regresa `createBooking`. Hoy regresa solo `{ id, folio }`; se le agregan `professionalId` y `professionalName`, que salen de la cita guardada en `getMyBookings`, que ya llama después de guardar (R5.11);
-  - con `not_a_class_time`, `teacher_not_available` o `invalid_professional` en una clase fija: vuelve a cargar las clases fijas, regresa al paso de hora y muestra el aviso de R5.10. No va al paso 'pro', que en clases fijas no existe.
+  - con `not_a_class_time`, `past_time`, `teacher_not_available` o `invalid_professional` en una clase fija: vuelve a cargar las clases fijas, regresa al paso de hora y muestra el aviso de R5.10. No va al paso 'pro', que en clases fijas no existe.
 - **`AdminReschedule.tsx`:** lo mismo que el reagendado de la página.
   - En una clase fija se esconde el selector "Con quién", cada hora muestra su maestro, y `done.professionalId` sale de la clase fija elegida.
   - En una cita libre se quitan las horas que se cruzan con una clase fija de su maestro (`teacherBusyWithClass`, R5.7).
-  - Con `not_a_class_time`, vuelve a cargar las clases fijas, regresa a elegir hora y muestra el aviso de R5.10.
+  - Con `not_a_class_time` o `past_time`, vuelve a cargar las clases fijas, regresa a elegir hora y muestra el aviso de R5.10. Las horas de hoy que ya llegaron no se ofrecen (`classSlotsFor` con los minutos de ahora, R5.12).
 - El texto de la página va solo en español: la página de reservas no tiene inglés.
 
 ## Cómo se cumple cada requisito
@@ -231,27 +257,34 @@ También compara `has_function_privilege` para `anon` y `authenticated` en `publ
 |---|---|---|
 | R1.1 | `canSeeClassesTab` y la pestaña | `tests/clases.test.ts` y `tests/clases-pantallas.test.ts` |
 | R1.2 | `classTimesFromForm` + `saveClassTimes` en un solo `insert`; `class_needs_capacity`; `services_keep_class_capacity` con candado y `class_keeps_capacity`, con su mensaje en Servicios | `tests/clases.test.ts`; `tests/clases-pantallas.test.ts`; SQL (un día repetido hace fallar todo el `insert`; clase sin lugares; vaciar lugares con clases fijas; cita en clase fija sin lugares: `not_a_class_time`) |
-| R1.3, R1.4, R1.7 | `class_times_guard` y `classEndsAfterMidnight` | SQL y `tests/clases.test.ts` |
+| R1.3, R1.4, R1.7 | `class_times_guard`, sucursal efectiva y `classEndsAfterMidnight` | SQL (incluye positivos: negocio con una sola sucursal y clase sin sucursal, con maestro de esa sucursal y con maestro sin sucursal; negocio sin sucursales con maestro sin sucursal; los dos se guardan y se pueden apartar) y `tests/clases.test.ts` |
 | R1.5 | `class_duplicate` y `classErrorMessage` | SQL y `tests/clases.test.ts` |
-| R1.6 | `fixedClassOverlap` y `class_times_guard` | `tests/clases.test.ts` y SQL |
+| R1.6 | `fixedClassOverlap` y `class_times_guard` con `es_at` | `tests/clases.test.ts` y SQL (texto exacto "… a las 7:00 a.m. ese día." y "… a la 1:00 p.m. ese día.") |
 | R1.8 | El mismo disparador al cambiar, y `one_change_at_a_time` | SQL |
-| R2.1 | `class_times_after_change`, `class_teacher_change_notice` y `bookingsOfClassTime` | SQL con dos clases fijas del mismo servicio: solo pasan las de la que cambió, no las de hoy que ya pasaron. Textos exactos con 0, 1 y 3, en sábado y a la 1:00. Y `tests/clases.test.ts` |
+| R1.9 | `classTimesFromForm` sin días | `tests/clases.test.ts` y `tests/clases-pantallas.test.ts` |
+| R1.10, R3.5 | Textos de lista vacía en `AdminClasses` | `tests/clases-pantallas.test.ts` |
+| R2.1 | `class_times_after_change` (con `services @>`), `class_teacher_change_notice` y `bookingsOfClassTime` | SQL con dos clases fijas del mismo servicio: solo pasan las de la que cambió, no las de hoy que ya pasaron; una cita vieja que junta la clase con otro servicio también pasa y cuenta. Textos exactos con 0, 1 y 3, en sábado y a la 1:00. Y `tests/clases.test.ts` |
 | R2.2, R2.3, R2.4, R2.6 | `bookingsOfClassTime`, `bookingsOutsideClassTimes`, `bookingsOverlappingTeacherClass` y aviso en `AdminClasses` | `tests/clases.test.ts` y `tests/clases-pantallas.test.ts` |
 | R2.5 | `class_times_after_change` | SQL |
+| R2.7 | `fixedClassesNotice` en "Eliminar servicio" y antes de "Ocultar al reservar" | `tests/clases.test.ts` (textos con 0, 1 y 3) y `tests/clases-pantallas.test.ts` |
 | R3.1 | Filtro del Maestro en "Mi horario", solo con `isClassBusiness` | `tests/clases-pantallas.test.ts` |
 | R3.2, R3.3, R6.4 | `can_edit_class` y RLS | SQL con sesiones simuladas: Dueño, Recepción, Maestro dueño, Maestro ajeno y admin de otro negocio, con casos positivos y negativos |
+| R3.4 | `teacherCanEditClass` y `classErrorMessage` (error de RLS y `not_saved`) | `tests/clases.test.ts` y `tests/clases-pantallas.test.ts` |
 | R4.1, R4.2 | `class_cancellations_guard` y `cancelDateError` | SQL y `tests/clases.test.ts`: hoy antes de la hora sí; hoy después de la hora no; ayer no; otro día no |
 | R4.3, R4.5 | `class_cancel_notice`, `class_restore_notice` y disparadores | SQL: textos exactos con 0, 1 y 3, en sábado, domingo y a la 1:00, sin nombres. Con un chat de prueba, se cuentan las filas de `net.http_request_queue` dentro del bloque que se revierte: reactivar a mano manda 1; cambiar el día, quitar la clase fija y borrar el servicio mandan 0 |
 | R4.4, R4.6 | `isCancelledClassBooking`, marcas, y en Recordatorios sin botones ni cuenta | `tests/clases.test.ts` y `tests/clases-pantallas.test.ts` |
+| R4.7 | `class_already_cancelled` en `class_cancellations_guard` | SQL (la segunda cancelación se rechaza, no manda aviso ni gasta el tope) y `tests/clases.test.ts` |
+| R4.8 | `invalid_restore_date` en `class_cancellations_before_delete`, antes del tope | SQL (reactivar ayer y hoy ya empezada se rechaza; el tope queda igual) y `tests/clases.test.ts` |
 | R5.1, R5.3, R5.4 | `classSlotsFor` y `weekdayOf` | `tests/clases.test.ts` (incluye 0 = domingo y la fecha local) |
-| R5.2 | Cupo por servicio, fecha y hora | SQL (dos maestros, misma clase) |
+| R5.2 | Conteo propio después del candado `bookings:`, con el ciclo "Cupo por clase" dentro de un salto | SQL: la misma clase fija, con capacidad 2, una cita con el maestro A y otra con el B a la misma hora y fecha; la tercera da `slot_taken`. Y `tests/clases-base.test.ts` (el ciclo está dentro de un salto y el conteo va después de `bookings:`) |
 | R5.5, R6.2 | `canAddService` y `class_alone` | `tests/clases.test.ts` y SQL |
-| R5.6 | Salto de horarios en `create_booking` | SQL (clase a las 7:00 con negocio que abre a las 9:00) |
+| R5.6 | Salto de horarios en `create_booking`; en la página no se usa `isDayOff` en clases fijas | SQL (clase a las 7:00 con negocio que abre a las 9:00, y clase en día de descanso); `tests/clases-pantallas.test.ts` (no sale "El negocio está cerrado este día." en una clase fija) |
 | R5.7 | `teacherBusyWithClass` y la revisión en `create_booking` | `tests/clases.test.ts` y SQL |
 | R5.8 | Sin clases fijas, el camino de siempre; solo se piden con `isClassBusiness` | Pruebas actuales sin cambios; SQL: un servicio normal se aparta igual; `tests/clases-pantallas.test.ts` (la petición está dentro de `isClassBusiness`) |
 | R5.9 | Parche de reagendado y maestro que regresa | SQL: el aviso nombra al maestro nuevo (con `net.http_request_queue` y un chat de maestro de prueba); reagendar desde un maestro oculto. `tests/clases-pantallas.test.ts`: `BookingPage` no bloquea por maestro oculto en clases fijas y `AdminReschedule` esconde "Con quién" |
 | R5.10, R5.11 | Recarga en errores de clase fija; boleto con `getMyBookings` | `tests/clases-pantallas.test.ts` |
-| R6.1, R6.3 | Paso nuevo de `create_booking`, con `for share` | SQL: clase con maestro A por defecto y clase fija del miércoles con B, con `p_professional` = A y con `p_professional` = null |
+| R5.12 | `classSlotsFor` con `mexicoNow`; `past_time` en el paso de clase fija de `create_booking` | `tests/clases.test.ts` (hoy antes de la hora sí, a la hora y después no, otro día sí); SQL: apartar, `reschedule_my_booking` y `reschedule_booking_core` a una clase fija de hoy que ya empezó dan `past_time` |
+| R6.1, R6.3 | Paso nuevo de `create_booking`, en dos pasos (`for share` de la fila y luego otra consulta) | SQL: clase con maestro A por defecto y clase fija del miércoles con B, con `p_professional` = A y con `p_professional` = null. `tests/clases-base.test.ts`: el `for share` va en una consulta sin `class_cancellations`, y la revisión de la cancelación va en otra consulta después |
 | Solo negocios de clases | `invalid_class` con `category <> 'estudio'`; `isClassBusiness` en la pestaña | SQL (clase fija en `demo-barberia`: rechazada) y `tests/clases.test.ts` |
 | R6.5, R6.7 | `check`, disparadores y candado | SQL |
 | R6.6 | Tablas sin columnas de clientes; aviso sin nombres | `tests/clases-base.test.ts` y SQL |
@@ -272,6 +305,9 @@ Para simular sesiones: `set_config('request.jwt.claims', …, true)` más `set l
 | Riesgo | Quién lo provocaría | Cómo lo evitamos | Requisito |
 |---|---|---|---|
 | Apartar fuera de las clases reales o en un festivo | Cualquiera, llamando directo a la API | `create_booking` y reagendar revisan la clase fija y la cancelación | R6.1 |
+| Que entre una cita en una fecha que se está cancelando al mismo tiempo | Nadie a propósito | Dos pasos: `for share` de la fila y, en otra consulta (foto nueva), la cancelación | R6.1, R4.3 |
+| Apartar o reagendar una clase de hoy que ya empezó | Cualquiera, llamando directo a la API | `past_time` en el paso de clase fija, que cubre crear y los dos reagendados | R5.12 |
+| Sobrevender cuando hay citas de la misma clase con dos maestros | Nadie a propósito (cambio de maestro, citas viejas) | Conteo sin maestro después del candado `bookings:` | R5.2 |
 | Juntar la clase con otro servicio para saltarse la regla | Cualquiera | `class_alone` | R6.2 |
 | Elegir otro maestro, o saltarse la regla de la sección 20 | Cualquiera | El paso nuevo va antes y fija el maestro | R6.3 |
 | Sobrevender después de cambiar el maestro | Nadie a propósito | Cupo por servicio, fecha y hora | R5.2 |
@@ -283,7 +319,9 @@ Para simular sesiones: `set_config('request.jwt.claims', …, true)` más `set l
 | Avisos falsos de "Siempre sí hay clase" | Borrados en cascada o al cambiar el día | El aviso solo sale con `pg_trigger_depth() = 1` y la clase fija vigente | R4.5 |
 | Saltarse el límite por celular en una clase fija | Cualquiera, llamando a `reservar` | El bloque del celular queda idéntico y fuera de todo salto, con comprobación y caso SQL | R6.8 |
 | Datos de alumnas en Telegram o en tablas nuevas | Error de diseño | El aviso solo lleva conteos; las listas salen de lo que cada quien ya ve | R6.6 |
-| Mover citas de otro negocio al cambiar maestro | Error en el disparador | `update` con `where business_id` y `service_id` de la fila | R2.1, R6.4 |
+| Mover citas de otro negocio al cambiar maestro | Error en el disparador | `update` con `where business_id` de la fila y `services @>` con su servicio | R2.1, R6.4 |
+| Gastar el tope de avisos reactivando fechas pasadas | Una cuenta robada | `invalid_restore_date` va antes del tope | R4.8, R6.10 |
+| Clases fijas fuera del horario del negocio o en días de descanso | El propio estudio, al capturar | **Decisión aceptada:** las clases fijas pueden caer fuera del horario del negocio o en días de descanso, porque el estudio decide su horario de clases. No se revisa al capturar ni al apartar | R5.6 |
 
 ## Fuera de alcance
 
