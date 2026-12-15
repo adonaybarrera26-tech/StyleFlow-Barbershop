@@ -1,53 +1,9 @@
 import { supabaseRequest, SupabaseError } from './supabase';
 
-// Niveles de acceso al panel de un negocio. Cada nivel agrega a los de abajo (una cadena):
-//  - Dueño (owner): todo, y agrega a cualquiera (otro Dueño, Gerencia, Recepción o Maestro).
-//  - Gerencia (manager): la agenda, servicios, precios, horarios, sucursales, equipo y avisos. Agrega Recepción y Maestros.
-//  - Recepción (reception): atiende la agenda y los clientes. No cambia la configuración ni ve los ingresos. Agrega Maestros.
-//  - Maestro (teacher): ve solo su propia agenda y cambia su propio horario. Está ligado a su ficha de Equipo. No agrega a nadie.
-// La base de datos es la que manda (ver "niveles de acceso" en supabase/schema.sql): lo que el panel esconde
-// es solo para que cada quien vea lo suyo; aunque alguien lo intentara, la base de datos no le dejaría guardar.
-
-export type AdminRole = 'owner' | 'manager' | 'reception' | 'teacher';
-
-export const ROLE_ORDER: AdminRole[] = ['owner', 'manager', 'reception', 'teacher'];
-
-export const ROLE_LABELS: Record<AdminRole, string> = {
-  owner: 'Dueño',
-  manager: 'Gerencia',
-  reception: 'Recepción',
-  teacher: 'Maestro'
-};
-
-export const ROLE_HINTS: Record<AdminRole, string> = {
-  owner: 'Todo, y agrega a cualquier nivel.',
-  manager: 'La agenda y también servicios, precios, horarios, equipo y avisos. Agrega Recepción y Maestros.',
-  reception: 'Atiende la agenda y los clientes. Agrega Maestros.',
-  teacher: 'Ve solo su agenda y cambia su propio horario.'
-};
-
-export const isAdminRole = (value: unknown): value is AdminRole =>
-  value === 'owner' || value === 'manager' || value === 'reception' || value === 'teacher';
-
-// ¿Puede cambiar servicios, precios, horarios, sucursales, equipo y avisos?
-export const canManageBusiness = (role: AdminRole): boolean => role === 'owner' || role === 'manager';
-
-// Niveles que cada uno puede dar (igual que can_grant_role en la base de datos)
-export const rolesYouCanGrant = (role: AdminRole | null): AdminRole[] => {
-  switch (role) {
-    case 'owner':
-      return ['owner', 'manager', 'reception', 'teacher'];
-    case 'manager':
-      return ['reception', 'teacher'];
-    case 'reception':
-      return ['teacher'];
-    default:
-      return [];
-  }
-};
-
-// ¿Ve la sección de Accesos? Todos menos el Maestro
-export const canManageAccess = (role: AdminRole | null): boolean => rolesYouCanGrant(role).length > 0;
+// Los niveles (Dueño, Gerencia, Recepción y Maestro) y quién da cuál están en roles.ts, que no tiene imports
+// para que las pruebas lo puedan cargar. Aquí se reexportan, así las pantallas siguen importando de access.ts.
+export * from './roles';
+import { isAdminRole, type AdminRole } from './roles';
 
 export interface AdminAccessEntry {
   email: string;

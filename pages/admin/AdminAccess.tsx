@@ -8,14 +8,14 @@ import {
   AdminRole,
   InviteResult,
   MAX_ADMINS,
-  ROLE_HINTS,
   ROLE_LABELS,
-  ROLE_ORDER,
   accessErrorMessage,
   changeAdminRole,
   inviteAdmin,
   listAdmins,
   removeAdmin,
+  roleHints,
+  rolesToExplain,
   rolesYouCanGrant
 } from '../../services/access';
 
@@ -24,6 +24,7 @@ interface Props {
   businessName: string;
   panelUrl: string; // dirección del panel, para mandársela a la persona
   myRole: AdminRole; // nivel de quien tiene la sesión: decide qué niveles puede dar
+  classBusiness: boolean; // negocio de clases (estudio): solo ahí se ofrece y se explica el nivel Maestro
   teamCards: { id: string; name: string; title: string }[]; // fichas de Equipo, para ligar a un Maestro con una que ya existe
   onChanged?: () => void; // cuando se crea o se borra una ficha de Equipo, para recargar la lista del panel
   onSuccess: (message: string) => void;
@@ -36,8 +37,8 @@ const isSessionError = (e: unknown): boolean => e instanceof Error && e.message 
 
 // "Accesos": cada nivel decide quién entra al panel por debajo de él (Dueño > Gerencia > Recepción > Maestro).
 // Se muestra a Dueño, Gerencia y Recepción; el Maestro no la ve.
-const AdminAccess: React.FC<Props> = ({ businessId, businessName, panelUrl, myRole, teamCards, onChanged, onSuccess, onError }) => {
-  const grantable = rolesYouCanGrant(myRole); // niveles que puede dar quien tiene la sesión
+const AdminAccess: React.FC<Props> = ({ businessId, businessName, panelUrl, myRole, classBusiness, teamCards, onChanged, onSuccess, onError }) => {
+  const grantable = rolesYouCanGrant(myRole, classBusiness); // niveles que puede dar quien tiene la sesión
   const changeable = grantable.filter(r => r !== 'teacher'); // el Maestro no cambia de nivel: se quita y se vuelve a agregar
   const [entries, setEntries] = useState<AdminAccessEntry[] | null>(null);
   const [loadError, setLoadError] = useState('');
@@ -198,9 +199,9 @@ const AdminAccess: React.FC<Props> = ({ businessId, businessName, panelUrl, myRo
       </p>
 
       <ul className="space-y-2 mb-8 text-sm">
-        {ROLE_ORDER.map(r => (
+        {rolesToExplain(classBusiness).map(r => (
           <li key={r} className="text-slate-400">
-            <strong className="text-slate-200">{ROLE_LABELS[r]}:</strong> {ROLE_HINTS[r]}
+            <strong className="text-slate-200">{ROLE_LABELS[r]}:</strong> {roleHints(classBusiness)[r]}
           </li>
         ))}
       </ul>
@@ -353,7 +354,7 @@ const AdminAccess: React.FC<Props> = ({ businessId, businessName, panelUrl, myRo
               <option key={r} value={r}>{ROLE_LABELS[r]}</option>
             ))}
           </select>
-          <p className="mt-2 text-xs text-slate-500">{ROLE_HINTS[role]}</p>
+          <p className="mt-2 text-xs text-slate-500">{roleHints(classBusiness)[role]}</p>
         </div>
 
         {role === 'teacher' && (

@@ -22,6 +22,8 @@ import AdminDepartures from './AdminDepartures';
 import AdminTourFields from './AdminTourFields';
 import AdminReschedule from './AdminReschedule';
 import { isTours } from '../../services/categories';
+import { isClassBusiness } from '../../services/classes';
+import { showClassFields } from '../../services/serviceForm';
 import { partyText } from '../../services/tours';
 import StatusChip from '../../components/StatusChip';
 import { buildBookingConfirmedMessage, buildGenericReviewMessage, buildReviewRequestMessage } from '../../services/ticket';
@@ -33,12 +35,14 @@ const AdminDashboard: React.FC = () => {
   // Plan Básica: sin agenda, así que el panel solo trae servicios, QR y horario de atención
   // Tours: pestaña Salidas, "Reservas" en vez de "Citas", "Tours" en vez de "Servicios" y sin Equipo
   const tours = isTours(business.category);
+  // Negocio de clases (estudios): ve cupo, maestro y WhatsApp por clase, y el nivel Maestro. Los demás giros no.
+  const classBusiness = isClassBusiness(business.category);
   const [activeTab, setActiveTab] = useState<'summary' | 'bookings' | 'departures' | 'customers' | 'services' | 'locations' | 'team' | 'myschedule' | 'qr' | 'settings'>(hasAgenda ? 'summary' : 'services');
   // Nivel de acceso de quien está en el panel (null = todavía se está revisando).
   // Sin Supabase (modo demo) hay una sola persona y es Dueño. La base de datos es la que manda: esto solo esconde lo que no le toca.
   const [role, setRole] = useState<AdminRole | null>(isSupabaseEnabled() ? null : 'owner');
   const canManage = role !== null && canManageBusiness(role); // Dueño o Gerencia: servicios, horarios, equipo, avisos y resumen de ingresos
-  const canAccess = role !== null && canManageAccess(role); // Dueño, Gerencia y Recepción agregan accesos (cada uno a los niveles de abajo)
+  const canAccess = role !== null && canManageAccess(role, classBusiness); // Dueño y Gerencia agregan accesos (cada uno a los niveles de abajo); en los estudios también Recepción, que agrega Maestros
   const isTeacher = role === 'teacher'; // Maestro: solo su agenda y su horario
   const [myProfessionalId, setMyProfessionalId] = useState<string | null>(null); // ficha de Equipo del Maestro
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -57,6 +61,9 @@ const AdminDashboard: React.FC = () => {
   // Enlace de reseñas de Google ya guardado (lo que se usa en los mensajes; el de Configuración puede estar sin guardar)
   const [savedReviewUrl, setSavedReviewUrl] = useState('');
   const [editingService, setEditingService] = useState<Partial<Service> | null>(null);
+  // El servicio como estaba al abrirlo (no el borrador): decide si salen los campos de clase, así vaciarlos no los esconde
+  const savedService = services.find(s => s.id === editingService?.id);
+  const classFields = hasAgenda && !tours && showClassFields(classBusiness, savedService);
   const [showTodayOnly, setShowTodayOnly] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -311,7 +318,7 @@ const AdminDashboard: React.FC = () => {
 
     // WhatsApp de la clase: vacío (usa el del negocio) o un celular de 10 dígitos
     const waRaw = (editingService.whatsapp || '').trim();
-    if (hasAgenda && !tours && waRaw && !isValidMexicanPhone(waRaw)) {
+    if (classFields && waRaw && !isValidMexicanPhone(waRaw)) {
       setNotification({ type: 'error', message: 'El WhatsApp de la clase debe ser un celular de 10 dígitos.' });
       return;
     }
@@ -323,9 +330,9 @@ const AdminDashboard: React.FC = () => {
       durationMinutes: Number(editingService.durationMinutes) || 30,
       description: editingService.description || '',
       locationId: editingService.locationId || null,
-      capacity: hasAgenda && !tours && editingService.capacity ? Math.min(50, Math.max(1, Math.round(Number(editingService.capacity)))) : null,
-      professionalId: hasAgenda && !tours ? editingService.professionalId || null : null,
-      whatsapp: hasAgenda && !tours && waRaw ? toWhatsAppNumber(waRaw) : null,
+      capacity: classFields && editingService.capacity ? Math.min(50, Math.max(1, Math.round(Number(editingService.capacity)))) : null,
+      professionalId: classFields ? editingService.professionalId || null : null,
+      whatsapp: classFields && waRaw ? toWhatsAppNumber(waRaw) : null,
       ...(tours
         ? {
             childPrice: editingService.childPrice == null ? null : Math.max(0, Number(editingService.childPrice) || 0),
@@ -339,7 +346,7 @@ const AdminDashboard: React.FC = () => {
     };
 
     try {
-      await saveService(business.id, newService);
+      await saveService(business.id, newService, classFields);
       setEditingService(null);
       loadData(true);
       setNotification({ type: 'success', message: tours ? 'Tour guardado correctamente.' : 'Servicio guardado correctamente.' });
@@ -1226,30 +1233,39 @@ const AdminDashboard: React.FC = () => {
                <div className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-4 animate-in fade-in slide-in-from-top-4">
                    <h3 className="font-bold text-white">{tours ? (editingService.id ? 'Editar tour' : 'Agregar tour') : (editingService.id ? 'Editar servicio' : 'Agregar servicio')}</h3>
                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                       <input
-                          type="text"
-                          placeholder={tours ? 'Nombre del tour' : 'Nombre del servicio'}
-                          value={editingService.title || ''}
-                          onChange={e => setEditingService({...editingService, title: e.target.value})}
-                          className="p-3 bg-slate-950 border border-slate-700 rounded-lg text-white focus:border-amber-500 outline-none"
-                       />
-                       <input
-                          type="number"
-                          placeholder={tours ? 'Precio por adulto (MXN)' : 'Precio (MXN)'}
-                          value={editingService.price || ''}
-                          onChange={e => setEditingService({...editingService, price: Number(e.target.value)})}
-                          className="p-3 bg-slate-950 border border-slate-700 rounded-lg text-white focus:border-amber-500 outline-none"
-                       />
-                       {hasAgenda && (
+                       <div>
+                         <label htmlFor="servicio-nombre" className="block text-slate-400 text-sm mb-2">{tours ? 'Nombre del tour' : 'Nombre del servicio'}</label>
                          <input
-                            type="number"
-                            placeholder="Duración (minutos)"
-                            value={editingService.durationMinutes || ''}
-                            onChange={e => setEditingService({...editingService, durationMinutes: Number(e.target.value)})}
-                            className="p-3 bg-slate-950 border border-slate-700 rounded-lg text-white focus:border-amber-500 outline-none"
+                            id="servicio-nombre"
+                            type="text"
+                            value={editingService.title || ''}
+                            onChange={e => setEditingService({...editingService, title: e.target.value})}
+                            className="w-full p-3 bg-slate-950 border border-slate-700 rounded-lg text-white focus:border-amber-500 outline-none"
                          />
+                       </div>
+                       <div>
+                         <label htmlFor="servicio-precio" className="block text-slate-400 text-sm mb-2">{tours ? 'Precio por adulto (MXN)' : 'Precio (MXN)'}</label>
+                         <input
+                            id="servicio-precio"
+                            type="number"
+                            value={editingService.price || ''}
+                            onChange={e => setEditingService({...editingService, price: Number(e.target.value)})}
+                            className="w-full p-3 bg-slate-950 border border-slate-700 rounded-lg text-white focus:border-amber-500 outline-none"
+                         />
+                       </div>
+                       {hasAgenda && (
+                         <div>
+                           <label htmlFor="servicio-duracion" className="block text-slate-400 text-sm mb-2">Duración (minutos)</label>
+                           <input
+                              id="servicio-duracion"
+                              type="number"
+                              value={editingService.durationMinutes || ''}
+                              onChange={e => setEditingService({...editingService, durationMinutes: Number(e.target.value)})}
+                              className="w-full p-3 bg-slate-950 border border-slate-700 rounded-lg text-white focus:border-amber-500 outline-none"
+                           />
+                         </div>
                        )}
-                       {hasAgenda && !tours && (
+                       {classFields && (
                          <div className="md:col-span-2">
                            <label htmlFor="service-capacity" className="block text-slate-400 text-sm mb-2">Lugares por clase</label>
                            <input
@@ -1266,7 +1282,7 @@ const AdminDashboard: React.FC = () => {
                            <p className="text-xs text-slate-500 mt-2">Cuántas personas caben en cada clase o sesión de este servicio (de 1 a 50). Si lo dejas vacío, manda el cupo general del horario ({settings.capacity}).</p>
                          </div>
                        )}
-                       {hasAgenda && !tours && professionals.length > 0 && (
+                       {classFields && professionals.length > 0 && (
                          <div className="md:col-span-2">
                            <label htmlFor="service-teacher" className="block text-slate-400 text-sm mb-2">Maestro que da la clase</label>
                            <select
@@ -1292,7 +1308,7 @@ const AdminDashboard: React.FC = () => {
                            <p className="text-xs text-slate-500 mt-2">Si eliges maestro, esta clase siempre se reserva con él y el cliente ya no tiene que escoger. Los maestros salen de la pestaña Equipo.</p>
                          </div>
                        )}
-                       {hasAgenda && !tours && (
+                       {classFields && (
                          <div className="md:col-span-2">
                            <label htmlFor="service-whatsapp" className="block text-slate-400 text-sm mb-2">WhatsApp de la clase</label>
                            <input
@@ -1310,13 +1326,16 @@ const AdminDashboard: React.FC = () => {
                            <p className="text-xs text-slate-500 mt-2">A este número llega el mensaje de "Confirmar por WhatsApp" de esta clase. Si lo dejas vacío, va al WhatsApp del negocio. Quien reserve verá este número: usa uno de trabajo.</p>
                          </div>
                        )}
-                        <input
-                          type="text"
-                          placeholder="Descripción breve"
-                          value={editingService.description || ''}
-                          onChange={e => setEditingService({...editingService, description: e.target.value})}
-                          className="p-3 bg-slate-950 border border-slate-700 rounded-lg text-white focus:border-amber-500 outline-none"
-                       />
+                       <div>
+                         <label htmlFor="servicio-descripcion" className="block text-slate-400 text-sm mb-2">Descripción (opcional)</label>
+                         <input
+                            id="servicio-descripcion"
+                            type="text"
+                            value={editingService.description || ''}
+                            onChange={e => setEditingService({...editingService, description: e.target.value})}
+                            className="w-full p-3 bg-slate-950 border border-slate-700 rounded-lg text-white focus:border-amber-500 outline-none"
+                         />
+                       </div>
                        {locations.length > 0 && (
                           <div className="md:col-span-2">
                               <label htmlFor="service-location" className="block text-slate-400 text-sm mb-2">{tours ? 'Punto de encuentro' : 'Disponible en'}</label>
@@ -1673,6 +1692,7 @@ const AdminDashboard: React.FC = () => {
               businessName={business.name}
               panelUrl={`${businessUrl}/admin`}
               myRole={role}
+              classBusiness={classBusiness}
               teamCards={professionals.map(p => ({ id: p.id, name: p.name, title: p.title }))}
               onChanged={() => loadData(true)}
               onSuccess={message => setNotification({ type: 'success', message })}
