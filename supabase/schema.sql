@@ -4017,3 +4017,59 @@ drop trigger if exists admins_drop_teacher_chats on public.admins;
 create trigger admins_drop_teacher_chats
   after delete on public.admins
   for each row execute function public.admins_drop_teacher_chats();
+
+-- 21-medias-horas: inicio
+-- Horas válidas (00:00 a 23:59) y en orden en las tres tablas de horarios: settings (horario general),
+-- locations (sucursales) y professionals (equipo). Así se rechazan horas como "25:00", "7:3" o texto vacío,
+-- una salida antes de la entrada o un descanso a medias, aunque no lleguen por el panel.
+-- Solo agrega reglas: no cambia datos ni permisos. Se puede volver a correr.
+-- Spec: .kiro/specs/21-medias-horas/
+
+alter table public.settings drop constraint if exists settings_times_format;
+alter table public.settings add constraint settings_times_format check (
+  work_start ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+  and work_end ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+  and (break_start is null or break_start ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$')
+  and (break_end is null or break_end ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$')
+);
+
+alter table public.settings drop constraint if exists settings_times_order;
+alter table public.settings add constraint settings_times_order check (
+  work_end > work_start
+  and (break_start is null) = (break_end is null)
+  and (break_start is null or break_end > break_start)
+);
+
+-- Sucursales y equipo: horas vacías = usa el horario general (las dos vacías o las dos llenas)
+alter table public.locations drop constraint if exists locations_times_format;
+alter table public.locations add constraint locations_times_format check (
+  (work_start is null or work_start ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$')
+  and (work_end is null or work_end ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$')
+  and (break_start is null or break_start ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$')
+  and (break_end is null or break_end ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$')
+);
+
+alter table public.locations drop constraint if exists locations_times_order;
+alter table public.locations add constraint locations_times_order check (
+  (work_start is null) = (work_end is null)
+  and (work_start is null or work_end > work_start)
+  and (break_start is null) = (break_end is null)
+  and (break_start is null or (break_end > break_start and work_start is not null))
+);
+
+alter table public.professionals drop constraint if exists professionals_times_format;
+alter table public.professionals add constraint professionals_times_format check (
+  (work_start is null or work_start ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$')
+  and (work_end is null or work_end ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$')
+  and (break_start is null or break_start ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$')
+  and (break_end is null or break_end ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$')
+);
+
+alter table public.professionals drop constraint if exists professionals_times_order;
+alter table public.professionals add constraint professionals_times_order check (
+  (work_start is null) = (work_end is null)
+  and (work_start is null or work_end > work_start)
+  and (break_start is null) = (break_end is null)
+  and (break_start is null or (break_end > break_start and work_start is not null))
+);
+-- 21-medias-horas: fin

@@ -6,6 +6,7 @@ import { photoToDataUrl } from '../../services/photo';
 import { formatTime } from '../../services/format';
 import ProAvatar from '../../components/ProAvatar';
 import { HourSelect, WEEK_DAYS, inputClass } from './AdminLocations';
+import { validateWorkHours } from '../../services/hours';
 
 // Lo que se edita en el formulario: lo que el profesional deja "igual que la sucursal o el negocio" se guarda como vacío (null)
 interface Draft {
@@ -93,13 +94,8 @@ const AdminProfessionals: React.FC<Props> = ({ businessId, professionals: allPro
   const validate = (d: Draft): string => {
     if (!d.name.trim()) return 'Escribe el nombre.';
     if (d.ownHours) {
-      if (d.workEndTime <= d.workStartTime) return 'La hora de salida debe ser después de la de entrada.';
-      if (Boolean(d.breakStartTime) !== Boolean(d.breakEndTime)) {
-        return 'Elige el inicio y el fin del descanso, o deja los dos en «Sin descanso».';
-      }
-      if (d.breakStartTime && d.breakEndTime <= d.breakStartTime) {
-        return 'El fin del descanso debe ser después de su inicio.';
-      }
+      const hoursError = validateWorkHours(d, 'entrada');
+      if (hoursError) return hoursError;
     }
     return '';
   };

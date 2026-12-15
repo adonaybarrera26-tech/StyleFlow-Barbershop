@@ -3,6 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { formatTime, isValidMexicanPhone, lastTenDigits, buildMapsLink, dateToNoonIso } from '../services/format';
+import { formatSlot } from '../services/tours';
+import { describeHours } from '../services/hours';
 
 test('formatTime muestra la hora como se lee en México', () => {
   assert.equal(formatTime('09:00'), '9:00 a.m.');
@@ -38,4 +40,17 @@ test('buildMapsLink usa el enlace del negocio o busca la dirección codificada',
 test('dateToNoonIso fija la fecha local a mediodía', () => {
   assert.equal(dateToNoonIso(new Date(2026, 10, 26, 23, 59)), '2026-11-26T12:00:00');
   assert.equal(dateToNoonIso(new Date(2027, 0, 5, 0, 1)), '2027-01-05T12:00:00');
+});
+
+// Spec: .kiro/specs/21-medias-horas/
+test('R2.2 — las horas a la media hora se escriben con sus minutos en español, inglés y en la portada', () => {
+  assert.equal(formatTime('19:30'), '7:30 p.m.');
+  assert.equal(formatTime('07:30'), '7:30 a.m.');
+  assert.equal(formatSlot('19:30', 'en'), '7:30 PM');
+  assert.equal(formatSlot('07:30', 'es'), '7:30 a.m.');
+  const portada = describeHours({
+    workStartTime: '07:30', workEndTime: '21:00', breakStartTime: null, breakEndTime: null,
+    offDays: [0], slotInterval: 60, capacity: 1,
+  });
+  assert.equal(portada.line, 'Lun a Sáb · 7:30 a.m. a 9:00 p.m.');
 });

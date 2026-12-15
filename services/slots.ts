@@ -50,16 +50,23 @@ export const toMinutes = (time: string): number => {
   return h * 60 + m;
 };
 
-// Horarios del día según apertura, cierre, descanso y cada cuánto se agenda
+// Horarios del día según apertura, cierre, descanso y cada cuánto se agenda.
+// Al terminar el descanso se vuelve a empezar en su fin (con entrada 7:30 y descanso de 14:00 a 15:00,
+// después del descanso siguen 15:00, 16:00...). Si el descanso cae en la cuadrícula, no cambia nada.
 export const generateTimeSlots = (schedule: Schedule): string[] => {
   const slots: string[] = [];
   const end = toMinutes(schedule.workEndTime);
   const breakStart = schedule.breakStartTime && schedule.breakEndTime ? toMinutes(schedule.breakStartTime) : null;
   const breakEnd = schedule.breakStartTime && schedule.breakEndTime ? toMinutes(schedule.breakEndTime) : null;
 
-  for (let t = toMinutes(schedule.workStartTime); t < end; t += schedule.slotInterval) {
-    if (breakStart !== null && breakEnd !== null && t >= breakStart && t < breakEnd) continue;
+  let t = toMinutes(schedule.workStartTime);
+  while (t < end) {
+    if (breakStart !== null && breakEnd !== null && t >= breakStart && t < breakEnd) {
+      t = breakEnd;
+      continue;
+    }
     slots.push(`${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`);
+    t += schedule.slotInterval;
   }
   return slots;
 };
