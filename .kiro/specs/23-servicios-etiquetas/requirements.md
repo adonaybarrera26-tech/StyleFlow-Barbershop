@@ -10,11 +10,11 @@ Issue: adonaybarrera26-tech/balam-logic#23 (este repo tiene los Issues desactiva
 - el nivel Maestro y la cadena de accesos (sección 18, PR #59);
 - "Lugares por clase" (sección 19, PR #61);
 - "Maestro que da la clase" y "WhatsApp de la clase" (sección 20, PR #62);
-- los avisos por maestro (sección 21, PR #63).
+- los avisos por maestro (sección 21, PR #63). Estos solo salen si hay chats de Telegram de un maestro, y fuera de los estudios no hay ninguno (abajo), así que ahí no hace falta cambiar nada.
 
 Una barbería no tiene clases ni maestros: tiene barberos.
 
-**Negocio de clases.** Es el de giro "Estudio de pole, yoga o baile" (`category = 'estudio'`), el único que dice "clase" en vez de "cita": `nounFor(category) === 'clase'` en `services/words.ts`. Los demás giros son negocios de citas.
+**Negocio de clases.** Es el de giro "Estudio de pole, yoga o baile" (`category = 'estudio'`). Es la única regla, la misma en la pantalla y en la base. Los demás giros son negocios de citas. Hoy "estudio" es también el único giro que dice "clase" en vez de "cita"; una prueba avisa si eso deja de coincidir.
 
 **Datos comprobados en la base** (15 dic 2026, solo lectura):
 - C.A.M.I Interlomas (`cami-interlomas`) tiene `category = 'estudio'`, así que sigue viendo todo lo de clases.
@@ -37,20 +37,21 @@ Una barbería no tiene clases ni maestros: tiene barberos.
 
 **Historia:** Como dueño de una barbería, quiero que mi panel no me hable de clases ni de maestros.
 
-- **R2.1** MIENTRAS el negocio no sea de clases:
+- **R2.1** MIENTRAS el negocio no sea de clases y el servicio no tenga cupo, maestro ni WhatsApp de clase:
   - el formulario de Servicios NO DEBERÁ mostrar "Lugares por clase", "Maestro que da la clase" ni "WhatsApp de la clase";
-  - las tarjetas de la lista de servicios NO DEBERÁN mostrar "N lugares", "Con <maestro>" ni "WhatsApp …";
   - al guardar, NO DEBERÁ revisarse el WhatsApp de la clase;
-  - lo que se manda a la base NO DEBERÁ llevar `capacity`, `professional_id` ni `whatsapp`, así que esos datos no se cambian. En modo demo (sin Supabase) tampoco se pierden.
+  - lo que se manda a la base NO DEBERÁ llevar `capacity`, `professional_id` ni `whatsapp`, así que esos datos no se cambian.
 
-  En los negocios de clases todo se ve y funciona igual que hoy.
+  SI un servicio de un negocio que no es de clases sí tiene alguno de esos datos, ENTONCES el formulario DEBERÁ mostrar los tres campos, para que el dueño los vea y los pueda borrar. Las tarjetas de la lista se quedan como hoy: muestran esos datos solo si los hay. En los negocios de clases todo se ve y funciona igual que hoy.
 - **R2.2** MIENTRAS el negocio no sea de clases, Accesos NO DEBERÁ mencionar al Maestro en ningún lado:
   - ni en los niveles que se pueden dar;
   - ni en la lista que explica los niveles;
-  - ni en las ayudas de cada nivel ("Agrega Recepción y Maestros." pasa a "Agrega Recepción.");
+  - ni en las ayudas de cada nivel, que quedan así:
+    - Gerencia: "La agenda y también servicios, precios, horarios, equipo y avisos. Agrega Recepción."
+    - Recepción: "Atiende la agenda y los clientes."
   - ni debajo del selector.
 
-  Recepción, que entonces no tiene ningún nivel que dar, DEBERÁ ver la pestaña como "Mi cuenta", sin la sección Accesos. Gerencia sigue pudiendo dar Recepción, como hoy: es una decisión, no "como estaba", porque antes de #59 solo el Dueño daba accesos. Si un negocio que no es de clases ya tuviera un acceso Maestro (hoy ninguno), se seguiría viendo en la lista con su nivel para poder quitarlo. En los negocios de clases todo queda igual que hoy.
+  Recepción, que entonces no tiene ningún nivel que dar, DEBERÁ ver la pestaña como "Mi cuenta", sin la sección Accesos. Gerencia sigue pudiendo dar Recepción, como hoy: es una decisión, no "como estaba", porque antes de #59 solo el Dueño daba accesos. Si un negocio que no es de clases ya tuviera un acceso Maestro (hoy ninguno), se seguiría viendo en la lista de accesos con su nivel, para poder quitarlo: esa lista no se filtra. En los negocios de clases todo queda igual que hoy.
 - **R2.3** Los datos de `demo-barberia` DEBERÁN quedar como antes de las cosas de clases: el servicio "Corte de cabello" con `capacity` y `professional_id` en `null`. Las 3 fichas de barberos se quedan. No se toca ningún otro dato ni otro negocio.
 
 ## Requisito 3: Seguridad (obligatorio)
@@ -62,9 +63,11 @@ Una barbería no tiene clases ni maestros: tiene barberos.
   - ser un solo `update` con `where id = <id de Corte de cabello> and business_id = <id de demo-barberia>`;
   - correrse con el conector de Supabase, no en `schema.sql`;
   - guardarse antes los valores que tenía (`capacity = 2` y el `professional_id` de Luis Hernández) en el PR, para poder regresarlos;
-  - comprobarse después con un `select` que solo cambió esa fila.
+  - comprobarse después con un `select` que solo cambió esa fila;
+  - correr después los asesores de seguridad de Supabase y anotar en el PR que no hay alertas nuevas.
 
 ## Fuera de alcance
 
-- **Servidor.** No se cambia. Por la API, en cualquier negocio, Dueño, Gerencia y Recepción pueden dar el nivel Maestro (`can_grant_role`, sección 18). La invitación de un Maestro nuevo crea una ficha de Equipo, que se ve en la página de reservas. Esto ya existe hoy y no es un permiso nuevo: el arreglo solo deja de ofrecerlo en pantalla fuera de los estudios.
+- **Servidor.** No se cambia. Por la API, en cualquier negocio, Dueño, Gerencia y Recepción pueden dar el nivel Maestro (`can_grant_role`, sección 18). La invitación de un Maestro nuevo crea una ficha de Equipo, que se ve en la página de reservas. Esto ya existe hoy y no es un permiso nuevo: el arreglo solo deja de ofrecerlo en pantalla fuera de los estudios. Limitarlo también en el servidor queda en el issue adonaybarrera26-tech/balam-logic#25.
+- **Modo demo** (sin Supabase): la app publicada siempre usa Supabase (`SUPABASE_CONFIG` en `constants.ts`), así que no se cambia.
 - **Otros formularios.** Si otros formularios tienen el mismo problema de etiquetas, irán en otro issue.
