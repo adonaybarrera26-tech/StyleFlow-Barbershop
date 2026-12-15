@@ -1226,28 +1226,37 @@ const AdminDashboard: React.FC = () => {
                <div className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-4 animate-in fade-in slide-in-from-top-4">
                    <h3 className="font-bold text-white">{tours ? (editingService.id ? 'Editar tour' : 'Agregar tour') : (editingService.id ? 'Editar servicio' : 'Agregar servicio')}</h3>
                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                       <input
-                          type="text"
-                          placeholder={tours ? 'Nombre del tour' : 'Nombre del servicio'}
-                          value={editingService.title || ''}
-                          onChange={e => setEditingService({...editingService, title: e.target.value})}
-                          className="p-3 bg-slate-950 border border-slate-700 rounded-lg text-white focus:border-amber-500 outline-none"
-                       />
-                       <input
-                          type="number"
-                          placeholder={tours ? 'Precio por adulto (MXN)' : 'Precio (MXN)'}
-                          value={editingService.price || ''}
-                          onChange={e => setEditingService({...editingService, price: Number(e.target.value)})}
-                          className="p-3 bg-slate-950 border border-slate-700 rounded-lg text-white focus:border-amber-500 outline-none"
-                       />
-                       {hasAgenda && (
+                       <div>
+                         <label htmlFor="servicio-nombre" className="block text-slate-400 text-sm mb-2">{tours ? 'Nombre del tour' : 'Nombre del servicio'}</label>
                          <input
-                            type="number"
-                            placeholder="Duración (minutos)"
-                            value={editingService.durationMinutes || ''}
-                            onChange={e => setEditingService({...editingService, durationMinutes: Number(e.target.value)})}
-                            className="p-3 bg-slate-950 border border-slate-700 rounded-lg text-white focus:border-amber-500 outline-none"
+                            id="servicio-nombre"
+                            type="text"
+                            value={editingService.title || ''}
+                            onChange={e => setEditingService({...editingService, title: e.target.value})}
+                            className="w-full p-3 bg-slate-950 border border-slate-700 rounded-lg text-white focus:border-amber-500 outline-none"
                          />
+                       </div>
+                       <div>
+                         <label htmlFor="servicio-precio" className="block text-slate-400 text-sm mb-2">{tours ? 'Precio por adulto (MXN)' : 'Precio (MXN)'}</label>
+                         <input
+                            id="servicio-precio"
+                            type="number"
+                            value={editingService.price || ''}
+                            onChange={e => setEditingService({...editingService, price: Number(e.target.value)})}
+                            className="w-full p-3 bg-slate-950 border border-slate-700 rounded-lg text-white focus:border-amber-500 outline-none"
+                         />
+                       </div>
+                       {hasAgenda && (
+                         <div>
+                           <label htmlFor="servicio-duracion" className="block text-slate-400 text-sm mb-2">Duración (minutos)</label>
+                           <input
+                              id="servicio-duracion"
+                              type="number"
+                              value={editingService.durationMinutes || ''}
+                              onChange={e => setEditingService({...editingService, durationMinutes: Number(e.target.value)})}
+                              className="w-full p-3 bg-slate-950 border border-slate-700 rounded-lg text-white focus:border-amber-500 outline-none"
+                           />
+                         </div>
                        )}
                        {hasAgenda && !tours && (
                          <div className="md:col-span-2">
@@ -1310,13 +1319,16 @@ const AdminDashboard: React.FC = () => {
                            <p className="text-xs text-slate-500 mt-2">A este número llega el mensaje de "Confirmar por WhatsApp" de esta clase. Si lo dejas vacío, va al WhatsApp del negocio. Quien reserve verá este número: usa uno de trabajo.</p>
                          </div>
                        )}
-                        <input
-                          type="text"
-                          placeholder="Descripción breve"
-                          value={editingService.description || ''}
-                          onChange={e => setEditingService({...editingService, description: e.target.value})}
-                          className="p-3 bg-slate-950 border border-slate-700 rounded-lg text-white focus:border-amber-500 outline-none"
-                       />
+                       <div>
+                         <label htmlFor="servicio-descripcion" className="block text-slate-400 text-sm mb-2">Descripción (opcional)</label>
+                         <input
+                            id="servicio-descripcion"
+                            type="text"
+                            value={editingService.description || ''}
+                            onChange={e => setEditingService({...editingService, description: e.target.value})}
+                            className="w-full p-3 bg-slate-950 border border-slate-700 rounded-lg text-white focus:border-amber-500 outline-none"
+                         />
+                       </div>
                        {locations.length > 0 && (
                           <div className="md:col-span-2">
                               <label htmlFor="service-location" className="block text-slate-400 text-sm mb-2">{tours ? 'Punto de encuentro' : 'Disponible en'}</label>
