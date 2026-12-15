@@ -11,16 +11,16 @@ Cada tarea empieza con su prueba (que debe fallar), sigue con el código mínimo
   - _Requisitos: R2.1, R2.2_
 
 - [ ] 2. Etiquetas del formulario
-  - Prueba en `tests/servicios-etiquetas.test.ts` (lee `AdminDashboard.tsx`): cada texto de R1.1, en servicio y en tour, con su `label htmlFor` y un `id` igual en el campo.
+  - Prueba en `tests/servicios-etiquetas.test.ts` (lee `AdminDashboard.tsx`), como dice la tabla del diseño: el texto va dentro de su `<label htmlFor>`, el campo que sigue tiene el `id`, y la duración va dentro de `hasAgenda &&`.
   - Código: etiquetas en el formulario de Servicios.
   - _Requisitos: R1.1_
 
 - [ ] 3. Servicios sin cosas de clases fuera de los estudios
   - Pruebas:
-    - `serviceBody` y `showClassFields`, como dice la tabla del diseño;
+    - `serviceBody` y `showClassFields`, como dice la tabla del diseño, con el caso del borrador vacío;
     - de archivo:
       - `saveService` recibe `classFields` sin valor por defecto y arma lo que manda con `serviceBody`;
-      - `AdminDashboard` la llama con `classFields`;
+      - `AdminDashboard` la llama con `classFields`, y `showClassFields` recibe el servicio guardado y no `editingService`;
       - los 3 campos y la revisión del WhatsApp están dentro de `classFields`;
       - las tarjetas de la lista no cambian.
   - Código: `services/serviceForm.ts`, `saveService` en `dataService.ts` y `AdminDashboard.tsx`.
@@ -36,14 +36,9 @@ Cada tarea empieza con su prueba (que debe fallar), sigue con el código mínimo
   - _Requisitos: R2.2_
 
 - [ ] 5. Datos de `demo-barberia`
-  - Antes:
-    - `select` de la fila, con sus valores;
-    - huella md5 de `services` sin esa fila.
-  - Con el conector de Supabase: el `update` de R3.2, con `returning`.
-  - Después:
-    - `select` de la fila;
-    - la misma huella, que debe ser igual;
-    - los asesores de seguridad, sin alertas nuevas.
+  - Antes: `select` de la fila, con sus valores.
+  - Con el conector de Supabase: el `update` de R3.2, con `returning`, que debe dar exactamente 1 fila.
+  - Después: los asesores de seguridad, sin alertas nuevas.
   - Todo va en el PR.
   - _Requisitos: R2.3, R3.2_
 

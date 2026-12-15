@@ -18,7 +18,7 @@ Las funciones nuevas van en módulos **sin imports**. Hoy `services/access.ts` y
 - **`services/classes.ts`**
   - `CLASS_CATEGORIES = ['estudio']`.
   - `isClassBusiness(category: string | null | undefined): boolean`.
-  - Comentario: la base usa la misma lista (`category = 'estudio'`).
+  - Comentario: "Hoy la base no distingue giros (issue #25). #22 usa la misma condición en sus disparadores."
 - **`services/roles.ts`**: lo que hoy está arriba de `access.ts` se mueve aquí:
   - `AdminRole`, `ROLE_ORDER`, `ROLE_LABELS`, `isAdminRole` y `canManageBusiness`.
   - Funciones que ahora reciben el tipo de negocio:
@@ -29,7 +29,7 @@ Las funciones nuevas van en módulos **sin imports**. Hoy `services/access.ts` y
   - `ROLE_HINTS` deja de exportarse.
   - `access.ts` hace `export * from './roles'`, así `AdminDashboard` y `AdminAccess` siguen importando de `access.ts`.
 - **`services/serviceForm.ts`** (importa solo tipos, con `import type`):
-  - `showClassFields(classBusiness: boolean, service: Partial<Service>): boolean`: verdadero en un estudio, o si el servicio tiene `capacity`, `professionalId` o `whatsapp` (R2.1).
+  - `showClassFields(classBusiness: boolean, saved: Partial<Service> | undefined): boolean`: verdadero en un estudio, o si el servicio **guardado** tiene `capacity`, `professionalId` o `whatsapp` (R2.1). Un servicio nuevo no tiene guardado, así que fuera de los estudios da falso.
   - `serviceBody(service: Service, classFields: boolean): Record<string, unknown>`: lo que se manda a la base. Con `classFields = false` no trae las llaves `capacity`, `professional_id` ni `whatsapp`. Lo de tours queda igual, con la misma condición de hoy (`stops !== undefined`).
 
 ### Datos
@@ -43,8 +43,9 @@ Las funciones nuevas van en módulos **sin imports**. Hoy `services/access.ts` y
   - `canAccess = role !== null && canManageAccess(role, classBusiness)`.
   - Formulario de Servicios:
     - etiquetas con `label htmlFor` e `id` (`servicio-nombre`, `servicio-precio`, `servicio-duracion` y `servicio-descripcion`), con los textos de R1.1;
-    - `const classFields = hasAgenda && !tours && showClassFields(classBusiness, editingService)`;
-    - los tres campos de clase solo con `classFields`.
+    - `const savedService = services.find(s => s.id === editingService?.id)`: el servicio como estaba al abrirlo, no el borrador;
+    - `const classFields = hasAgenda && !tours && showClassFields(classBusiness, savedService)`. No cambia mientras se edita, así que vaciar un campo no lo esconde;
+    - los tres campos de clase solo con `classFields`. "Maestro que da la clase" sigue pidiendo además `professionals.length > 0`.
   - `handleSaveService`:
     - revisa el WhatsApp de la clase solo con `classFields`;
     - llama `saveService(business.id, newService, classFields)`.
@@ -60,7 +61,7 @@ Las funciones nuevas van en módulos **sin imports**. Hoy `services/access.ts` y
 No hay cambios en `schema.sql`. El arreglo de datos de R2.3 y R3.2 se corre con el conector de Supabase:
 
 ```sql
--- antes: select id, capacity, professional_id, whatsapp from services where id = '23bca803-3435-441d-9826-36deafcabf55';
+-- antes (para el PR): select id, capacity, professional_id, whatsapp from services where id = '23bca803-3435-441d-9826-36deafcabf55';
 update public.services
 set capacity = null, professional_id = null
 where id = '23bca803-3435-441d-9826-36deafcabf55'
@@ -68,7 +69,7 @@ where id = '23bca803-3435-441d-9826-36deafcabf55'
 returning id, capacity, professional_id;
 ```
 
-Para comprobar, antes y después se saca la huella md5 de `services` sin esa fila. Si es la misma, no cambió nada más. Luego se corren los asesores de seguridad.
+Lo que prueba que solo cambió esa fila es el `where` por `id` y `business_id` y que `returning` dé exactamente 1 fila. No se usa una huella de toda la tabla: la base es la de producción, y un cliente puede editar sus servicios al mismo tiempo. Luego se corren los asesores de seguridad.
 
 ### Worker
 
@@ -78,11 +79,11 @@ No aplica.
 
 | Requisito | Cómo | Prueba |
 |---|---|---|
-| R1.1 | Etiquetas con `htmlFor` e `id` | `tests/servicios-etiquetas.test.ts` (lee `AdminDashboard.tsx`): cada texto de R1.1, en servicio y en tour, con su `htmlFor` y un `id` igual |
-| R2.1 | `showClassFields`, `serviceBody` y `saveService` con parámetro obligatorio | `tests/servicios-clases.test.ts`: `serviceBody(…, false)` no trae las 3 llaves y `serviceBody(…, true)` sí; `showClassFields` en estudio, barbería sin datos y barbería con datos. Prueba de archivo: `saveService` usa `serviceBody`, el panel la llama con `classFields`, los 3 campos y la revisión del WhatsApp están dentro de `classFields`, y las tarjetas no cambian |
+| R1.1 | Etiquetas con `htmlFor` e `id` | `tests/servicios-etiquetas.test.ts` (lee `AdminDashboard.tsx`): recorta cada `<label htmlFor="servicio-…">…</label>` y busca el texto de R1.1 adentro, en servicio y en tour; el campo que sigue tiene el `id` igual; "Duración (minutos)" queda dentro de `hasAgenda &&`. Los placeholders no cuentan |
+| R2.1 | `showClassFields`, `serviceBody` y `saveService` con parámetro obligatorio | `tests/servicios-clases.test.ts`: `serviceBody(…, false)` no trae las 3 llaves y `serviceBody(…, true)` sí; `showClassFields` en estudio, barbería sin datos, barbería con datos y servicio nuevo. Caso del borrador: barbería, servicio guardado con cupo y maestro, y borrador con los tres campos vacíos → `classFields` verdadero y el cuerpo lleva las tres llaves en `null`. Prueba de archivo: `showClassFields` recibe el servicio guardado y no `editingService`; `saveService` usa `serviceBody`; el panel la llama con `classFields`; los 3 campos y la revisión del WhatsApp están dentro de `classFields`; las tarjetas no cambian |
 | R2.2 | `rolesYouCanGrant`, `canManageAccess`, `rolesToExplain` y `roleHints` | `tests/accesos-clases.test.ts`: los 4 niveles en los 2 tipos de negocio, y los textos exactos. Prueba de archivo: `AdminDashboard` pasa `classBusiness` a `canManageAccess` y a `AdminAccess`; `AdminAccess` no usa `ROLE_HINTS[` ni `ROLE_ORDER.map`, usa `roleHints(` y `rolesToExplain(`, y no filtra `entries` |
 | R2.1, R2.2 | `isClassBusiness` | `tests/servicios-clases.test.ts`: recorre todas las llaves de `CATEGORIES` (leídas del texto de `categories.ts`), solo `estudio` da verdadero, y los giros con `noun: 'clase'` son justo `CLASS_CATEGORIES` |
-| R2.3, R3.2 | `update` de una fila | En el PR: fila antes y después, y la huella md5 de `services` sin esa fila, igual |
+| R2.3, R3.2 | `update` de una fila | En el PR: fila antes, y `returning` con exactamente 1 fila |
 | R3.1 | Sin cambios en la base | `git diff` no toca `supabase/` ni `worker/`; asesores sin alertas nuevas |
 
 ## Seguridad: qué puede salir mal
@@ -92,7 +93,8 @@ No aplica.
 | Un estudio pierde sus cosas de clases | Error en la regla | Una sola regla (`estudio`), comprobada en la base para Cami, con prueba sobre todos los giros | R2.1, R2.2 |
 | Borrar sin querer el cupo, maestro o WhatsApp de un servicio | Guardar con los campos escondidos | Sin los campos, no se mandan esas llaves; con datos, los campos se muestran | R2.1 |
 | Que el panel no pase el tipo de negocio | Un cambio futuro | Parámetro obligatorio y prueba de archivo | R2.1, R2.2 |
-| El `update` cambia otra fila | Error al escribirlo | `where` por `id` y `business_id`, `returning`, y huella antes y después | R3.2 |
+| El `update` cambia otra fila | Error al escribirlo | `where` por `id` y `business_id`, y `returning` con exactamente 1 fila | R3.2 |
+| Que no se pueda borrar un cupo o maestro viejo | Esconder los campos al vaciarlos | La decisión mira el servicio guardado, no el borrador | R2.1 |
 | Abrir o cerrar permisos | Mezclar pantalla y servidor | No se tocan RLS, `grant` ni funciones | R3.1 |
 | Fichas de Equipo públicas creadas por la API fuera de los estudios | Dueño, Gerencia o Recepción con una llamada directa | Ya existe hoy y no cambia; queda en el issue #25 | Fuera de alcance |
 

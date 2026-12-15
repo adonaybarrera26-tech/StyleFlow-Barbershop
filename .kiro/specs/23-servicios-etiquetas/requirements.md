@@ -14,7 +14,7 @@ Issue: adonaybarrera26-tech/balam-logic#23 (este repo tiene los Issues desactiva
 
 Una barbería no tiene clases ni maestros: tiene barberos.
 
-**Negocio de clases.** Es el de giro "Estudio de pole, yoga o baile" (`category = 'estudio'`). Es la única regla, la misma en la pantalla y en la base. Los demás giros son negocios de citas. Hoy "estudio" es también el único giro que dice "clase" en vez de "cita"; una prueba avisa si eso deja de coincidir.
+**Negocio de clases.** Es el de giro "Estudio de pole, yoga o baile" (`category = 'estudio'`). Es la única regla de la pantalla. En la base, esa condición solo se usó para revisar los datos: hoy el servidor no distingue giros (eso queda en #25). Los demás giros son negocios de citas. Hoy "estudio" es también el único giro que dice "clase" en vez de "cita"; una prueba avisa si eso deja de coincidir.
 
 **Datos comprobados en la base** (15 dic 2026, solo lectura):
 - C.A.M.I Interlomas (`cami-interlomas`) tiene `category = 'estudio'`, así que sigue viendo todo lo de clases.
@@ -37,12 +37,16 @@ Una barbería no tiene clases ni maestros: tiene barberos.
 
 **Historia:** Como dueño de una barbería, quiero que mi panel no me hable de clases ni de maestros.
 
-- **R2.1** MIENTRAS el negocio no sea de clases y el servicio no tenga cupo, maestro ni WhatsApp de clase:
+Los campos de clase hoy solo salen con agenda (plan Completa) y fuera de tours; "Maestro que da la clase", además, solo si hay fichas en Equipo. Eso sigue igual, y lo de abajo se suma a esas condiciones.
+
+- **R2.1** MIENTRAS el negocio no sea de clases y el servicio **guardado** (como estaba al abrirlo) no tenga cupo, maestro ni WhatsApp de clase:
   - el formulario de Servicios NO DEBERÁ mostrar "Lugares por clase", "Maestro que da la clase" ni "WhatsApp de la clase";
   - al guardar, NO DEBERÁ revisarse el WhatsApp de la clase;
   - lo que se manda a la base NO DEBERÁ llevar `capacity`, `professional_id` ni `whatsapp`, así que esos datos no se cambian.
 
-  SI un servicio de un negocio que no es de clases sí tiene alguno de esos datos, ENTONCES el formulario DEBERÁ mostrar los tres campos, para que el dueño los vea y los pueda borrar. Las tarjetas de la lista se quedan como hoy: muestran esos datos solo si los hay. En los negocios de clases todo se ve y funciona igual que hoy.
+  SI el servicio guardado de un negocio que no es de clases sí tiene alguno de esos datos, ENTONCES el formulario DEBERÁ mostrar los tres campos (con las condiciones de arriba) mientras se edita, aunque el dueño los vacíe, y al guardar DEBERÁ mandarlos, para que se puedan borrar. Las tarjetas de la lista se quedan como hoy: muestran esos datos solo si los hay.
+
+  En los negocios de clases todo se ve igual que hoy. Un cambio para bien en todos los giros: en plan Básica y en tours, donde esos campos no se ven, guardar ya no manda esas llaves en `null`, así que ya no borra datos sin querer.
 - **R2.2** MIENTRAS el negocio no sea de clases, Accesos NO DEBERÁ mencionar al Maestro en ningún lado:
   - ni en los niveles que se pueden dar;
   - ni en la lista que explica los niveles;
@@ -63,11 +67,12 @@ Una barbería no tiene clases ni maestros: tiene barberos.
   - ser un solo `update` con `where id = <id de Corte de cabello> and business_id = <id de demo-barberia>`;
   - correrse con el conector de Supabase, no en `schema.sql`;
   - guardarse antes los valores que tenía (`capacity = 2` y el `professional_id` de Luis Hernández) en el PR, para poder regresarlos;
-  - comprobarse después con un `select` que solo cambió esa fila;
+  - regresar exactamente 1 fila en su `returning`;
   - correr después los asesores de seguridad de Supabase y anotar en el PR que no hay alertas nuevas.
 
 ## Fuera de alcance
 
 - **Servidor.** No se cambia. Por la API, en cualquier negocio, Dueño, Gerencia y Recepción pueden dar el nivel Maestro (`can_grant_role`, sección 18). La invitación de un Maestro nuevo crea una ficha de Equipo, que se ve en la página de reservas. Esto ya existe hoy y no es un permiso nuevo: el arreglo solo deja de ofrecerlo en pantalla fuera de los estudios. Limitarlo también en el servidor queda en el issue adonaybarrera26-tech/balam-logic#25.
+- **Deslinde por defecto:** su texto dice "condiciones físicas adecuadas para tomar mi clase" (`constants.ts`, PR #37), y una barbería que active el deslinde sin escribir el suyo lo vería. Es de antes y queda para otro issue, si el usuario lo quiere.
 - **Modo demo** (sin Supabase): la app publicada siempre usa Supabase (`SUPABASE_CONFIG` en `constants.ts`), así que no se cambia.
 - **Otros formularios.** Si otros formularios tienen el mismo problema de etiquetas, irán en otro issue.
