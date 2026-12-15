@@ -9,7 +9,7 @@ La tarjeta no guarda sellos: los **cuenta** con las citas que ya existen. Así n
 - la tarjeta del negocio: si está activa, la meta, el premio y desde qué día cuenta;
 - los canjes: el celular, los sellos gastados, quién y cuándo.
 
-Sellos de la tarjeta = citas que ya pasaron con ese celular desde el día de activación − suma de sellos gastados, con un mínimo de 0.
+Sellos de la tarjeta = visitas que ya pasaron con ese celular desde el día de activación − suma de sellos gastados, con un mínimo de 0. Una **visita** es una fecha y hora distinta con citas de ese celular (R1.8), sin contar las de una fecha cancelada de una clase fija (R1.7).
 
 La cuenta vive **solo en la base**, en una función interna. La usan:
 - el panel, para mostrar los sellos;
@@ -20,7 +20,7 @@ Así los tres dan el mismo número (R3.7). El panel no cuenta con las citas que 
 
 ## Base de datos
 
-Bloque `-- 24-tarjeta-lealtad: inicio` / `fin` al final de `supabase/schema.sql`, aplicado como migración `tarjeta_lealtad_24`. Se puede correr varias veces, como el resto de `schema.sql`: `create table if not exists`, `drop policy if exists`, `drop trigger if exists` y `create or replace function`. Se aplica durante la construcción. Como ningún negocio queda activado, no cambia nada para nadie (R1.1). La activación de Cami va aparte, después del merge (abajo).
+Bloque `-- 24-tarjeta-lealtad: inicio` / `fin` al final de `supabase/schema.sql`, **después del bloque de #22**, aplicado como migración `tarjeta_lealtad_24`. Necesita las tablas `class_times` y `class_cancellations` de #22, así que se aplica solo cuando #22 ya esté en la base. Se puede correr varias veces, como el resto de `schema.sql`: `create table if not exists`, `drop policy if exists`, `drop trigger if exists` y `create or replace function`. Se aplica durante la construcción. Como ningún negocio queda activado, no cambia nada para nadie (R1.1). La activación de Cami va aparte, después del merge (abajo).
 
 ### Tablas
 
@@ -45,7 +45,7 @@ Primero `revoke all … from public, anon, authenticated` en las dos tablas y en
 - **`loyalty_programs`**
   - RLS:
     - `select` para `is_business_admin(business_id)`;
-    - `update` (con `using` y `with check`) para `my_admin_role(business_id) in ('owner','manager')`;
+    - `update` (con `using` y `with check`) para `my_admin_role(business_id) in ('owner','manager')`, `enabled` y plan Completa: `exists (select 1 from public.businesses b where b.id = business_id and b.plan = 'completa')`. En plan Básica o con la tarjeta apagada el `update` no encuentra la fila y cambia 0 filas, sin guardar nada (R1.6, R4.1);
     - sin `insert` ni `delete` para nadie del panel (R1.2).
   - Permisos: `grant select` y `grant update (goal, reward)` a `authenticated`. Como `enabled` y `starts_at` no están en el `grant`, nadie del panel los cambia (R1.2).
 - **`loyalty_redemptions`**
@@ -60,20 +60,35 @@ Primero `revoke all … from public, anon, authenticated` en las dos tablas y en
 
 **Internas** (sin `grant` a nadie):
 
-- `loyalty_phone_key(p_phone text)` → `text`: los últimos 10 dígitos, con la misma limpieza que `get_my_tickets`. Regresa `null` si hay menos de 10.
+- `loyalty_phone_key(p_phone text)` → `text`: los últimos 10 dígitos, con la misma limpieza y la misma regla que `get_my_tickets`: quita lo que no es dígito y, si quedan menos de 10 o más de 15, regresa `null`. Una cita con un celular así no da sello, y canjear o consultar con él da `invalid_phone`, igual que `get_my_tickets`.
+- `loyalty_visits(p_business uuid)` → tabla `(phone_key, booking_date, time_slot)`, una fila por visita. Es **la única lista de lo que cuenta**; la usan `loyalty_counts` y `get_loyalty_dates`:
+  - las `bookings` del negocio con `booking_date >= (starts_at at time zone 'America/Mexico_City')::date` y `booking_date < hoy` en Ciudad de México, y `loyalty_phone_key(customer_phone)` no nulo. Entran todas las sucursales y una cita con varios servicios es una sola fila de `bookings`;
+  - sin las de una fecha cancelada de una clase fija (R1.7):
+    ```sql
+    and not exists (
+      select 1
+      from public.class_times ct
+      join public.class_cancellations cc
+        on cc.class_time_id = ct.id and cc.class_date = b.booking_date
+      where ct.business_id = b.business_id
+        and b.services @> jsonb_build_array(jsonb_build_object('id', ct.service_id))
+        and ct.time_slot = b.time_slot)
+    ```
+    La cita es del servicio de la clase fija (`services` guarda el `id` de cada servicio, y una clase fija va sola en su cita por `class_alone` de #22), a su hora y en la fecha cancelada. El día de la semana ya va en `cc.class_date = b.booking_date`, porque #22 solo acepta fechas canceladas en el día de la clase (#22 R4.2). No se compara `ct.weekday` a propósito: así las fechas canceladas que ya pasaron se siguen reconociendo aunque después se cambie el día de la clase fija (#22 R2.5 solo borra las próximas). Si se quita la clase fija o se cambia su hora, sus fechas canceladas pasadas ya no se reconocen (riesgo aceptado en `requirements.md`);
+  - `select distinct phone_key, booking_date, time_slot`: varias citas del mismo celular en la misma fecha y hora son una visita, en cualquier servicio o sucursal (R1.8).
 - `loyalty_counts(p_business uuid)` → tabla `(phone_key, earned, used, stamps)`. Es **la única cuenta**:
-  - `earned` cuenta las `bookings` del negocio con `booking_date >= (starts_at at time zone 'America/Mexico_City')::date` y `booking_date < hoy` en Ciudad de México, agrupadas por `loyalty_phone_key(customer_phone)`. Una fila de `bookings` es 1 sello, aunque tenga varios servicios, y entran todas las sucursales.
+  - `earned` es `count(*)` de `loyalty_visits` agrupado por `phone_key`. Una visita es 1 sello.
   - `used` es la suma de `stamps_used` de los canjes con `created_at >= starts_at`. Así, al volver a activar, aunque sea el mismo día de un canje, la tarjeta empieza de cero (R1.5).
   - `stamps` es la columna `greatest(0, earned − used)`. Ninguna otra función vuelve a escribir esa cuenta: todas leen `stamps` de aquí (R3.7, R3.8).
 - `loyalty_stamps(p_business, p_phone_key)` → `int`: el `stamps` de ese celular, leído de `loyalty_counts`.
 
-**Para el panel** (`grant execute` a `authenticated`). Las tres exigen `my_admin_role in ('owner','manager','reception')` (si no: `not_allowed`) y el programa activo:
+**Para el panel** (`grant execute` a `authenticated`). Las tres revisan primero `my_admin_role in ('owner','manager','reception')` (si no: `not_allowed`). Después revisan que la tarjeta esté activa **y** que el plan sea Completa (`businesses.plan = 'completa'`); si no, cada una responde como dice abajo (R1.6):
 
-- `get_loyalty_balances(p_business)` → `jsonb`, con la lista `[{phoneKey, stamps}]`, donde `stamps` es el mismo `greatest(0, earned − used)` de `loyalty_counts`. Si el programa no está activo regresa `[]` (R3.1, R3.7, R3.8).
-- `get_loyalty_dates(p_business, p_phone)` → `jsonb`, con `[{date, time}]` de las citas más recientes que cuentan para ese celular, tantas como la meta (R3.3). Solo fechas y horas: sin nombres ni servicios.
+- `get_loyalty_balances(p_business)` → `jsonb`, con la lista `[{phoneKey, stamps}]`, donde `stamps` es el mismo `greatest(0, earned − used)` de `loyalty_counts`, sin tope (el panel lo topa al mostrarlo: R3.11). Con la tarjeta apagada o plan Básica regresa `[]`, no un error (R1.6, R3.1, R3.7, R3.8).
+- `get_loyalty_dates(p_business, p_phone)` → `jsonb`, con `[{date, time}]` de las visitas más recientes de ese celular en `loyalty_visits`, tantas como la meta (R3.3). Como salen de `loyalty_visits`, no traen las de una fecha cancelada (R1.7) y cada fecha y hora sale una vez (R1.8). Por eso la confirmación no necesita la marca "Clase cancelada este día" de #22. Solo fechas y horas: sin nombres ni servicios. Con la tarjeta apagada o plan Básica: `loyalty_off`.
 - `redeem_loyalty(p_business, p_phone)` → `uuid`.
-  1. Si el programa no está activo: `loyalty_off`.
-  2. Limpia el celular (si no son 10 dígitos: `invalid_phone`).
+  1. Si la tarjeta está apagada o el plan es Básica: `loyalty_off`.
+  2. Limpia el celular con `loyalty_phone_key` (si regresa `null`: `invalid_phone`).
   3. Toma `pg_advisory_xact_lock(hashtext('loyalty:' || p_business || ':' || key))`.
   4. Si `loyalty_stamps < goal`: `not_enough_stamps`.
   5. Inserta el canje con `stamps_used = goal` (R3.3, R3.4, R4.2, R5.5).
@@ -124,14 +139,17 @@ Para Cami se corre **después de que el usuario una el PR**, con `slug = 'cami-i
   - `marked` va de 0 a la meta;
   - `ready` cuando los sellos llegan a la meta;
   - `rows` agrupa los círculos en renglones de 10, así una meta de 50 son 5 renglones.
-- `loyaltyLine(progress, goal, reward, noun)` → los textos exactos de R2.1, R2.2 y R2.3, solo en español: "Te faltan" o "Te falta", y el sustantivo con `w()`.
+- `loyaltyLine(progress, goal, reward, noun)` → los textos exactos de R2.1, R2.2 y R2.3, solo en español: "Te faltan" o "Te falta". El texto base se escribe con "citas" ("llevas 7 de 10 citas", "cada 10 citas te regalamos") y pasa por `withNoun(texto, noun)` de `services/words.ts`, que solo cambia "cita" por "clase"; así en un estudio sale "clases". El premio se pega **después** de cambiar la palabra, así que no pasa por `withNoun`: un premio "1 cita gratis" sigue diciendo "cita" en un estudio.
+- `loyaltyHomeLine(goal, reward, noun)` → el texto exacto de R2.4, con la misma regla: base con "citas" y el premio sin cambiar.
+- `loyaltyPanelLabel(stamps, goal)` → `{ text, ready }`: "7 de 10"; con la meta o más, "10 de 10" y `ready` en verdadero, sin pasar de la meta (R3.11). Lo usan la lista y la columna "Sellos" del Excel.
 - `buildLoyaltyWhatsApp(name, businessName, reward)` → el mensaje de R3.2, con el primer nombre como en `services/customers.ts`.
 - `isRedemptionUndoable(createdAt, now)` → si el canje es de hoy en Ciudad de México (R3.5).
 - `loyaltyErrorMessage(code)` → mensajes en español:
   - `not_enough_stamps`: "Todavía no completa su tarjeta.";
   - `loyalty_off`, `invalid_phone` y `not_allowed`;
-  - si "Deshacer" no borra ninguna fila: "Solo se puede deshacer un premio entregado hoy.".
-- `customersWithStamps(customers, balances)` → cada cliente con sus sellos, buscados por los 10 dígitos del celular. Lo usan la lista, el filtro "Con premio listo" y el Excel. Con `balances = null` (no se pudieron leer) regresa los clientes sin sellos, y la pantalla no pinta nada de la tarjeta (R3.9).
+  - `undo_not_today` (cuando "Deshacer" no borra ninguna fila): "Solo se puede deshacer un premio entregado hoy." (R5.6);
+  - si no se puede guardar Configuración: "No se pudo guardar la tarjeta de lealtad. Intenta de nuevo." (R4.3).
+- `customersWithStamps(customers, balances)` → cada cliente con sus sellos, buscados por los 10 dígitos del celular. Guarda los sellos sin tope (13 se queda en 13), y la pantalla los pinta con `loyaltyPanelLabel`. Lo usan la lista, el filtro "Con premio listo" y el Excel. Con `balances = null` (no se pudieron leer) regresa los clientes sin sellos, y la pantalla no pinta nada de la tarjeta (R3.9).
 
 ### Datos (`types.ts`, `services/dataService.ts`)
 
@@ -141,6 +159,8 @@ Para Cami se corre **después de que el usuario una el PR**, con `slug = 'cami-i
   - `getLoyaltySettings(businessId)` y `saveLoyaltySettings(businessId, { goal, reward })`;
   - `getLoyaltyBalances(businessId)` y `getLoyaltyDates(businessId, phone)`;
   - `getTodayRedemptions(businessId)`, `redeemLoyalty(businessId, phone)` y `undoRedemption(businessId, id)`.
+- `undoRedemption` borra con `.delete().eq('id', id).select('id')`. Con RLS, un canje de otro día no da error: borra 0 filas. Si regresa 0 filas, lanza `undo_not_today` y el panel muestra su texto (R5.6).
+- `saveLoyaltySettings` hace el `update` con `.select('business_id')`. Si regresa 0 filas (plan Básica o tarjeta apagada, R1.6) o falla, lanza un error y Configuración muestra el texto de R4.3.
 - Sin Supabase (modo demo con localStorage), todas regresan "sin tarjeta": `null` o `[]` (R1.1).
 - `cleanupOldBookings` se queda sin borrar nada. Su comentario cambia a: "No borrar citas pasadas: son los sellos de la tarjeta de lealtad (R5.7)."
 
@@ -151,56 +171,68 @@ Para Cami se corre **después de que el usuario una el PR**, con `slug = 'cami-i
 - **`pages/admin/AdminCustomers.tsx`:**
   - recibe el programa, los saldos y los canjes de hoy;
   - muestra "7 de 10" con `customersWithStamps`;
-  - agrega el filtro "Con premio listo" y la columna "Sellos" del Excel;
+  - agrega el filtro "Con premio listo" y la columna "Sellos" del Excel, los dos con `loyaltyPanelLabel` (R3.11). Si el filtro no encuentra a nadie, dice "Nadie tiene su premio listo todavía." (R3.12);
   - "Premio listo", con WhatsApp y "Entregar premio";
   - "Entregar premio" abre la confirmación con las fechas de `getLoyaltyDates` y la nota de R3.3. Si las fechas no se pueden leer, muestra "No pudimos leer sus clases. Intenta de nuevo." y no deja confirmar. Mientras guarda, el botón queda desactivado;
   - "Deshacer" el canje de hoy, solo para Dueño y Gerencia (R3.1 a R3.5);
   - recibe `onLoyaltyChanged` y lo llama después de entregar y de deshacer.
 - **`pages/admin/AdminDashboard.tsx`:**
-  - la tarjeta se carga en **su propio efecto**, fuera del `try` de `loadData`, que depende de `role` y `hasAgenda`. Solo corre para `owner`, `manager` y `reception`, con plan Completa. `loadData` no sirve para esto: se llama dentro de `checkAccess` con el `role` del primer render, que en Supabase es `null`;
-  - el efecto carga el programa, los saldos y los canjes de hoy, con `.catch` que deja todo en "sin tarjeta" (`null`). Si falla, Citas y Clientes se ven como hoy (R3.9);
-  - **una sola `reloadLoyalty()`**, fuera del `try` de `loadData` y con su `.catch`. La llaman:
-    - el efecto;
-    - el final de `loadData`, también en modo silencioso, así que entra con "Actualizar", con la actualización de cada 5 minutos y con el cambio de día;
-    - `confirmDeleteBooking`, para que al borrar la cita a la que no llegó desaparezca "Premio listo";
-    - `AdminCustomers`, por `onLoyaltyChanged`, al entregar y al deshacer (R3.7).
-  - en Configuración, la sección "Tarjeta de lealtad" con meta y premio, solo si `hasAgenda`, `enabled` y para Dueño y Gerencia (R1.1, R4.1);
+  - **una sola `reloadLoyalty()`**, que carga el programa, los saldos y los canjes de hoy, con `.catch` que deja todo en "sin tarjeta" (`null`). Si falla, Citas y Clientes se ven como hoy (R3.9). Solo pide datos para `owner`, `manager` y `reception`, con `hasAgenda`; con otro `role` (también `null`, mientras carga) deja todo en "sin tarjeta" y no llama a la base (R3.6, R3.9);
+  - `loadData` **no** llama a `reloadLoyalty`. Hoy `loadData` se llama desde `checkAccess` y desde el intervalo de 5 minutos, y las dos veces es la `loadData` del primer render, que ve `role = null` (el efecto del intervalo solo depende de `[autoRefresh]`). Si `loadData` llamara a `reloadLoyalty`, la actualización automática nunca recargaría los sellos, o el Maestro los pediría;
+  - en su lugar, la tarjeta se recarga en **su propio efecto**, fuera del `try` de `loadData`:
+    ```ts
+    useEffect(() => { reloadLoyalty(); }, [bookings, role, hasAgenda]);
+    ```
+    Como depende de `role`, siempre corre con el rol actual: cuando cambia el rol, se vuelve a correr con el nuevo. `reloadLoyalty` se define en el cuerpo del componente, así que la que llama el efecto es la de ese render. Como `loadData` siempre hace `setBookings` con una lista nueva, el efecto corre:
+    - al entrar, cuando llega el `role` de `getMyAdminInfo` y cuando llegan las citas;
+    - con "Actualizar" y con la actualización automática de cada 5 minutos;
+    - después de `confirmDeleteBooking`, que llama a `loadData(true)`, así que al borrar la cita a la que no llegó desaparece "Premio listo" (R3.10).
+    También corre cuando cambia el estado de una cita (confirmar, recordar, pedir reseña), porque esas cambian `bookings`. Es una lectura de más, sin efecto en pantalla;
+  - `AdminCustomers` llama a `reloadLoyalty` por `onLoyaltyChanged`, al entregar y al deshacer (R3.7). Esa llamada sí ve el `role` actual, porque `AdminCustomers` recibe la función nueva en cada render;
+  - no hay nada que reaccione justo al cambio de día. Las citas de ayer se vuelven sellos con la siguiente recarga: la actualización automática (hasta 5 minutos después, si está activada), "Actualizar" o volver a entrar al panel;
+  - en Configuración, la sección "Tarjeta de lealtad" con meta y premio, solo si `hasAgenda`, `enabled` y para Dueño y Gerencia (R1.1, R4.1). Si guardar falla, muestra el texto de R4.3 y deja en los campos lo que se escribió;
   - el Maestro no ve Clientes, como hoy (R3.6).
 
 ## Cómo se cumple cada requisito
 
 | Requisito | Cómo | Prueba |
 |---|---|---|
-| R1.1 | Pantallas solo con programa activo; las públicas regresan `null` sin programa o en plan Básica | `tests/lealtad-pantallas.test.ts` (lee los `.tsx`); SQL (Básica → `null`); vista previa con `demo-barberia` |
+| R1.1 | Pantallas solo con programa activo; las públicas regresan `null` sin programa o en plan Básica | `tests/lealtad-pantallas.test.ts` (lee los `.tsx`); SQL (Básica → `null`); vista previa con `demo-pole-basica` y `demo-barberia` |
 | R1.2 | `grant update (goal, reward)` sin `enabled` ni `starts_at`; sin `insert` ni `delete` | `tests/lealtad-base.test.ts`; SQL (Dueño intenta cambiar `enabled` y `starts_at`: rechazado) |
 | R1.3 | Paso del README, con `returning` | Después del merge, la fila anotada en el PR |
-| R1.4 | El día de `starts_at` en `loyalty_counts` | SQL (una cita de antes de la activación no cuenta) |
+| R1.4 | El día de `starts_at` en `loyalty_visits` | SQL (una cita de antes de la activación no cuenta) |
 | R1.5 | `used` desde `starts_at` | SQL: canje de hoy, se desactiva y se vuelve a activar el mismo día → 0 sellos y las clases nuevas cuentan desde 0, sin hueco |
-| R2.1, R2.2, R2.3 | `loyaltyProgress` y `loyaltyLine` | `tests/lealtad.test.ts`: textos exactos con 0, 1, 7, 9, 10 y 13 de 10; "citas" y "clases"; meta 50 en 5 renglones. `tests/lealtad-pantallas.test.ts`: la tarjeta está fuera del bloque `bookings.length > 0` |
-| R2.4 | Tarjeta en `Home.tsx` | `tests/lealtad-pantallas.test.ts` |
+| R1.6 | Las tres funciones del panel revisan tarjeta activa y plan Completa; política `update` con `enabled` y plan Completa | SQL, dentro del bloque que se revierte: se activa la tarjeta en `demo-pole-basica` (plan Básica) y, con una sesión simulada de Dueño de ese negocio, `redeem_loyalty` → `loyalty_off`, `get_loyalty_dates` → `loyalty_off`, `get_loyalty_balances` → `[]` sin error, y el `update` de meta y premio cambia 0 filas. Lo mismo con la tarjeta apagada en el negocio de prueba. `tests/lealtad-base.test.ts`: la política `update` y las tres funciones mencionan `plan` y `'completa'` |
+| R1.7 | `loyalty_visits` sin las fechas canceladas | SQL: en el negocio de prueba (giro estudio), una clase fija con una fecha cancelada que ya pasó (insertada directo con `set local session_replication_role = replica` solo para ese `insert`, porque el disparador de #22 no deja cancelar fechas pasadas; se vuelve a `origin` enseguida y todo se revierte al final); una cita de ese servicio a esa hora esa fecha no da sello ni sale en `get_loyalty_dates`; la misma cita en otra fecha sí; otra cita esa fecha a otra hora sí; después de cambiar el día de la clase fija, la cita de la fecha cancelada sigue sin contar |
+| R1.8 | `select distinct phone_key, booking_date, time_slot` en `loyalty_visits` | SQL: 3 citas del mismo celular en la misma fecha y hora (mismo servicio, otro servicio y otra sucursal) dan 1 sello y una sola fecha en `get_loyalty_dates`; a otra hora, 2 |
+| R2.1, R2.2, R2.3 | `loyaltyProgress` y `loyaltyLine` | `tests/lealtad.test.ts`: textos exactos con 0, 1, 7, 9, 10 y 13 de 10; "citas" y "clases"; un premio "1 cita gratis" no cambia en un estudio; meta 50 en 5 renglones. `tests/lealtad-pantallas.test.ts`: la tarjeta está fuera del bloque `bookings.length > 0` |
+| R2.4 | `loyaltyHomeLine` y la tarjeta en `Home.tsx` | `tests/lealtad.test.ts`: el texto exacto de R2.4 en un estudio ("cada 10 clases") y en uno de citas ("cada 10 citas"); `tests/lealtad-pantallas.test.ts`: `Home.tsx` usa `loyaltyHomeLine` |
 | R2.5 | El error de `getMyLoyalty` no toca las citas | `tests/lealtad-pantallas.test.ts` |
 | R3.1, R3.2 | `customersWithStamps`, filtro, Excel y `buildLoyaltyWhatsApp` | `tests/lealtad.test.ts` y `tests/lealtad-pantallas.test.ts` |
 | R3.3 | `get_loyalty_dates` y la confirmación | SQL (fechas de las últimas citas que cuentan, sin nombres) y `tests/lealtad-pantallas.test.ts` |
-| R3.3, R3.4, R4.2, R5.5 | `redeem_loyalty` | SQL: con 9 de 10 se rechaza; con 10, gasta 10; con la meta cambiada a 8, el canje viejo sigue en 10; dos canjes seguidos con 10 sellos, el segundo se rechaza |
-| R3.5, R5.6 | Política `delete` con la regla del día; `isRedemptionUndoable` | SQL (hoy sí, ayer no; borrar un negocio `demo-*` de prueba con canjes viejos funciona) y `tests/lealtad.test.ts` |
+| R3.3, R3.4, R4.2, R5.5 | `redeem_loyalty` | SQL: con 9 de 10 se rechaza; con 10, gasta 10; con la meta cambiada a 8, el canje viejo sigue en 10; dos canjes **seguidos** (uno tras otro, en la misma transacción) con 10 sellos, el segundo se rechaza. Esto prueba que el servidor cuenta él mismo, pero no el candado: dos canjes al mismo tiempo necesitan dos conexiones, y el SQL de prueba corre en una sola. El candado se revisa leyendo el código (`tests/lealtad-base.test.ts`: `pg_advisory_xact_lock` antes de contar en `redeem_loyalty`), y el PR lo dice |
+| R3.5, R5.6 | Política `delete` con la regla del día; `isRedemptionUndoable`; `undoRedemption` con 0 filas lanza `undo_not_today` | SQL (hoy sí; ayer borra 0 filas y el canje sigue; borrar un negocio `demo-*` de prueba con canjes viejos funciona) y `tests/lealtad.test.ts` (`loyaltyErrorMessage('undo_not_today')` da el texto exacto; `undoRedemption` pide `.select(` en el `delete`) |
 | R3.6 | Clientes sigue escondida para el Maestro; sin permisos en canjes y saldos | `tests/lealtad-pantallas.test.ts` y SQL con sesión de Maestro |
-| R3.7 | `get_loyalty_balances` y `redeem_loyalty` leen `stamps` de `loyalty_counts`; `reloadLoyalty` después de cada cambio | `tests/lealtad-base.test.ts` (solo `loyalty_counts` escribe `greatest(0`); SQL (saldo y canje coinciden); `tests/lealtad-pantallas.test.ts` (`R3.7 — …`: `loadData`, `confirmDeleteBooking` y `onLoyaltyChanged` llaman a `reloadLoyalty`, que está fuera del `try` y tiene `.catch`) |
+| R3.7 | `get_loyalty_balances` y `redeem_loyalty` leen `stamps` de `loyalty_counts`; efecto con `[bookings, role, hasAgenda]` y `onLoyaltyChanged` | `tests/lealtad-base.test.ts` (solo `loyalty_counts` escribe `greatest(0`); SQL (saldo y canje coinciden); `tests/lealtad-pantallas.test.ts` (`R3.7 — …`: hay un `useEffect` que llama a `reloadLoyalty` y cuya lista de dependencias tiene `bookings` y `role`; el cuerpo de `loadData` **no** llama a `reloadLoyalty`; `confirmDeleteBooking` llama a `loadData`; `onLoyaltyChanged` llega a `reloadLoyalty`; `reloadLoyalty` tiene `.catch`) |
 | R3.8 | `greatest(0, …)` en `loyalty_counts` | SQL, revisando `get_loyalty_balances` y `get_my_loyalty`: canje de 10, se borran 2 citas → 0 en las dos; 2 citas nuevas → 0; 1 más → 1 |
-| R3.9 | Efecto aparte con `.catch`, sin el Maestro; `customersWithStamps(…, null)` | `tests/lealtad-pantallas.test.ts`: la carga de la tarjeta está fuera del `try` de `loadData`, tiene `.catch` y no corre para `teacher`; `tests/lealtad.test.ts`: con `null` no hay sellos |
+| R3.9 | Efecto aparte con `.catch`, sin el Maestro; `customersWithStamps(…, null)` | `tests/lealtad-pantallas.test.ts`: la carga de la tarjeta está fuera del `try` de `loadData`, tiene `.catch` y no pide datos para `teacher` ni con `role` en `null`; `tests/lealtad.test.ts`: con `null` no hay sellos |
 | R3.10 | Borrar la cita a la que no llegó; fechas obligatorias para confirmar | SQL: con 10 de 10, se borra 1 cita y el canje da `not_enough_stamps`; `tests/lealtad-pantallas.test.ts`: sin fechas no se confirma |
+| R3.11 | `loyaltyPanelLabel` y sellos sin tope en `get_loyalty_balances` | `tests/lealtad.test.ts`: 7 → "7 de 10"; 10 y 13 → "10 de 10" con `ready`. SQL: con 13 sellos, `get_loyalty_balances` da 13, se canjea y da 3. `tests/lealtad-pantallas.test.ts`: la lista y el Excel usan `loyaltyPanelLabel` |
+| R3.12 | Texto del filtro vacío | `tests/lealtad-pantallas.test.ts`: `AdminCustomers.tsx` tiene "Nadie tiene su premio listo todavía." |
 | R4.1 | Configuración y `check` | `tests/lealtad-pantallas.test.ts` y SQL (meta 2, meta 51 y premio de 2 caracteres: rechazados) |
+| R4.3 | `saveLoyaltySettings` lanza con error o 0 filas; Configuración muestra el texto | `tests/lealtad.test.ts`: `loyaltyErrorMessage` da el texto exacto; `tests/lealtad-pantallas.test.ts`: el `catch` del guardado usa ese texto y no limpia los campos |
 | R5.1 | Políticas y permisos | SQL con sesiones simuladas (Dueño, Gerencia, Recepción, Maestro, admin de otro negocio y `anon`), con casos positivos y negativos; `tests/lealtad-base.test.ts` |
 | R5.2 | Columnas de `loyalty_redemptions` | `tests/lealtad-base.test.ts` |
 | R5.3 | Lo que regresan las funciones públicas | SQL: las llaves exactas del `jsonb`; con 13 sellos, `get_my_loyalty` da 10 |
 | R5.4 | `check` | SQL |
 | R5.7 | `cleanupOldBookings` no borra | `tests/lealtad.test.ts` (su cuerpo no llama a `mutate` ni a `DELETE`) |
 
-El SQL de prueba va en `supabase/pruebas/24-tarjeta-lealtad.sql`, con el mismo formato que el de #21:
+El SQL de prueba va en `supabase/pruebas/24-tarjeta-lealtad.sql`, con el mismo formato que el de #21. Necesita la base con #22 aplicada:
 - un caso por elemento, con el requisito en el nombre;
 - cada caso atrapa solo el error esperado;
 - al final dice "RESULTADO: N casos bien de N", y todo se revierte.
 
-Las sesiones se simulan con `request.jwt.claims` y `set local role authenticated`, con accesos de prueba creados dentro del bloque. Las citas de prueba se crean dentro del bloque en un negocio de prueba `demo-*` nuevo, que también se crea y se borra dentro del bloque. Ningún negocio real se toca.
+Las sesiones se simulan con `request.jwt.claims` y `set local role authenticated`, con accesos de prueba creados dentro del bloque. Las citas de prueba se crean dentro del bloque en un negocio de prueba `demo-*` nuevo (giro estudio, plan Completa, con dos sucursales y una clase fija), que también se crea y se borra dentro del bloque. Para R1.6 se usa además `demo-pole-basica`, que ya existe en plan Básica: se le activa la tarjeta y se le crea un acceso de Dueño de prueba dentro del bloque, y todo se revierte al final. Ningún negocio real se toca.
 
 ## Seguridad: qué puede salir mal
 
@@ -209,6 +241,9 @@ Las sesiones se simulan con `request.jwt.claims` y `set local role authenticated
 | Regalarse premios sin sellos | Alguien del panel, con una llamada directa | `redeem_loyalty` cuenta en el servidor; no hay `insert` directo | R3.4, R5.5 |
 | Dos canjes a la vez | Dos personas en recepción | Candado por negocio y celular | R5.5 |
 | Juntar sellos apartando clases sin ir | Una alumna o alguien sin cuenta | **Riesgo aceptado.** El premio se entrega en persona; la confirmación enseña las fechas que cuentan; Recepción borra las citas a las que no llegaron. El límite de citas por celular sigue igual | R3.3 |
+| Juntar varios sellos de golpe apartando varios lugares en la misma clase, o la misma hora en dos sucursales | Una alumna, con la página o una llamada directa a `create_booking` | Una visita por fecha y hora, en la cuenta de la base | R1.8 |
+| Ganar sellos con clases que no se dieron (un festivo cancelado) | Nadie a propósito: las citas se quedan apartadas por #22 | `loyalty_visits` quita las citas de las fechas canceladas | R1.7 |
+| Canjear o cambiar la meta en un negocio que no tiene la tarjeta contratada (Básica o apagada) | Dueño o Recepción, con una llamada directa | Las funciones del panel y la política `update` revisan tarjeta activa y plan Completa | R1.6 |
 | Premios de golpe por citas viejas | Activar en un negocio con historia | Solo cuenta desde `starts_at` | R1.4 |
 | El panel dice "Premio listo" y el servidor no | Diferencia de hora o citas incompletas | Una sola cuenta en la base | R3.7 |
 | Activar la tarjeta o mover su inicio sin contratarla | Dueño, con una llamada directa | `enabled` y `starts_at` sin permiso de cambio | R1.2 |
@@ -221,7 +256,7 @@ Las sesiones se simulan con `request.jwt.claims` y `set local role authenticated
 ## Fuera de alcance
 
 - **Marcar asistencia:** no hay botón de "llegó". Cuenta toda cita que ya pasó (riesgo aceptado arriba).
-- **Qué cuenta:** cuentan todas las citas, no solo algunas clases o servicios.
+- **Qué cuenta:** cuentan todas las citas, no solo algunas clases o servicios. Las únicas que no cuentan son las de una fecha cancelada de una clase fija (R1.7), y varias a la misma fecha y hora cuentan una vez (R1.8).
 - **Vencimiento:** los sellos no vencen.
 - **Avisos automáticos:** no se le avisa sola a la alumna cuando completa su tarjeta. El equipo usa el botón de WhatsApp.
 - **Puntos o dinero:** no hay puntos por peso gastado.
