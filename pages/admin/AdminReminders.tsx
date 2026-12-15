@@ -1,13 +1,16 @@
 import React from 'react';
 import { Bell, MessageCircle, CheckCircle2 } from 'lucide-react';
-import { Booking, BusinessLocation, Professional } from '../../types';
+import { Booking, BusinessLocation, ClassCancellation, ClassTime, Professional } from '../../types';
 import { buildReminderMessage } from '../../services/ticket';
 import { buildCustomerWhatsAppLink, formatTime } from '../../services/format';
 import { localDay } from '../../services/customers';
 import StatusChip from '../../components/StatusChip';
+import { isCancelledClassBooking } from '../../services/classes';
 
 interface Props {
   bookings: Booking[];
+  classTimes: ClassTime[];
+  classCancellations: ClassCancellation[];
   businessName: string;
   businessUrl: string;
   locations: BusinessLocation[];
@@ -20,7 +23,7 @@ const pad = (n: number): string => String(n).padStart(2, '0');
 const dayString = (d: Date): string => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
 // Citas de hoy (que aún no pasan) y de mañana, para mandar el recordatorio por WhatsApp con un toque
-const AdminReminders: React.FC<Props> = ({ bookings, businessName, businessUrl, locations, professionals, onRemind, onUndo }) => {
+const AdminReminders: React.FC<Props> = ({ bookings, classTimes, classCancellations, businessName, businessUrl, locations, professionals, onRemind, onUndo }) => {
   const now = new Date();
   const today = dayString(now);
   const tomorrow = dayString(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
@@ -33,7 +36,9 @@ const AdminReminders: React.FC<Props> = ({ bookings, businessName, businessUrl, 
     })
     .sort((a, b) => localDay(a.date).localeCompare(localDay(b.date)) || a.timeSlot.localeCompare(b.timeSlot));
 
-  const pending = due.filter(b => !b.remindedAt).length;
+  // Una cita de una fecha de clase cancelada no se recuerda (R4.4)
+  const cancelledClass = (b: Booking): boolean => isCancelledClassBooking(b, classTimes, classCancellations);
+  const pending = due.filter(b => !b.remindedAt && !cancelledClass(b)).length;
 
   const linkFor = (b: Booking): string => {
     const location = locations.find(l => l.id === b.locationId);
@@ -85,10 +90,11 @@ const AdminReminders: React.FC<Props> = ({ bookings, businessName, businessUrl, 
                     <div className="min-w-0 flex-1 basis-40">
                       <p className="font-bold text-white truncate">{b.customerName}</p>
                       <p className="text-xs text-slate-400 truncate">{b.selectedServices.map(s => s.title).join(', ')}</p>
+                      {cancelledClass(b) && <p className="text-red-400 text-xs font-bold mt-1">Clase cancelada este día</p>}
                     </div>
                     <StatusChip status={b.status} />
                     <div className="flex items-center gap-3">
-                      {b.remindedAt ? (
+                      {cancelledClass(b) ? null : b.remindedAt ? (
                         <>
                           <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-bold text-green-400">
                             <CheckCircle2 size={14} aria-hidden="true" /> Recordado
