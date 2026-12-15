@@ -42,7 +42,7 @@ const AdminDashboard: React.FC = () => {
   // Sin Supabase (modo demo) hay una sola persona y es Dueño. La base de datos es la que manda: esto solo esconde lo que no le toca.
   const [role, setRole] = useState<AdminRole | null>(isSupabaseEnabled() ? null : 'owner');
   const canManage = role !== null && canManageBusiness(role); // Dueño o Gerencia: servicios, horarios, equipo, avisos y resumen de ingresos
-  const canAccess = role !== null && canManageAccess(role); // Dueño, Gerencia y Recepción agregan accesos (cada uno a los niveles de abajo)
+  const canAccess = role !== null && canManageAccess(role, classBusiness); // Dueño y Gerencia agregan accesos (cada uno a los niveles de abajo); en los estudios también Recepción, que agrega Maestros
   const isTeacher = role === 'teacher'; // Maestro: solo su agenda y su horario
   const [myProfessionalId, setMyProfessionalId] = useState<string | null>(null); // ficha de Equipo del Maestro
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -1692,6 +1692,7 @@ const AdminDashboard: React.FC = () => {
               businessName={business.name}
               panelUrl={`${businessUrl}/admin`}
               myRole={role}
+              classBusiness={classBusiness}
               teamCards={professionals.map(p => ({ id: p.id, name: p.name, title: p.title }))}
               onChanged={() => loadData(true)}
               onSuccess={message => setNotification({ type: 'success', message })}
