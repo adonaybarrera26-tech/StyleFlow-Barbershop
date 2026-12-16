@@ -11,11 +11,14 @@ import {
   bookingsOverlappingTeacherClass,
   cancelDateError,
   classErrorMessage,
+  activeLocationIds,
+  classEndsAfterMidnight,
   classLocationOf,
   classTimesFromForm,
   esAt,
   esDate,
   esTime,
+  fixedClassOverlap,
   mexicoNow,
   nextClassDates,
   sortClassTimes,
@@ -88,7 +91,7 @@ const AdminClasses: React.FC<Props> = ({
   const [formError, setFormError] = useState('');
 
   const now = mexicoNow(new Date());
-  const activeLocationIds = locations.filter(l => l.active).map(l => l.id);
+  const activeLocIds = activeLocationIds(locations);
   const serviceOf = (id: string) => services.find(s => s.id === id);
   const proOf = (id: string) => professionals.find(p => p.id === id);
   const activePros = professionals.filter(p => p.active);
@@ -97,7 +100,7 @@ const AdminClasses: React.FC<Props> = ({
   const visible = sortClassTimes(teacherMode ? classTimes.filter(c => c.professionalId === teacherId) : classTimes);
   const canEdit = (c: ClassTime): boolean =>
     !teacherMode || teacherCanEditClass(teacherId, c, serviceOf(c.serviceId));
-  // Clases que se pueden elegir: con "Lugares por clase"; el Maestro, solo las que tienen su nombre (R3.2)
+  // Clases que se pueden elegir; el Maestro, solo las que tienen su nombre (R3.2). Sin lugares, la base avisa (class_needs_capacity)
   const classServices = services.filter(s => !teacherMode || s.professionalId === teacherId);
 
   const saveError = (e: unknown, fallback: string) => {
@@ -127,6 +130,16 @@ const AdminClasses: React.FC<Props> = ({
     });
   };
 
+  // La clase no termina después de la medianoche (R1.7) ni se cruza con otra clase fija del mismo maestro (R1.6)
+  const precheck = (rows: { id?: string; serviceId: string; weekday: number; timeSlot: string; professionalId: string }[]): string => {
+    for (const r of rows) {
+      if (classEndsAfterMidnight(r.timeSlot, serviceOf(r.serviceId)?.durationMinutes ?? 0)) return classErrorMessage('class_after_midnight');
+      const clash = fixedClassOverlap(r, classTimes, services, professionals);
+      if (clash) return clash;
+    }
+    return '';
+  };
+
   const saveAdd = async (f: Extract<Form, { mode: 'add' }>) => {
     const result = classTimesFromForm({
       businessId,
@@ -141,6 +154,12 @@ const AdminClasses: React.FC<Props> = ({
     }
     if (!f.professionalId) {
       setFormError('Elige un maestro activo de esa sucursal.');
+      return;
+    }
+    // Avisos antes de guardar; la base los vuelve a revisar (R1.6, R1.7)
+    const early = precheck(result.rows.map(r => ({ ...r })));
+    if (early) {
+      setFormError(early);
       return;
     }
     const firstOfService = !classTimes.some(c => c.serviceId === f.serviceId);
@@ -189,6 +208,11 @@ const AdminClasses: React.FC<Props> = ({
     }
     if (teacherChanged && (dayChanged || timeChanged)) {
       setFormError('Cambia primero el maestro y luego el día o la hora.'); // R1.8
+      return;
+    }
+    const early = precheck([{ id: c.id, serviceId: c.serviceId, weekday: f.weekday, timeSlot: f.timeSlot, professionalId: f.professionalId }]);
+    if (early) {
+      setFormError(early);
       return;
     }
     const lists: BookingList[] = [];
@@ -415,7 +439,7 @@ const AdminClasses: React.FC<Props> = ({
                   const service = serviceOf(c.serviceId);
                   const pro = proOf(c.professionalId);
                   const upcoming = upcomingCancellations(c, cancellations, now);
-                  const needsLocation = service ? !classLocationOf(service, activeLocationIds).ok : false;
+                  const needsLocation = service ? !classLocationOf(service, activeLocIds).ok : false;
                   return (
                     <li key={c.id} className="bg-slate-950 border border-slate-800 rounded-xl p-4">
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

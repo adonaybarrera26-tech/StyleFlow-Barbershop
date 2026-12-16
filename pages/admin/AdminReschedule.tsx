@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { CalendarDays, CheckCircle2, MessageCircle, X } from 'lucide-react';
 import { Booking, BusinessLocation, BusinessSettings, ClassCancellation, ClassTime, Professional, Service } from '../../types';
-import { classErrorMessage, classLocationOf, classSlotsFor, hasFixedTimes, mexicoNow, teacherBusyWithClass } from '../../services/classes';
-import { adminRescheduleBooking } from '../../services/dataService';
+import { activeLocationIds, classErrorMessage, classLocationOf, classSlotsFor, hasFixedTimes, mexicoNow, teacherBusyWithClass } from '../../services/classes';
+import { adminRescheduleBooking, getBookings } from '../../services/dataService';
 import { effectiveSchedule, freeSpotsForServices, generateTimeSlots, toMinutes } from '../../services/slots';
 import { buildCustomerWhatsAppLink, formatTime, getDateParts } from '../../services/format';
 import { buildBusinessRescheduleMessage } from '../../services/ticket';
@@ -101,7 +101,7 @@ const AdminReschedule: React.FC<Props> = ({
     const capacity = fixedClass.capacity ?? 1;
     return classSlotsFor(
       fixedClass.id, dateKey, classTimes, classCancellations, visiblePros.map(p => p.id),
-      now.todayKey, now.nowMinutes, classLocationOf(fixedClass, locations.map(l => l.id)), booking.locationId ?? null
+      now.todayKey, now.nowMinutes, classLocationOf(fixedClass, activeLocationIds(locations)), booking.locationId ?? null
     )
       .filter(c => !(dateKey === dayKey(new Date(booking.date)) && c.timeSlot === booking.timeSlot))
       .filter(c => capacity - bookings.filter(b =>
@@ -168,12 +168,22 @@ const AdminReschedule: React.FC<Props> = ({
         // En una clase fija el servidor pone el maestro de la clase fija
         fixedClass ? null : selectedPro && selectedPro.id !== booking.professionalId ? selectedPro.id : null
       );
+      // En una clase fija la cita nueva es con el maestro que puso el servidor: se lee de la cita guardada (R5.9)
+      let savedProId = fixedClass ? fixedProOf(time) : selectedPro?.id ?? booking.professionalId ?? null;
+      if (fixedClass) {
+        try {
+          const saved = (await getBookings(businessId)).find(b => b.id === newId);
+          if (saved) savedProId = saved.professionalId ?? null;
+        } catch (readError) {
+          console.error('No se pudo leer el maestro de la cita', readError);
+        }
+      }
       setDone({
         ...booking,
         id: newId,
         date: `${dateKey}T12:00:00`,
         timeSlot: time,
-        professionalId: fixedClass ? fixedProOf(time) : selectedPro?.id ?? booking.professionalId ?? null,
+        professionalId: savedProId,
         status: 'pending',
         remindedAt: null,
         reviewRequestedAt: null
@@ -192,7 +202,8 @@ const AdminReschedule: React.FC<Props> = ({
         onDone();
         return;
       }
-      setFormError(errorText(code));
+      // Un cambio de la clase al mismo tiempo (deadlock) también se dice claro
+      setFormError(classErrorMessage(code) || errorText(code));
       // Si el horario se ocupó mientras tanto, se recargan las citas para que ya no aparezca
       if (code === 'slot_taken') onDone();
     } finally {
@@ -338,7 +349,7 @@ const AdminReschedule: React.FC<Props> = ({
                       {formatTime(t)}
                       {fixedClass && (() => {
                         const teacher = professionals.find(p => p.id === fixedProOf(t));
-                        return teacher ? <span className="block text-[11px] font-normal opacity-70 truncate">{teacher.name.split(/\s+/)[0]}</span> : null;
+                        return teacher ? <span className="block text-[11px] font-normal opacity-70 truncate">con {teacher.name.split(/\s+/)[0]}</span> : null;
                       })()}
                     </button>
                   ))}

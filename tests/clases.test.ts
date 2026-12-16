@@ -9,6 +9,7 @@ import {
   upcomingCancellations,
   hasFixedTimes,
   classLocationOf,
+  activeLocationIds,
   classSlotsFor,
   mexicoNow,
   classTimesFromForm,
@@ -451,4 +452,13 @@ test('R4.2, R4.6 — nextClassDates y upcomingCancellations solo dan fechas pró
     { id: 'x4', classTimeId: 'ct1', classDate: '2026-12-28' }
   ];
   assert.deepEqual(upcomingCancellations(lunes, fechas, ahora).map(x => x.id), ['x4', 'x1']);
+});
+
+test('R1.4 — activeLocationIds: solo las sucursales activas cuentan para la sucursal de la clase', () => {
+  const sucursales = [{ id: 'l1', active: true }, { id: 'l2', active: false }];
+  assert.deepEqual(activeLocationIds(sucursales), ['l1']);
+  // Una activa y otra oculta: la clase sin sucursal es de la activa, no "necesita sucursal"
+  assert.deepEqual(classLocationOf({ locationId: null }, activeLocationIds(sucursales)), { ok: true, locationId: 'l1' });
+  // Solo una oculta: la clase es de todo el negocio
+  assert.deepEqual(classLocationOf({ locationId: null }, activeLocationIds([{ id: 'l2', active: false }])), { ok: true, locationId: null });
 });

@@ -163,9 +163,41 @@ test('R5.5, R5.3 — toggleService usa canAddService y la tarjeta dice "Horario 
 
 test('R5.3, R5.7, R5.10 — AdminReschedule: sin "Con quién" en clases fijas, maestro de la clase y recarga', () => {
   assert.match(reagendar, /hasPros && !fixedClass && \(/);
-  assert.match(reagendar, /professionalId: fixedClass \? fixedProOf\(time\)/);
+  assert.match(reagendar, /savedProId = fixedClass \? fixedProOf\(time\)/);
   assert.match(reagendar, /teacherBusyWithClass\(/);
   assert.match(reagendar, /code === 'not_a_class_time' \|\| code === 'past_time'/);
   assert.match(reagendar, /classSlotsFor\(/);
   assert.match(reagendar, /classLocationOf\(/);
+});
+
+// ---------------- Revisión en frío ----------------
+
+test('R1.4 — la página, el reagendado y Clases cuentan solo las sucursales activas', () => {
+  for (const [nombre, texto] of [['BookingPage', reservas], ['AdminReschedule', reagendar], ['AdminClasses', clases]] as const) {
+    assert.match(texto, /activeLocationIds\(locations\)/, nombre);
+    assert.doesNotMatch(texto, /classLocationOf\([^)]*locations\.map\(/, nombre);
+  }
+});
+
+test('R5.1, R5.4, R5.3 — los días sin clase se ven apagados y cada hora dice "con <maestro>"', () => {
+  assert.match(reservas, /noClass && !isSelected \? ' opacity-40'/);
+  assert.match(reservas, /fixedClass \? `con \$\{pro\.name/);
+  assert.match(reagendar, />con \{teacher\.name/);
+});
+
+test('R5.9 — AdminReschedule lee el maestro de la cita nueva después de reagendar una clase fija', () => {
+  assert.match(reagendar, /getBookings\(businessId\)\)\.find\(b => b\.id === newId\)/);
+  assert.match(reagendar, /professionalId: savedProId/);
+});
+
+test('Un cambio de la clase al mismo tiempo (deadlock) se dice con classErrorMessage al apartar y reagendar', () => {
+  assert.match(reagendar, /classErrorMessage\(code\) \|\| errorText\(code\)/);
+  assert.match(reservas, /classErrorMessage\(code\) \|\| w\('No pudimos guardar tu cita/);
+  assert.match(reservas, /classErrorMessage\(code\) \|\| w\('No pudimos reagendar tu cita/);
+});
+
+test('R1.6, R1.7 — AdminClasses avisa antes de guardar con fixedClassOverlap y classEndsAfterMidnight', () => {
+  assert.match(clases, /fixedClassOverlap\(r, classTimes, services, professionals\)/);
+  assert.match(clases, /classEndsAfterMidnight\(/);
+  assert.equal((clases.match(/const early = precheck\(/g) || []).length, 2);
 });

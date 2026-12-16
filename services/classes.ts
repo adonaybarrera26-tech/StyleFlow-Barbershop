@@ -90,6 +90,10 @@ export const weekdayOf = (dateKey: string): number => {
 export const hasFixedTimes = (serviceId: string, classTimes: ClassTime[]): boolean =>
   classTimes.some(c => c.serviceId === serviceId);
 
+// Las sucursales que cuentan para la regla de R1.4: solo las activas, igual que class_location en la base
+export const activeLocationIds = (locations: { id: string; active?: boolean }[]): string[] =>
+  locations.filter(l => l.active !== false).map(l => l.id);
+
 // Sucursal de la clase: la suya; si no tiene, la única sucursal activa; sin sucursales, todo el negocio;
 // con 2 o más y sin sucursal, no existe (R1.4). La misma regla que la base.
 export const classLocationOf = (

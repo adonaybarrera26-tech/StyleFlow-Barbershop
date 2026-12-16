@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Service, Booking, BusinessLocation, BusinessSettings, ClassCancellation, ClassTime, MyBooking, Professional, RescheduleState, TicketState } from '../../types';
 import { getServices, createBooking, rescheduleMyBooking, getTakenSlots, getBusinessSettings, getProfessionals, getClassTimes, getClassCancellations, getMyBookings } from '../../services/dataService';
-import { isClassBusiness, classSlotsFor, classLocationOf, mexicoNow, teacherBusyWithClass, canAddService, hasFixedTimes, classErrorMessage } from '../../services/classes';
+import { activeLocationIds, isClassBusiness, classSlotsFor, classLocationOf, mexicoNow, teacherBusyWithClass, canAddService, hasFixedTimes, classErrorMessage } from '../../services/classes';
 import { useBusiness } from '../../services/BusinessContext';
 import { getCategory } from '../../services/categories';
 import { DEFAULT_SETTINGS, DEFAULT_WAIVER_TEXT } from '../../constants';
@@ -162,7 +162,7 @@ const BookingPage: React.FC = () => {
 
   // Horas de la clase fija en una fecha, sin las de hoy que ya llegaron (hora de Ciudad de México, R5.12)
   // ni las de una clase sin sucursal o de otra sucursal (R1.4)
-  const classLocation = fixedClass ? classLocationOf(fixedClass, locations.map(l => l.id)) : null;
+  const classLocation = fixedClass ? classLocationOf(fixedClass, activeLocationIds(locations)) : null;
   const fixedSlotsOn = (date: Date) => {
     if (!fixedClass || !classLocation) return [];
     const now = mexicoNow(new Date());
@@ -496,7 +496,8 @@ const BookingPage: React.FC = () => {
         } else if (code === 'captcha_failed' || code === 'captcha_required' || code === 'captcha_unavailable') {
           setFormError('No pudimos comprobar que eres una persona. Revisa tu internet e intenta de nuevo; si sigue igual, recarga la página.');
         } else {
-          setFormError(w('No pudimos guardar tu cita. Revisa tu internet e intenta de nuevo.'));
+          // Un cambio de la clase al mismo tiempo (deadlock) también se dice claro
+          setFormError(classErrorMessage(code) || w('No pudimos guardar tu cita. Revisa tu internet e intenta de nuevo.'));
         }
       } finally {
         captchaRef.current?.reset(); // cada comprobación sirve una sola vez
@@ -589,7 +590,7 @@ const BookingPage: React.FC = () => {
         } else if (code === 'reschedule_disabled') {
           setFormError(w('Este negocio no reagenda citas. Escríbele por WhatsApp si necesitas un cambio.'));
         } else {
-          setFormError(w('No pudimos reagendar tu cita. Revisa tu internet e intenta de nuevo.'));
+          setFormError(classErrorMessage(code) || w('No pudimos reagendar tu cita. Revisa tu internet e intenta de nuevo.'));
         }
       } finally {
         setLoading(false);
@@ -913,7 +914,7 @@ const BookingPage: React.FC = () => {
                                     isSelected
                                     ? 'bg-amber-500 text-black border-amber-500 pop-ink -translate-y-1'
                                     : 'bg-slate-900 border-slate-800 text-slate-400 hover:border-slate-600 hover:bg-slate-800'
-                                }`}
+                                }${noClass && !isSelected ? ' opacity-40' : ''}`}
                              >
                                  <span className="text-xs opacity-80 capitalize">{dayName}</span>
                                  <span className="font-display text-4xl">{dayNumber}</span>
@@ -963,7 +964,7 @@ const BookingPage: React.FC = () => {
                                     <span className="block text-[11px] font-normal opacity-70">{free === 1 ? '1 lugar' : `${free} lugares`}</span>
                                 )}
                                 {(anyPro || fixedClass) && pro && (
-                                    <span className="block text-[11px] font-normal opacity-70 truncate">{pro.name.split(/\s+/)[0]}</span>
+                                    <span className="block text-[11px] font-normal opacity-70 truncate">{fixedClass ? `con ${pro.name.split(/\s+/)[0]}` : pro.name.split(/\s+/)[0]}</span>
                                 )}
                             </button>
                         ))}
