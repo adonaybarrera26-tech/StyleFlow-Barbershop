@@ -64,6 +64,22 @@ export interface Professional {
   active: boolean;
 }
 
+// Clase fija (#22): una clase, un día de la semana (0 = domingo … 6 = sábado), una hora y el maestro de ese día
+export interface ClassTime {
+  id: string;
+  serviceId: string;
+  weekday: number;
+  timeSlot: string; // "07:00"
+  professionalId: string;
+}
+
+// Fecha en que una clase fija no se da (un festivo)
+export interface ClassCancellation {
+  id: string;
+  classTimeId: string;
+  classDate: string; // "2026-12-22"
+}
+
 // Promoción que se muestra en la portada (informativa: el cliente la pide por WhatsApp)
 export interface Promotion {
   id: string;

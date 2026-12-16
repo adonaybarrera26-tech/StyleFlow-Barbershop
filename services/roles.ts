@@ -71,3 +71,8 @@ export const rolesToExplain = (classBusiness: boolean): AdminRole[] =>
 // Ayuda de cada nivel (en la lista y debajo del selector)
 export const roleHints = (classBusiness: boolean): Record<AdminRole, string> =>
   classBusiness ? HINTS_CLASSES : HINTS_APPOINTMENTS;
+
+// Pestaña "Clases" (spec #22, R1.1): negocios de clases con plan Completa, para Dueño, Gerencia y Recepción.
+// El Maestro ve sus clases fijas en "Mi horario".
+export const canSeeClassesTab = (role: AdminRole | null, plan: string, classBusiness: boolean): boolean =>
+  classBusiness && plan === 'completa' && (role === 'owner' || role === 'manager' || role === 'reception');

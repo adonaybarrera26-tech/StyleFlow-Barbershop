@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Booking, BookingStatus, BusinessLocation, Professional, Service, BusinessSettings } from '../../types';
-import { getBookings, getServices, getLocations, getProfessionals, saveService, deleteService, deleteBooking, getBusinessSettings, saveBusinessSettings, cleanupOldBookings, isAdminLoggedIn, logoutAdmin, setBookingStatus, setBookingReminded, setBookingReviewRequested } from '../../services/dataService';
+import { Booking, BookingStatus, BusinessLocation, ClassCancellation, ClassTime, Professional, Service, BusinessSettings } from '../../types';
+import { getBookings, getServices, getLocations, getProfessionals, saveService, deleteService, deleteBooking, getBusinessSettings, saveBusinessSettings, cleanupOldBookings, getClassTimes, getClassCancellations, isAdminLoggedIn, logoutAdmin, setBookingStatus, setBookingReminded, setBookingReviewRequested } from '../../services/dataService';
 import { Download, Plus, Trash2, Edit2, Clock, CalendarCheck, CalendarDays, Printer, Filter, Settings, Save, CheckCircle2, XCircle, X, RefreshCw, MessageCircle, MapPin, User, Users, Search, Star, ExternalLink, Share2 } from 'lucide-react';
 import { DEFAULT_SETTINGS, DEFAULT_WAIVER_TEXT } from '../../constants';
 import { useBusiness } from '../../services/BusinessContext';
@@ -22,7 +22,9 @@ import AdminDepartures from './AdminDepartures';
 import AdminTourFields from './AdminTourFields';
 import AdminReschedule from './AdminReschedule';
 import { isTours } from '../../services/categories';
-import { isClassBusiness } from '../../services/classes';
+import { addDaysKey, classErrorMessage, fixedClassesNotice, isCancelledClassBooking, isClassBusiness, mexicoNow } from '../../services/classes';
+import { canSeeClassesTab } from '../../services/roles';
+import AdminClasses from './AdminClasses';
 import { showClassFields } from '../../services/serviceForm';
 import { partyText } from '../../services/tours';
 import StatusChip from '../../components/StatusChip';
@@ -37,7 +39,7 @@ const AdminDashboard: React.FC = () => {
   const tours = isTours(business.category);
   // Negocio de clases (estudios): ve cupo, maestro y WhatsApp por clase, y el nivel Maestro. Los demás giros no.
   const classBusiness = isClassBusiness(business.category);
-  const [activeTab, setActiveTab] = useState<'summary' | 'bookings' | 'departures' | 'customers' | 'services' | 'locations' | 'team' | 'myschedule' | 'qr' | 'settings'>(hasAgenda ? 'summary' : 'services');
+  const [activeTab, setActiveTab] = useState<'summary' | 'bookings' | 'departures' | 'customers' | 'classes' | 'services' | 'locations' | 'team' | 'myschedule' | 'qr' | 'settings'>(hasAgenda ? 'summary' : 'services');
   // Nivel de acceso de quien está en el panel (null = todavía se está revisando).
   // Sin Supabase (modo demo) hay una sola persona y es Dueño. La base de datos es la que manda: esto solo esconde lo que no le toca.
   const [role, setRole] = useState<AdminRole | null>(isSupabaseEnabled() ? null : 'owner');
@@ -51,6 +53,9 @@ const AdminDashboard: React.FC = () => {
   const [locations, setLocations] = useState<BusinessLocation[]>([]);
   // Todos los profesionales del negocio (también los ocultos)
   const [professionals, setProfessionals] = useState<Professional[]>([]);
+  // Clases con horario fijo y sus fechas canceladas (solo en negocios de clases, #22)
+  const [classTimes, setClassTimes] = useState<ClassTime[]>([]);
+  const [classCancellations, setClassCancellations] = useState<ClassCancellation[]>([]);
   // Filtros de la lista de citas: '' = todas las sucursales / todos los profesionales
   const [locationFilter, setLocationFilter] = useState('');
   const [proFilter, setProFilter] = useState('');
@@ -109,10 +114,10 @@ const AdminDashboard: React.FC = () => {
   useEffect(() => {
     const hidden =
       role === 'reception' ? ['departures', 'services', 'locations', 'team', 'myschedule']
-      : role === 'teacher' ? ['departures', 'services', 'locations', 'team', 'customers', 'qr']
+      : role === 'teacher' ? ['departures', 'classes', 'services', 'locations', 'team', 'customers', 'qr']
       : role === 'owner' || role === 'manager' ? ['myschedule']
       : [];
-    if (hidden.includes(activeTab)) {
+    if (hidden.includes(activeTab) || (activeTab === 'classes' && role !== null && !canSeeClassesTab(role, business.plan, classBusiness))) {
       setActiveTab(hasAgenda ? 'summary' : 'settings');
     }
   }, [role, activeTab, hasAgenda]);
@@ -152,6 +157,20 @@ const AdminDashboard: React.FC = () => {
         // Si no se pueden leer las sucursales, el panel sigue funcionando como un solo lugar
         const locs = await getLocations(business.id).catch(() => [] as BusinessLocation[]);
         const pros = await getProfessionals(business.id).catch(() => [] as Professional[]);
+        // Clases fijas: solo en negocios de clases. Las fechas canceladas desde hace 60 días, para la marca
+        // "Clase cancelada este día" también en las citas pasadas recientes (R4.4)
+        let fixed: { times: ClassTime[]; cancellations: ClassCancellation[] } | null = { times: [], cancellations: [] };
+        if (classBusiness) {
+          fixed = await Promise.all([
+            getClassTimes(business.id),
+            getClassCancellations(business.id, addDaysKey(mexicoNow(new Date()).todayKey, -60))
+          ])
+            .then(([times, cancellations]) => ({ times, cancellations }))
+            .catch(e => {
+              console.error('No se pudieron cargar las clases fijas', e);
+              return null;
+            });
+        }
 
         // Ordenar citas: día ascendente y luego hora ascendente
         const sortedBookings = b.sort((a, b) => {
@@ -170,6 +189,12 @@ const AdminDashboard: React.FC = () => {
         setServices(s);
         setLocations(locs);
         setProfessionals(pros);
+        if (fixed) {
+          setClassTimes(fixed.times);
+          setClassCancellations(fixed.cancellations);
+        } else if (!silent) {
+          setNotification({ type: 'error', message: 'No se pudieron cargar las clases fijas. Recarga la página.' });
+        }
         // La actualización automática no toca la configuración: así no borra lo que se esté editando sin guardar
         if (!silent) setSettings(config);
         setSavedReviewUrl(isValidReviewUrl(config.googleReviewUrl) ? config.googleReviewUrl.trim() : '');
@@ -351,7 +376,8 @@ const AdminDashboard: React.FC = () => {
       loadData(true);
       setNotification({ type: 'success', message: tours ? 'Tour guardado correctamente.' : 'Servicio guardado correctamente.' });
     } catch (e) {
-      handleActionError(e, 'No se pudo guardar el servicio. Intenta de nuevo.');
+      // class_keeps_capacity: la clase tiene horario fijo y no puede quedarse sin lugares (R1.2)
+      handleActionError(e, (e instanceof Error && classErrorMessage(e.message)) || 'No se pudo guardar el servicio. Intenta de nuevo.');
     }
   };
 
@@ -639,6 +665,17 @@ const AdminDashboard: React.FC = () => {
                       <p className="text-slate-400">
                           ¿Seguro que quieres eliminar «{serviceToDelete.title}»?
                       </p>
+                      {(() => {
+                        // R2.7: si la clase tiene clases fijas, cuántas son y cuántas citas próximas tienen
+                        const notice = fixedClassesNotice(
+                          'servicio',
+                          serviceToDelete.title,
+                          classTimes.filter(c => c.serviceId === serviceToDelete.id),
+                          bookings,
+                          mexicoNow(new Date())
+                        );
+                        return notice ? <p className="text-amber-400 text-sm">{notice}</p> : null;
+                      })()}
 
                       <div className="flex gap-3 w-full">
                           <button
@@ -710,6 +747,8 @@ const AdminDashboard: React.FC = () => {
               locations={locations}
               professionals={professionals}
               services={services}
+              classTimes={classTimes}
+              classCancellations={classCancellations}
               businessId={business.id}
               businessName={business.name}
               siteUrl={businessUrl}
@@ -813,6 +852,15 @@ const AdminDashboard: React.FC = () => {
         )}
           </>
         )}
+        {hasAgenda && !tours && canSeeClassesTab(role, business.plan, classBusiness) && (
+        <button
+          onClick={() => setActiveTab('classes')}
+          className={`pb-3 px-4 font-medium transition-colors whitespace-nowrap relative ${activeTab === 'classes' ? 'text-amber-500' : 'text-slate-500 hover:text-slate-300'}`}
+        >
+          Clases
+          {activeTab === 'classes' && <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-amber-500"></div>}
+        </button>
+        )}
         {canManage && (
         <button
           onClick={() => setActiveTab('services')}
@@ -863,6 +911,8 @@ const AdminDashboard: React.FC = () => {
         <>
           <AdminReminders
             bookings={bookings}
+            classTimes={classTimes}
+            classCancellations={classCancellations}
             businessName={business.name}
             businessUrl={businessUrl}
             locations={locations}
@@ -1082,6 +1132,9 @@ const AdminDashboard: React.FC = () => {
                                             <div className="text-slate-300 text-xs mt-1 flex items-center gap-1">
                                                 <User size={12} aria-hidden="true" /> Con {proName(booking)}
                                             </div>
+                                        )}
+                                        {isCancelledClassBooking(booking, classTimes, classCancellations) && (
+                                            <div className="text-red-400 text-xs font-bold mt-1">Clase cancelada este día</div>
                                         )}
                                         {isUpcoming(booking) && (
                                             <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -1410,10 +1463,29 @@ const AdminDashboard: React.FC = () => {
         />
       )}
 
+      {activeTab === 'classes' && !tours && canSeeClassesTab(role, business.plan, classBusiness) && (
+        <AdminClasses
+          businessId={business.id}
+          businessName={business.name}
+          services={services}
+          professionals={professionals}
+          locations={locations}
+          bookings={bookings}
+          classTimes={classTimes}
+          cancellations={classCancellations}
+          onChanged={() => loadData(true)}
+          onCancelBooking={b => setBookingToDelete(b)}
+          onSuccess={message => setNotification({ type: 'success', message })}
+          onError={handleActionError}
+        />
+      )}
+
       {activeTab === 'team' && canManage && (
         <AdminProfessionals
           businessId={business.id}
           professionals={professionals}
+          classTimes={classTimes}
+          bookings={bookings}
           locations={locations}
           settings={settings}
           onChanged={() => loadData(true)}
@@ -1430,6 +1502,24 @@ const AdminDashboard: React.FC = () => {
           settings={settings}
           selfId={myProfessionalId}
           onChanged={() => loadData(true)}
+          onSuccess={message => setNotification({ type: 'success', message })}
+          onError={handleActionError}
+        />
+      )}
+      {/* "Mi horario" del Maestro: sus clases fijas, solo en negocios de clases (R3.1) */}
+      {activeTab === 'myschedule' && isTeacher && !tours && classBusiness && (
+        <AdminClasses
+          teacherId={myProfessionalId}
+          businessId={business.id}
+          businessName={business.name}
+          services={services}
+          professionals={professionals}
+          locations={locations}
+          bookings={bookings}
+          classTimes={classTimes}
+          cancellations={classCancellations}
+          onChanged={() => loadData(true)}
+          onCancelBooking={b => setBookingToDelete(b)}
           onSuccess={message => setNotification({ type: 'success', message })}
           onError={handleActionError}
         />
@@ -1694,6 +1784,7 @@ const AdminDashboard: React.FC = () => {
               myRole={role}
               classBusiness={classBusiness}
               teamCards={professionals.map(p => ({ id: p.id, name: p.name, title: p.title }))}
+              classTimes={classTimes}
               onChanged={() => loadData(true)}
               onSuccess={message => setNotification({ type: 'success', message })}
               onError={(error, message) => handleActionError(error, message)}
