@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.2.0](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/compare/styleflow-barbershop-v1.1.0...styleflow-barbershop-v1.2.0) (2026-12-16)
+
+
+### Novedades
+
+* clases con horario fijo en la base (R1 a R6, tareas 1 a 3) ([1f42358](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/1f42358fe37562d13cac244321734d42d573a7cf))
+* clases con horario fijo semanal ([#22](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/issues/22)) ([8875c84](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/8875c845cff073b85c9d2497d9594db7c0b73ca2))
+* datos de clases fijas y maestro guardado al apartar (R1.2, R4.4, R5.11) ([73aad63](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/73aad639c17bc5e122fd93c0a3e367d0a9af85c6))
+* lógica de clases con horario fijo semanal (R1.1 a R6.10) ([6b7e8d2](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/6b7e8d278b10b8235e77c9ca6c0dea55c0110d42))
+* panel de clases fijas, Mi horario, marcas y avisos (R1 a R4, R6.9) ([1748e18](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/1748e18ce6a8c6219924c01bd5b88d3ff5384342))
+* reservar y reagendar clases con horario fijo (R5.1 a R5.13) ([effb16c](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/effb16ca495415573fca22e84951ef2b40b590d4))
+
+
+### Correcciones
+
+* correcciones de la revisión en frío de clases fijas$'\n\n'- Solo las sucursales activas cuentan para la sucursal de la clase (R1.4) ([b0aee4f](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/b0aee4f5661becafa5c9593e7e4c7b4dbfeed0fd))
+* mensajes de clases solo en clases fijas y lectura mínima del maestro ([6c1b188](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/6c1b1886ca2af4dc25cfa4a9e73de0b20807e6ab))
+
 ## [1.1.0](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/compare/styleflow-barbershop-v1.0.0...styleflow-barbershop-v1.1.0) (2026-12-15)
 
 
