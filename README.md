@@ -123,6 +123,47 @@ Las direcciones `admin`, `api`, `app` y `assets` están reservadas. Los negocios
 
 > **Salud (dentistas, nutriólogos, médicos):** la app guarda solo nombre y celular de quien reserva. No captures datos médicos en la app. Pídele al negocio su aviso de privacidad y, si quiere, su cédula profesional para mostrarla en la portada.
 
+## 🎁 Extras por negocio
+
+Algunos extras solo los tiene el negocio que los contrata. Se activan desde la base con el conector de Supabase: nadie del panel del negocio los puede prender.
+
+### Tarjeta de lealtad (sellos)
+
+Cada cita que ya pasó le da un sello al celular del cliente. Al juntar la meta (10 por omisión) se gana el premio ("1 clase gratis"). El cliente ve su avance en "Mis reservas", y el negocio, en Clientes, donde también entrega el premio. Dueño y Gerencia cambian la meta y el premio en Configuración. Spec: `.kiro/specs/24-tarjeta-lealtad/`.
+
+> **Cuenta desde el día en que se activa.** Las citas de antes no dan sellos, para que no salgan premios de golpe. Al volver a activarla, la tarjeta empieza de cero.
+
+Para activarla (cambia `<slug>`):
+
+```sql
+insert into public.loyalty_programs (business_id, enabled, goal, reward, starts_at)
+select id, true, 10, '1 clase gratis', now()
+from public.businesses
+where slug = '<slug>'
+returning business_id;
+```
+
+`returning` sirve para comprobarla: si no regresa una fila, el slug estaba mal.
+
+Para desactivarla (los sellos y los premios entregados se quedan guardados, pero no se ven):
+
+```sql
+update public.loyalty_programs set enabled = false
+where business_id = (select id from public.businesses where slug = '<slug>')
+returning business_id;
+```
+
+Para volver a activarla, la tarjeta empieza de cero ese día:
+
+```sql
+update public.loyalty_programs
+set enabled = true, starts_at = now()
+where business_id = (select id from public.businesses where slug = '<slug>')
+returning business_id, starts_at;
+```
+
+Solo funciona con plan Completa: en plan Básica no hay agenda y la tarjeta no se muestra.
+
 ## ⚙️ Personalizar el modo demo
 
 Sin base de datos, el negocio de ejemplo y sus valores iniciales están en [`constants.ts`](./constants.ts):

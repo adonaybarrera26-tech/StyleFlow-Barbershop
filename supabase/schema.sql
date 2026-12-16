@@ -5036,3 +5036,318 @@ end;
 $p22$;
 
 -- 22-clases-fijas: fin
+
+-- 24-tarjeta-lealtad: inicio
+-- Tarjeta de lealtad (sellos). Spec: .kiro/specs/24-tarjeta-lealtad/
+-- La tarjeta no guarda sellos: los cuenta con las citas que ya pasaron. Solo se guardan la tarjeta del negocio y
+-- los canjes. Se activa por negocio con el paso "Extras por negocio" del README; este bloque no activa a nadie.
+-- Necesita las tablas class_times y class_cancellations del bloque 22-clases-fijas (R1.7).
+
+create table if not exists public.loyalty_programs (
+  business_id uuid primary key references public.businesses (id) on delete cascade,
+  enabled boolean not null default false,
+  goal smallint not null default 10 check (goal between 3 and 50),
+  reward text not null default '1 clase gratis'
+    check (char_length(reward) between 3 and 80 and reward = btrim(reward) and reward !~ '[[:cntrl:]]'
+           and reward !~ '[\u0080-\u009f]'
+           and strpos(reward, chr(8232)) = 0 and strpos(reward, chr(8233)) = 0),
+  starts_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.loyalty_redemptions (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references public.businesses (id) on delete cascade,
+  phone_key text not null check (phone_key ~ '^[0-9]{10}$'),
+  stamps_used smallint not null check (stamps_used between 3 and 50),
+  created_at timestamptz not null default now(),
+  created_by uuid default auth.uid()
+);
+
+create index if not exists loyalty_redemptions_business_phone on public.loyalty_redemptions (business_id, phone_key);
+
+revoke all on table public.loyalty_programs from public, anon, authenticated;
+revoke all on table public.loyalty_redemptions from public, anon, authenticated;
+
+alter table public.loyalty_programs enable row level security;
+alter table public.loyalty_redemptions enable row level security;
+
+-- La tarjeta la leen los admins del negocio; meta y premio los cambian Dueño y Gerencia, con la tarjeta activa
+-- y plan Completa (R1.6, R4.1). Nadie del panel la crea, la borra, la activa ni mueve su inicio (R1.2).
+drop policy if exists loyalty_programs_select on public.loyalty_programs;
+create policy loyalty_programs_select on public.loyalty_programs
+  for select to authenticated using (public.is_business_admin(business_id));
+drop policy if exists loyalty_programs_update on public.loyalty_programs;
+create policy loyalty_programs_update on public.loyalty_programs
+  for update to authenticated
+  using (public.my_admin_role(business_id) in ('owner', 'manager') and enabled
+         and exists (select 1 from public.businesses b where b.id = business_id and b.plan = 'completa'))
+  with check (public.my_admin_role(business_id) in ('owner', 'manager') and enabled
+              and exists (select 1 from public.businesses b where b.id = business_id and b.plan = 'completa'));
+
+-- Los canjes los leen Dueño, Gerencia y Recepción; se crean solo con redeem_loyalty; Dueño y Gerencia borran
+-- solo los de hoy en Ciudad de México (R3.5, R5.6). La regla del día va en la política y no en un disparador,
+-- así borrar un negocio completo (en cascada) sigue funcionando.
+drop policy if exists loyalty_redemptions_select on public.loyalty_redemptions;
+create policy loyalty_redemptions_select on public.loyalty_redemptions
+  for select to authenticated using (public.my_admin_role(business_id) in ('owner', 'manager', 'reception'));
+drop policy if exists loyalty_redemptions_delete on public.loyalty_redemptions;
+create policy loyalty_redemptions_delete on public.loyalty_redemptions
+  for delete to authenticated
+  using (public.my_admin_role(business_id) in ('owner', 'manager')
+         and (created_at at time zone 'America/Mexico_City')::date = (now() at time zone 'America/Mexico_City')::date);
+
+grant select, update (goal, reward) on table public.loyalty_programs to authenticated;
+grant select, delete on table public.loyalty_redemptions to authenticated;
+
+create or replace function public.loyalty_programs_touch()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  new.updated_at := now();
+  return new;
+end;
+$$;
+
+drop trigger if exists loyalty_programs_touch on public.loyalty_programs;
+create trigger loyalty_programs_touch before update on public.loyalty_programs
+  for each row execute function public.loyalty_programs_touch();
+
+-- Llave del celular: los últimos 10 dígitos, con la regla de get_my_tickets y create_booking (R5.4).
+-- Con menos de 10 o más de 15 dígitos (también vacío o null) regresa null.
+create or replace function public.loyalty_phone_key(p_phone text)
+returns text
+language sql
+immutable
+security definer
+set search_path = public
+as $$
+  select case when length(d) between 10 and 15 then right(d, 10) end
+  from (select regexp_replace(coalesce(p_phone, ''), '\D', '', 'g') as d) x;
+$$;
+
+-- La única lista de lo que cuenta: una fila por visita (celular, fecha y hora) que ya pasó desde el día de
+-- activación, sin las de una fecha cancelada de una clase fija (R1.4, R1.7, R1.8). Con p_all = false cuenta
+-- solo p_phone_key (con null no da filas); solo get_loyalty_balances pide todo el negocio (R5.9).
+create or replace function public.loyalty_visits(p_business uuid, p_phone_key text, p_all boolean)
+returns table (phone_key text, booking_date date, time_slot text, titles text)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select c.phone_key, c.booking_date, c.time_slot, string_agg(distinct s.title, ', ' order by s.title)
+  from (
+    select public.loyalty_phone_key(b.customer_phone) as phone_key, b.business_id, b.booking_date, b.time_slot, b.services
+    from public.bookings b
+    join public.loyalty_programs lp on lp.business_id = b.business_id
+    where b.business_id = p_business
+      and b.booking_date >= (lp.starts_at at time zone 'America/Mexico_City')::date
+      and b.booking_date < (now() at time zone 'America/Mexico_City')::date
+      and public.loyalty_phone_key(b.customer_phone) is not null
+      and (p_all or public.loyalty_phone_key(b.customer_phone) = p_phone_key)
+  ) c
+  left join lateral (select e ->> 'title' as title from jsonb_array_elements(coalesce(c.services, '[]'::jsonb)) e) s on true
+  where not exists (
+    select 1
+    from public.class_times ct
+    join public.class_cancellations cc on cc.class_time_id = ct.id and cc.class_date = c.booking_date
+    where ct.business_id = c.business_id
+      and c.services @> jsonb_build_array(jsonb_build_object('id', ct.service_id))
+      and ct.time_slot = c.time_slot)
+  group by c.phone_key, c.booking_date, c.time_slot;
+$$;
+
+-- La única cuenta: visitas menos sellos gastados desde la hora exacta de activación, nunca menos de 0 (R1.5, R1.9).
+create or replace function public.loyalty_counts(p_business uuid, p_phone_key text, p_all boolean)
+returns table (phone_key text, earned bigint, used bigint, stamps bigint)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  with p as (select lp.starts_at from public.loyalty_programs lp where lp.business_id = p_business),
+  v as (select x.phone_key, count(*) as earned
+        from public.loyalty_visits(p_business, p_phone_key, p_all) x
+        group by x.phone_key),
+  u as (select r.phone_key, sum(r.stamps_used) as used
+        from public.loyalty_redemptions r, p
+        where r.business_id = p_business and r.created_at >= p.starts_at
+          and (p_all or r.phone_key = p_phone_key)
+        group by r.phone_key)
+  select phone_key, coalesce(v.earned, 0)::bigint, coalesce(u.used, 0)::bigint,
+         greatest(0, coalesce(v.earned, 0) - coalesce(u.used, 0))::bigint
+  from v full join u using (phone_key);
+$$;
+
+-- Sellos de un solo celular (0 si nunca vino, R1.9). Una llave null es invalid_phone (R5.9).
+create or replace function public.loyalty_stamps(p_business uuid, p_phone_key text)
+returns integer
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+begin
+  if p_phone_key is null then raise exception 'invalid_phone'; end if;
+  return coalesce((select c.stamps from public.loyalty_counts(p_business, p_phone_key, false) c), 0)::integer;
+end;
+$$;
+
+-- Panel: los sellos de cada celular del negocio, sin tope (R3.1, R3.7, R3.11). [] con la tarjeta apagada (R1.6).
+create or replace function public.get_loyalty_balances(p_business uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_role text;
+  v_enabled boolean;
+  v_plan text;
+begin
+  v_role := public.my_admin_role(p_business);
+  if v_role is null or v_role not in ('owner', 'manager', 'reception') then raise exception 'not_allowed'; end if;
+  select lp.enabled into v_enabled from public.loyalty_programs lp where lp.business_id = p_business;
+  select b.plan into v_plan from public.businesses b where b.id = p_business;
+  if not coalesce(v_enabled, false) or v_plan is distinct from 'completa' then return '[]'::jsonb; end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('phoneKey', c.phone_key, 'stamps', c.stamps) order by c.phone_key), '[]'::jsonb)
+          from public.loyalty_counts(p_business, null, true) c);
+end;
+$$;
+
+-- Panel: las fechas que cuentan de un celular (las más recientes, tantas como la meta), con la hora y el nombre
+-- de la clase o servicio, sin nombres de clientes (R3.3, R5.3).
+create or replace function public.get_loyalty_dates(p_business uuid, p_phone text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_role text;
+  v_enabled boolean;
+  v_plan text;
+  v_goal integer;
+  v_key text;
+begin
+  v_role := public.my_admin_role(p_business);
+  if v_role is null or v_role not in ('owner', 'manager', 'reception') then raise exception 'not_allowed'; end if;
+  select lp.enabled, lp.goal into v_enabled, v_goal from public.loyalty_programs lp where lp.business_id = p_business;
+  select b.plan into v_plan from public.businesses b where b.id = p_business;
+  if not coalesce(v_enabled, false) or v_plan is distinct from 'completa' then raise exception 'loyalty_off'; end if;
+  v_key := public.loyalty_phone_key(p_phone);
+  if v_key is null then raise exception 'invalid_phone'; end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('date', x.booking_date, 'time', x.time_slot, 'services', x.titles)
+                                    order by x.booking_date desc, x.time_slot desc), '[]'::jsonb)
+          from (select v.booking_date, v.time_slot, v.titles
+                from public.loyalty_visits(p_business, v_key, false) v
+                order by v.booking_date desc, v.time_slot desc
+                limit v_goal) x);
+end;
+$$;
+
+-- Panel: entregar el premio. El servidor cuenta los sellos con un candado por negocio y celular, y gasta la meta
+-- de ese día (R3.4, R3.13, R4.2, R5.5).
+create or replace function public.redeem_loyalty(p_business uuid, p_phone text)
+returns uuid
+language plpgsql
+volatile
+security definer
+set search_path = public
+as $$
+declare
+  v_role text;
+  v_enabled boolean;
+  v_plan text;
+  v_goal integer;
+  v_key text;
+  v_stamps integer;
+  v_id uuid;
+begin
+  v_role := public.my_admin_role(p_business);
+  if v_role is null or v_role not in ('owner', 'manager', 'reception') then raise exception 'not_allowed'; end if;
+  select lp.enabled, lp.goal into v_enabled, v_goal from public.loyalty_programs lp where lp.business_id = p_business;
+  select b.plan into v_plan from public.businesses b where b.id = p_business;
+  if not coalesce(v_enabled, false) or v_plan is distinct from 'completa' then raise exception 'loyalty_off'; end if;
+  v_key := public.loyalty_phone_key(p_phone);
+  if v_key is null then raise exception 'invalid_phone'; end if;
+  perform pg_advisory_xact_lock(hashtext('loyalty:' || p_business::text || ':' || v_key));
+  v_stamps := public.loyalty_stamps(p_business, v_key);
+  if coalesce(v_stamps, 0) < v_goal then raise exception 'not_enough_stamps'; end if;
+  insert into public.loyalty_redemptions (business_id, phone_key, stamps_used) values (p_business, v_key, v_goal)
+  returning id into v_id;
+  return v_id;
+end;
+$$;
+
+-- Pública: la meta y el premio, solo con la tarjeta activa y plan Completa (R1.1, R2.4, R5.3).
+create or replace function public.get_loyalty_program(p_business uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_enabled boolean;
+  v_plan text;
+  v_goal integer;
+  v_reward text;
+begin
+  select lp.enabled, lp.goal, lp.reward into v_enabled, v_goal, v_reward
+  from public.loyalty_programs lp where lp.business_id = p_business;
+  select b.plan into v_plan from public.businesses b where b.id = p_business;
+  if not coalesce(v_enabled, false) or v_plan is distinct from 'completa' then return null; end if;
+  return jsonb_build_object('goal', v_goal, 'reward', v_reward);
+end;
+$$;
+
+-- Pública: además, los sellos de ese celular, como máximo la meta (R2.1 a R2.3, R5.3, R5.9).
+create or replace function public.get_my_loyalty(p_business uuid, p_phone text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_enabled boolean;
+  v_plan text;
+  v_goal integer;
+  v_reward text;
+  v_key text;
+begin
+  select lp.enabled, lp.goal, lp.reward into v_enabled, v_goal, v_reward
+  from public.loyalty_programs lp where lp.business_id = p_business;
+  select b.plan into v_plan from public.businesses b where b.id = p_business;
+  if not coalesce(v_enabled, false) or v_plan is distinct from 'completa' then return null; end if;
+  v_key := public.loyalty_phone_key(p_phone);
+  if v_key is null then raise exception 'invalid_phone'; end if;
+  return jsonb_build_object('goal', v_goal, 'reward', v_reward,
+                            'stamps', least(coalesce(public.loyalty_stamps(p_business, v_key), 0), v_goal));
+end;
+$$;
+
+revoke all on function public.loyalty_programs_touch() from public, anon, authenticated;
+revoke all on function public.loyalty_phone_key(text) from public, anon, authenticated;
+revoke all on function public.loyalty_visits(uuid, text, boolean) from public, anon, authenticated;
+revoke all on function public.loyalty_counts(uuid, text, boolean) from public, anon, authenticated;
+revoke all on function public.loyalty_stamps(uuid, text) from public, anon, authenticated;
+revoke all on function public.get_loyalty_balances(uuid) from public, anon, authenticated;
+revoke all on function public.get_loyalty_dates(uuid, text) from public, anon, authenticated;
+revoke all on function public.redeem_loyalty(uuid, text) from public, anon, authenticated;
+revoke all on function public.get_loyalty_program(uuid) from public, anon, authenticated;
+revoke all on function public.get_my_loyalty(uuid, text) from public, anon, authenticated;
+grant execute on function public.get_loyalty_balances(uuid) to authenticated;
+grant execute on function public.get_loyalty_dates(uuid, text) to authenticated;
+grant execute on function public.redeem_loyalty(uuid, text) to authenticated;
+grant execute on function public.get_loyalty_program(uuid) to anon, authenticated;
+grant execute on function public.get_my_loyalty(uuid, text) to anon, authenticated;
+
+-- 24-tarjeta-lealtad: fin

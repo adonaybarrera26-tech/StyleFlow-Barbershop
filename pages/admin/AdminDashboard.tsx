@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Booking, BookingStatus, BusinessLocation, ClassCancellation, ClassTime, Professional, Service, BusinessSettings } from '../../types';
-import { getBookings, getServices, getLocations, getProfessionals, saveService, deleteService, deleteBooking, getBusinessSettings, saveBusinessSettings, cleanupOldBookings, getClassTimes, getClassCancellations, isAdminLoggedIn, logoutAdmin, setBookingStatus, setBookingReminded, setBookingReviewRequested } from '../../services/dataService';
+import { Booking, BookingStatus, BusinessLocation, ClassCancellation, ClassTime, Professional, Service, BusinessSettings, LoyaltyRedemption } from '../../types';
+import { getBookings, getServices, getLocations, getProfessionals, saveService, deleteService, deleteBooking, getBusinessSettings, saveBusinessSettings, cleanupOldBookings, getClassTimes, getClassCancellations, isAdminLoggedIn, logoutAdmin, setBookingStatus, setBookingReminded, setBookingReviewRequested, getLoyaltyProgram, getLoyaltyBalances, getTodayRedemptions } from '../../services/dataService';
 import { Download, Plus, Trash2, Edit2, Clock, CalendarCheck, CalendarDays, Printer, Filter, Settings, Save, CheckCircle2, XCircle, X, RefreshCw, MessageCircle, MapPin, User, Users, Search, Star, ExternalLink, Share2 } from 'lucide-react';
 import { DEFAULT_SETTINGS, DEFAULT_WAIVER_TEXT } from '../../constants';
 import { useBusiness } from '../../services/BusinessContext';
@@ -14,6 +14,8 @@ import AdminAccount from './AdminAccount';
 import AdminAccess from './AdminAccess';
 import { AdminRole, canManageAccess, canManageBusiness, getMyAdminInfo } from '../../services/access';
 import AdminCustomers from './AdminCustomers';
+import AdminLoyaltySettings from './AdminLoyaltySettings';
+import { PanelLoyalty } from '../../services/loyalty';
 import AdminReminders from './AdminReminders';
 import AdminReviews from './AdminReviews';
 import AdminTelegram from './AdminTelegram';
@@ -84,6 +86,11 @@ const AdminDashboard: React.FC = () => {
   const [cancelledBooking, setCancelledBooking] = useState<Booking | null>(null);
   // Cita que se está reagendando (ventana para elegir día, con quién y hora)
   const [bookingToReschedule, setBookingToReschedule] = useState<Booking | null>(null);
+
+  // Tarjeta de lealtad (#24): se lee aparte de loadData, para que un error no tumbe Citas ni Clientes (R3.9).
+  // null = el negocio no la tiene o no se pudo leer. Cada recarga toma un número y solo guarda la más reciente (R3.14).
+  const [loyalty, setLoyalty] = useState<PanelLoyalty | null>(null);
+  const loyaltyReq = useRef(0);
 
   const navigate = useNavigate();
 
@@ -205,6 +212,40 @@ const AdminDashboard: React.FC = () => {
         if (!silent) setIsRefreshing(false);
     }
   };
+
+  // Vuelve a leer la tarjeta con el nivel de acceso actual (R3.7). El Maestro y quien todavía no tiene nivel no la piden (R3.6, R3.9).
+  const reloadLoyalty = () => {
+    const n = ++loyaltyReq.current;
+    const allowed = role === 'owner' || role === 'manager' || role === 'reception';
+    if (!hasAgenda || !allowed || !isSupabaseEnabled()) {
+      setLoyalty(null);
+      return;
+    }
+    const canUndo = role === 'owner' || role === 'manager';
+    getLoyaltyProgram(business.id)
+      .then(async program => {
+        if (!program) return null;
+        const [balances, redemptions] = await Promise.all([
+          getLoyaltyBalances(business.id),
+          // Los canjes de hoy solo sirven para "Deshacer"; si no se leen, la tarjeta sale igual sin ese botón
+          canUndo ? getTodayRedemptions(business.id).catch(() => [] as LoyaltyRedemption[]) : Promise.resolve([] as LoyaltyRedemption[])
+        ]);
+        return { program, balances, redemptions };
+      })
+      .then(result => {
+        if (n === loyaltyReq.current) setLoyalty(result);
+      })
+      .catch(e => {
+        console.error('No se pudo leer la tarjeta de lealtad', e);
+        if (n === loyaltyReq.current) setLoyalty(null);
+      });
+  };
+
+  // Cada vez que cambian las citas (Actualizar, la actualización automática, al borrar una cita) o el nivel de acceso.
+  // No se llama desde loadData: el intervalo y checkAccess usan la loadData del primer render, con role en null (R3.7).
+  useEffect(() => {
+    reloadLoyalty();
+  }, [bookings, role, hasAgenda]);
 
   // Si la sesión venció, se regresa al acceso; si no, se muestra un aviso
   const handleActionError = (error: unknown, message: string, silent = false) => {
@@ -939,7 +980,19 @@ const AdminDashboard: React.FC = () => {
       )}
 
       {activeTab === 'customers' && (
-        <AdminCustomers bookings={bookings} businessName={business.name} businessUrl={businessUrl} slug={business.slug} showSpending={canManage} />
+        <AdminCustomers
+          bookings={bookings}
+          businessName={business.name}
+          businessUrl={businessUrl}
+          slug={business.slug}
+          showSpending={canManage}
+          businessId={business.id}
+          loyalty={loyalty}
+          canUndo={canManage}
+          onLoyaltyChanged={() => reloadLoyalty()}
+          onLoyaltySuccess={message => setNotification({ type: 'success', message })}
+          onLoyaltyError={(error, message) => handleActionError(error, message)}
+        />
       )}
 
       {activeTab === 'bookings' && (
@@ -1768,6 +1821,14 @@ const AdminDashboard: React.FC = () => {
                   </button>
               </div>
           </div>
+          )}
+          {hasAgenda && canManage && isSupabaseEnabled() && (
+            <AdminLoyaltySettings
+              businessId={business.id}
+              onSaved={() => reloadLoyalty()}
+              onSuccess={message => setNotification({ type: 'success', message })}
+              onError={(error, message) => handleActionError(error, message)}
+            />
           )}
           {hasAgenda && canManage && isSupabaseEnabled() && (
             <AdminTelegram

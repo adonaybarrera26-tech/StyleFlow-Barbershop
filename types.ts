@@ -211,3 +211,30 @@ export interface BusinessSettings {
   waiverText: string; // texto del deslinde (en blanco = uno general)
   googleReviewUrl: string; // enlace para que los clientes califiquen al negocio en Google (en blanco = no lo ha puesto)
 }
+// Tarjeta de lealtad (sellos). Spec: .kiro/specs/24-tarjeta-lealtad/
+export interface LoyaltyProgram {
+  goal: number;
+  reward: string;
+}
+
+export interface MyLoyalty extends LoyaltyProgram {
+  stamps: number; // como máximo la meta
+}
+
+export interface LoyaltyBalance {
+  phoneKey: string; // últimos 10 dígitos del celular
+  stamps: number; // sin tope
+}
+
+export interface LoyaltyDate {
+  date: string; // "2026-12-08"
+  time: string; // "10:00"
+  services: string | null; // nombres de las clases o servicios, separados por coma
+}
+
+export interface LoyaltyRedemption {
+  id: string;
+  phoneKey: string;
+  stampsUsed: number;
+  createdAt: string;
+}
