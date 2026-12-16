@@ -2,7 +2,7 @@
 // Los sellos los cuenta la base (get_loyalty_balances, get_my_loyalty): aquí solo se pintan y se escriben los textos.
 // La tarjeta solo está en español. El texto base se escribe con "citas" y withNoun lo cambia a "clases" en un estudio;
 // el premio es texto libre del negocio y se pega después, así que no cambia.
-import type { LoyaltyBalance, LoyaltyDate } from '../types';
+import type { LoyaltyBalance, LoyaltyDate, LoyaltyProgram, LoyaltyRedemption } from '../types';
 import { withNoun, type BookingNoun } from './words';
 import { formatDateShort, formatTime, lastTenDigits } from './format';
 import { mexicoNow } from './classes';
@@ -76,3 +76,14 @@ export const customersWithStamps = <C extends { phone: string }>(
   const byKey = new Map(balances.map((b) => [b.phoneKey, b.stamps]));
   return customers.map((c) => ({ ...c, stamps: byKey.get(lastTenDigits(c.phone)) ?? 0 }));
 };
+
+// Lo que el panel lee de la tarjeta en cada recarga (R3.7). null en el panel = sin tarjeta o no se pudo leer (R3.9).
+export interface PanelLoyalty {
+  program: LoyaltyProgram;
+  balances: LoyaltyBalance[];
+  redemptions: LoyaltyRedemption[]; // canjes de hoy; solo los lee Dueño o Gerencia, que pueden deshacerlos
+}
+
+// El código de error que manda la base al principio del mensaje ("not_enough_stamps", "invalid_phone"...)
+export const loyaltyErrorCode = (e: unknown): string =>
+  (e instanceof Error ? e.message.trim().match(/^[a-z_]+/)?.[0] : '') ?? '';

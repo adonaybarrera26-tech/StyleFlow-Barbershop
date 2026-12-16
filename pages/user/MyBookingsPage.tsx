@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Search, Loader2, Calendar, Clock, RefreshCw, Ticket } from 'lucide-react';
-import { MyBooking, RescheduleState, TicketState } from '../../types';
-import { getMyBookings, cancelMyBooking } from '../../services/dataService';
+import { MyBooking, MyLoyalty, RescheduleState, TicketState } from '../../types';
+import { getMyBookings, cancelMyBooking, getMyLoyalty } from '../../services/dataService';
 import { useBusiness } from '../../services/BusinessContext';
 import { getCategory, isTours } from '../../services/categories';
 import { useLanguage } from '../../services/LanguageContext';
@@ -13,6 +13,7 @@ import { CancelConfirmModal, CancelledNotice } from '../../components/CancelDial
 import StatusChip from '../../components/StatusChip';
 import { canReschedule, policyNotice } from '../../services/policy';
 import { w } from '../../services/words';
+import LoyaltyCard from '../../components/LoyaltyCard';
 
 const MyBookingsPage: React.FC = () => {
   const { business, path } = useBusiness();
@@ -40,9 +41,15 @@ const MyBookingsPage: React.FC = () => {
   const [bookingToCancel, setBookingToCancel] = useState<MyBooking | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [cancelledBooking, setCancelledBooking] = useState<MyBooking | null>(null);
+  // Tarjeta de lealtad del celular de la búsqueda más reciente (R2.1, R2.6). Cada búsqueda toma un número;
+  // la respuesta de una búsqueda vieja que llega tarde se descarta.
+  const [loyalty, setLoyalty] = useState<MyLoyalty | null>(null);
+  const searchRef = useRef(0);
 
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
+    const n = ++searchRef.current;
+    setLoyalty(null);
     if (!phoneOk(phone)) {
       setError(PHONE_ERROR);
       return;
@@ -53,6 +60,10 @@ const MyBookingsPage: React.FC = () => {
       const list = await getMyBookings(business.id, phone.trim());
       setBookings(list);
       setSearchedPhone(phone.trim());
+      // La tarjeta va aparte: si falla, las citas se ven igual y sin mensaje de error (R2.5)
+      getMyLoyalty(business.id, phone.trim())
+        .then(card => { if (n === searchRef.current) setLoyalty(card); })
+        .catch(() => { if (n === searchRef.current) setLoyalty(null); });
     } catch (err) {
       const code = err instanceof Error ? err.message : '';
       setSearchedPhone(null);
@@ -116,7 +127,7 @@ const MyBookingsPage: React.FC = () => {
             type="tel"
             inputMode="tel"
             value={phone}
-            onChange={(e) => { setPhone(e.target.value); setError(''); setSearchedPhone(null); }}
+            onChange={(e) => { setPhone(e.target.value); setError(''); setSearchedPhone(null); setLoyalty(null); }}
             className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 text-white focus:ring-2 focus:ring-amber-500 focus:border-transparent outline-none transition-all placeholder:text-slate-600"
             placeholder="55 1234 5678"
           />
@@ -134,6 +145,8 @@ const MyBookingsPage: React.FC = () => {
       {error && (
         <p className="text-red-500 text-sm text-center bg-red-500/10 py-3 px-4 rounded-xl border border-red-500/20" role="alert">{error}</p>
       )}
+
+      {searchedPhone !== null && loyalty && <LoyaltyCard loyalty={loyalty} />}
 
       {searchedPhone !== null && bookings.length === 0 && (
         <div className="bg-slate-900/50 p-8 rounded-2xl border border-slate-800 text-center space-y-4">

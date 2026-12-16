@@ -7,11 +7,12 @@ import { getCategory } from '../services/categories';
 import HeroArt from '../components/HeroArt';
 import Gallery from '../components/Gallery';
 import { buildWhatsAppLink, buildCallLink, buildMapsLink, formatMXN } from '../services/format';
-import { getBusinessSettings, getServices } from '../services/dataService';
+import { getBusinessSettings, getLoyaltyProgram, getServices } from '../services/dataService';
+import { loyaltyHomeLine } from '../services/loyalty';
 import { effectiveSchedule } from '../services/slots';
 import { describeHours } from '../services/hours';
-import { w, bookCta } from '../services/words';
-import { BusinessLocation, BusinessSettings, Service } from '../types';
+import { w, bookCta, getBookingNoun } from '../services/words';
+import { BusinessLocation, BusinessSettings, LoyaltyProgram, Service } from '../types';
 import QrCode, { copyText } from '../components/QrCode';
 
 // lucide-react no trae el logo de TikTok, así que se dibuja aquí
@@ -53,6 +54,17 @@ const Home: React.FC = () => {
     getServices(business.id)
       .then(list => { if (!cancelled) setServices(list); })
       .catch(() => { /* sin lista de servicios; el resto de la página sigue igual */ });
+    return () => { cancelled = true; };
+  }, [business.id, hasAgenda]);
+
+  // Tarjeta de lealtad (R2.4): solo con agenda y si el negocio la tiene. Si la lectura falla, no se pinta nada.
+  const [loyalty, setLoyalty] = useState<LoyaltyProgram | null>(null);
+  useEffect(() => {
+    if (!hasAgenda) { setLoyalty(null); return; }
+    let cancelled = false;
+    getLoyaltyProgram(business.id)
+      .then(program => { if (!cancelled) setLoyalty(program); })
+      .catch(() => setLoyalty(null));
     return () => { cancelled = true; };
   }, [business.id, hasAgenda]);
 
@@ -265,6 +277,18 @@ const Home: React.FC = () => {
               </li>
             ))}
           </ul>
+        </section>
+      )}
+
+      {/* Tarjeta de lealtad: el avance se consulta en Mis reservas */}
+      {hasAgenda && loyalty && (
+        <section className="mt-16 w-full max-w-lg" aria-label="Tarjeta de lealtad">
+          <Link
+            to={path('/mis-reservas')}
+            className="block rounded-lg border-2 border-amber-500/60 bg-slate-900 p-5 text-left text-slate-200 hover:border-amber-400"
+          >
+            {loyaltyHomeLine(loyalty.goal, loyalty.reward, getBookingNoun())}
+          </Link>
         </section>
       )}
 
