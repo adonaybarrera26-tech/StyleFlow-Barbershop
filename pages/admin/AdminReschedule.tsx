@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { CalendarDays, CheckCircle2, MessageCircle, X } from 'lucide-react';
 import { Booking, BusinessLocation, BusinessSettings, ClassCancellation, ClassTime, Professional, Service } from '../../types';
 import { activeLocationIds, classErrorMessage, classLocationOf, classSlotsFor, hasFixedTimes, mexicoNow, teacherBusyWithClass } from '../../services/classes';
-import { adminRescheduleBooking, getBookings } from '../../services/dataService';
+import { adminRescheduleBooking, getBookingProfessional } from '../../services/dataService';
 import { effectiveSchedule, freeSpotsForServices, generateTimeSlots, toMinutes } from '../../services/slots';
 import { buildCustomerWhatsAppLink, formatTime, getDateParts } from '../../services/format';
 import { buildBusinessRescheduleMessage } from '../../services/ticket';
@@ -172,8 +172,8 @@ const AdminReschedule: React.FC<Props> = ({
       let savedProId = fixedClass ? fixedProOf(time) : selectedPro?.id ?? booking.professionalId ?? null;
       if (fixedClass) {
         try {
-          const saved = (await getBookings(businessId)).find(b => b.id === newId);
-          if (saved) savedProId = saved.professionalId ?? null;
+          const saved = await getBookingProfessional(businessId, newId);
+          if (saved !== undefined) savedProId = saved;
         } catch (readError) {
           console.error('No se pudo leer el maestro de la cita', readError);
         }
@@ -203,7 +203,7 @@ const AdminReschedule: React.FC<Props> = ({
         return;
       }
       // Un cambio de la clase al mismo tiempo (deadlock) también se dice claro
-      setFormError(classErrorMessage(code) || errorText(code));
+      setFormError((fixedClass && classErrorMessage(code)) || errorText(code));
       // Si el horario se ocupó mientras tanto, se recargan las citas para que ya no aparezca
       if (code === 'slot_taken') onDone();
     } finally {

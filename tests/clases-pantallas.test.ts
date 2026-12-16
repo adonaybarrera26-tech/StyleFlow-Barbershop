@@ -186,14 +186,16 @@ test('R5.1, R5.4, R5.3 — los días sin clase se ven apagados y cada hora dice 
 });
 
 test('R5.9 — AdminReschedule lee el maestro de la cita nueva después de reagendar una clase fija', () => {
-  assert.match(reagendar, /getBookings\(businessId\)\)\.find\(b => b\.id === newId\)/);
+  assert.match(reagendar, /getBookingProfessional\(businessId, newId\)/);
+  assert.match(funcion('getBookingProfessional'), /select=professional_id/);
   assert.match(reagendar, /professionalId: savedProId/);
 });
 
 test('Un cambio de la clase al mismo tiempo (deadlock) se dice con classErrorMessage al apartar y reagendar', () => {
-  assert.match(reagendar, /classErrorMessage\(code\) \|\| errorText\(code\)/);
-  assert.match(reservas, /classErrorMessage\(code\) \|\| w\('No pudimos guardar tu cita/);
-  assert.match(reservas, /classErrorMessage\(code\) \|\| w\('No pudimos reagendar tu cita/);
+  // Solo en clases fijas: en una cita normal los mensajes siguen igual
+  assert.match(reagendar, /\(fixedClass && classErrorMessage\(code\)\) \|\| errorText\(code\)/);
+  assert.match(reservas, /\(fixedClass && classErrorMessage\(code\)\) \|\| w\('No pudimos guardar tu cita/);
+  assert.match(reservas, /\(fixedClass && classErrorMessage\(code\)\) \|\| w\('No pudimos reagendar tu cita/);
 });
 
 test('R1.6, R1.7 — AdminClasses avisa antes de guardar con fixedClassOverlap y classEndsAfterMidnight', () => {

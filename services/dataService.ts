@@ -327,6 +327,20 @@ export const deleteService = async (businessId: string, id: string): Promise<voi
 // ---------------------------------------------------------------
 
 // Todas las citas con datos de clientes (solo para el administrador)
+// Solo el maestro de una cita (sin nombre ni celular del cliente), o undefined si no está
+export const getBookingProfessional = async (businessId: string, id: string): Promise<string | null | undefined> => {
+  if (isSupabaseEnabled()) {
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return undefined;
+    const rows = await supabaseRequest<any[]>(
+      `/rest/v1/bookings?business_id=eq.${businessId}&id=eq.${id}&select=professional_id`,
+      { asAdmin: true }
+    );
+    return rows.length > 0 ? rows[0].professional_id ?? null : undefined;
+  }
+  const saved = getFromStorage<Booking[]>(storageKey('bookings', businessId), []).find(b => b.id === id);
+  return saved ? saved.professionalId ?? null : undefined;
+};
+
 export const getBookings = async (businessId: string): Promise<Booking[]> => {
   let bookings: Booking[];
 

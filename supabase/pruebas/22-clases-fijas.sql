@@ -228,10 +228,16 @@ begin
     format('with u as (delete from public.class_times where id = %L returning 1) select count(*) from u', ct_mon), m_ana);
   perform pg_temp.c('R3.3 el Maestro no se pasa una clase fija ajena', 'filas:0',
     format('with u as (update public.class_times set professional_id = %L where id = %L returning 1) select count(*) from u', pb, ct_mon), m_beto);
-  -- R3.4: la clase fija tiene el nombre de Ana pero Yoga no: tampoco cancela una fecha
-  perform pg_temp.c('R3.4 el Maestro no cancela una fecha de una clase sin su nombre', 'rls',
-    format('insert into public.class_cancellations (business_id, class_time_id, class_date) values (%L, %L, %L)',
-      e, ct_mon, v_hoy + ((8 - extract(dow from v_hoy)::integer) % 7 + 7)), m_ana);
+  -- R3.4: la clase fija tiene el nombre de Ana pero Yoga no: tampoco reactiva una fecha cancelada
+  alter table public.class_cancellations disable trigger class_cancellations_guard;
+  insert into public.class_cancellations (business_id, class_time_id, class_date) values (e, ct_mon, v_lun + 21);
+  alter table public.class_cancellations enable trigger class_cancellations_guard;
+  perform pg_temp.c('R3.4 el Maestro no reactiva una fecha de una clase sin su nombre', 'filas:0',
+    format('with u as (delete from public.class_cancellations where class_time_id = %L and class_date = %L returning 1) select count(*) from u',
+      ct_mon, v_lun + 21), m_ana);
+  alter table public.class_cancellations disable trigger class_cancellations_before_delete;
+  delete from public.class_cancellations where class_time_id = ct_mon and class_date = v_lun + 21;
+  alter table public.class_cancellations enable trigger class_cancellations_before_delete;
   perform pg_temp.c('R6.4 cualquiera ve las clases fijas', 'filas:1',
     format('select count(*) from public.class_times where id = %L', ct_mon), 'anon');
   -- Varios días en una sola petición: si uno falla, no se guarda ninguno

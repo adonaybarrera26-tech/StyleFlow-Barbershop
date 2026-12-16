@@ -497,7 +497,7 @@ const BookingPage: React.FC = () => {
           setFormError('No pudimos comprobar que eres una persona. Revisa tu internet e intenta de nuevo; si sigue igual, recarga la página.');
         } else {
           // Un cambio de la clase al mismo tiempo (deadlock) también se dice claro
-          setFormError(classErrorMessage(code) || w('No pudimos guardar tu cita. Revisa tu internet e intenta de nuevo.'));
+          setFormError((fixedClass && classErrorMessage(code)) || w('No pudimos guardar tu cita. Revisa tu internet e intenta de nuevo.'));
         }
       } finally {
         captchaRef.current?.reset(); // cada comprobación sirve una sola vez
@@ -590,7 +590,7 @@ const BookingPage: React.FC = () => {
         } else if (code === 'reschedule_disabled') {
           setFormError(w('Este negocio no reagenda citas. Escríbele por WhatsApp si necesitas un cambio.'));
         } else {
-          setFormError(classErrorMessage(code) || w('No pudimos reagendar tu cita. Revisa tu internet e intenta de nuevo.'));
+          setFormError((fixedClass && classErrorMessage(code)) || w('No pudimos reagendar tu cita. Revisa tu internet e intenta de nuevo.'));
         }
       } finally {
         setLoading(false);
