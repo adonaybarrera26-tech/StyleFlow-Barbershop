@@ -1,6 +1,8 @@
-import { Booking, BookingStatus, Business, Departure, BusinessLocation, BusinessSettings, MyBooking, Professional, Promotion, Service } from '../types';
+import { Booking, BookingStatus, Business, ClassCancellation, ClassTime, Departure, BusinessLocation, BusinessSettings, MyBooking, Professional, Promotion, Service } from '../types';
+import type { NewClassTime } from './classes';
 import { INITIAL_SERVICES, DEFAULT_SETTINGS, ADMIN_CREDENTIALS, DEMO_BUSINESS } from '../constants';
 import { lastTenDigits } from './format';
+import { serviceBody } from './serviceForm';
 import { isSupabaseEnabled, supabaseRequest, signIn, signOut, getAccessToken, checkIsAdmin } from './supabase';
 
 // La app tiene dos modos:
@@ -272,27 +274,11 @@ export const getServices = async (businessId: string): Promise<Service[]> => {
   return getFromStorage<Service[]>(storageKey('services', businessId), [...INITIAL_SERVICES]);
 };
 
-export const saveService = async (businessId: string, service: Service): Promise<void> => {
+// classFields: si el formulario mostró los campos de clase (services/serviceForm.ts). Sin ellos no se mandan
+// cupo, maestro ni WhatsApp, así no se borran. Es obligatorio a propósito: quien guarda tiene que decidirlo.
+export const saveService = async (businessId: string, service: Service, classFields: boolean): Promise<void> => {
   if (isSupabaseEnabled()) {
-    const body: Record<string, unknown> = {
-      title: service.title,
-      price: service.price,
-      duration_minutes: service.durationMinutes,
-      description: service.description || '',
-      location_id: service.locationId || null,
-      capacity: service.capacity ?? null,
-      professional_id: service.professionalId || null,
-      whatsapp: service.whatsapp || null
-    };
-    // Tours: precio de niño, inglés, lugares que se visitan y foto (solo si el servicio los trae)
-    if (service.stops !== undefined) {
-      body.child_price = service.childPrice ?? null;
-      body.child_label = service.childLabel || '';
-      body.title_en = service.titleEn || '';
-      body.description_en = service.descriptionEn || '';
-      body.stops = service.stops;
-      body.photo_url = service.photoUrl || '';
-    }
+    const body = serviceBody(service, classFields);
 
     if (isUuid(service.id)) {
       await mutate(`/rest/v1/services?id=eq.${service.id}&business_id=eq.${businessId}`, 'PATCH', body);
@@ -341,6 +327,20 @@ export const deleteService = async (businessId: string, id: string): Promise<voi
 // ---------------------------------------------------------------
 
 // Todas las citas con datos de clientes (solo para el administrador)
+// Solo el maestro de una cita (sin nombre ni celular del cliente), o undefined si no está
+export const getBookingProfessional = async (businessId: string, id: string): Promise<string | null | undefined> => {
+  if (isSupabaseEnabled()) {
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return undefined;
+    const rows = await supabaseRequest<any[]>(
+      `/rest/v1/bookings?business_id=eq.${businessId}&id=eq.${id}&select=professional_id`,
+      { asAdmin: true }
+    );
+    return rows.length > 0 ? rows[0].professional_id ?? null : undefined;
+  }
+  const saved = getFromStorage<Booking[]>(storageKey('bookings', businessId), []).find(b => b.id === id);
+  return saved ? saved.professionalId ?? null : undefined;
+};
+
 export const getBookings = async (businessId: string): Promise<Booking[]> => {
   let bookings: Booking[];
 
@@ -414,7 +414,7 @@ export const createBooking = async (
   booking: Omit<Booking, 'id' | 'createdAt'>,
   waiverAccepted = false,
   captchaToken?: string
-): Promise<{ id: string; folio?: string }> => {
+): Promise<{ id: string; folio?: string; professionalId?: string | null; professionalName?: string }> => {
   if (isSupabaseEnabled()) {
     // El precio y la duración los calcula el servidor a partir de los servicios elegidos
     const id = await callBookingRpc('booking', 'create_booking', {
@@ -428,15 +428,21 @@ export const createBooking = async (
       p_waiver: waiverAccepted,
       p_professional: booking.professionalId || null
     }, captchaToken);
-    // El folio lo genera la base de datos: se lee de la cita recién creada
+    // El folio lo genera la base de datos: se lee de la cita recién creada, junto con el maestro que guardó
+    // el servidor (en una clase fija puede ser otro del que vio la alumna, R5.11)
     let folio: string | undefined;
+    let professionalId: string | null | undefined;
+    let professionalName: string | undefined;
     try {
       const mine = await getMyBookings(businessId, booking.customerPhone);
-      folio = mine.find(b => b.id === id)?.folio;
+      const saved = mine.find(b => b.id === id);
+      folio = saved?.folio;
+      professionalId = saved?.professionalId;
+      professionalName = saved?.professionalName;
     } catch (e) {
       console.error('No se pudo leer el folio de la cita', e);
     }
-    return { id, folio };
+    return { id, folio, professionalId, professionalName };
   }
 
   const bookings = await getBookings(businessId);
@@ -836,6 +842,96 @@ export const saveProfessional = async (
     list.push({ ...pro, id: Math.random().toString(36).substr(2, 9), sortOrder: list.length + 1 });
   }
   saveToStorage(storageKey('professionals', businessId), list);
+};
+
+// ---------------------------------------------------------------
+// Clases con horario fijo (#22): días y horas fijos por semana, y fechas en que no se dan
+// ---------------------------------------------------------------
+
+const mapClassTime = (row: any): ClassTime => ({
+  id: row.id,
+  serviceId: row.service_id,
+  weekday: Number(row.weekday),
+  timeSlot: row.time_slot,
+  professionalId: row.professional_id
+});
+
+const mapClassCancellation = (row: any): ClassCancellation => ({
+  id: row.id,
+  classTimeId: row.class_time_id,
+  classDate: row.class_date
+});
+
+// Todas las clases fijas del negocio. En modo demo no hay clases fijas.
+export const getClassTimes = async (businessId: string): Promise<ClassTime[]> => {
+  if (!isSupabaseEnabled()) return [];
+  const rows = await supabaseRequest<any[]>(
+    `/rest/v1/class_times?business_id=eq.${businessId}&select=id,service_id,weekday,time_slot,professional_id&order=weekday.asc,time_slot.asc`
+  );
+  return rows.map(mapClassTime);
+};
+
+// Fechas canceladas desde fromKey ("AAAA-MM-DD"). La página pide desde hoy; el panel, desde hace 60 días (R4.4).
+export const getClassCancellations = async (businessId: string, fromKey: string): Promise<ClassCancellation[]> => {
+  if (!isSupabaseEnabled()) return [];
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fromKey)) throw new Error('invalid_date');
+  const rows = await supabaseRequest<any[]>(
+    `/rest/v1/class_cancellations?business_id=eq.${businessId}&class_date=gte.${fromKey}&select=id,class_time_id,class_date&order=class_date.asc`
+  );
+  return rows.map(mapClassCancellation);
+};
+
+// Todas las filas en un solo insert: si una falla (un día repetido, un cruce), no se guarda ninguna (R1.2)
+export const saveClassTimes = async (rows: NewClassTime[]): Promise<void> => {
+  if (!isSupabaseEnabled() || rows.length === 0) return;
+  await supabaseRequest('/rest/v1/class_times', {
+    method: 'POST',
+    body: rows.map(r => ({
+      business_id: r.businessId,
+      service_id: r.serviceId,
+      weekday: r.weekday,
+      time_slot: r.timeSlot,
+      professional_id: r.professionalId
+    })),
+    asAdmin: true,
+    prefer: 'return=minimal'
+  });
+};
+
+// Cambia el día, la hora o el maestro de una clase fija. El servicio y el negocio no cambian.
+export const updateClassTime = async (
+  businessId: string,
+  id: string,
+  change: { weekday: number; timeSlot: string; professionalId: string }
+): Promise<void> => {
+  if (!isSupabaseEnabled()) return;
+  await mutate(`/rest/v1/class_times?id=eq.${id}&business_id=eq.${businessId}`, 'PATCH', {
+    weekday: change.weekday,
+    time_slot: change.timeSlot,
+    professional_id: change.professionalId
+  });
+};
+
+export const deleteClassTime = async (businessId: string, id: string): Promise<void> => {
+  if (!isSupabaseEnabled()) return;
+  await mutate(`/rest/v1/class_times?id=eq.${id}&business_id=eq.${businessId}`, 'DELETE');
+};
+
+// Cancela una fecha de una clase fija (un festivo). La base manda el aviso (R4.3).
+export const cancelClassDate = async (businessId: string, classTimeId: string, dateKey: string): Promise<void> => {
+  if (!isSupabaseEnabled()) return;
+  await supabaseRequest('/rest/v1/class_cancellations', {
+    method: 'POST',
+    body: { business_id: businessId, class_time_id: classTimeId, class_date: dateKey },
+    asAdmin: true,
+    prefer: 'return=minimal'
+  });
+};
+
+// Vuelve a dar una fecha cancelada. La base manda el aviso (R4.5).
+export const restoreClassDate = async (businessId: string, id: string): Promise<void> => {
+  if (!isSupabaseEnabled()) return;
+  await mutate(`/rest/v1/class_cancellations?id=eq.${id}&business_id=eq.${businessId}`, 'DELETE');
 };
 
 // ---------------------------------------------------------------

@@ -1,12 +1,13 @@
 import React, { useRef, useState } from 'react';
 import { Plus, Edit2, Eye, EyeOff, Clock, Save, MapPin, Camera, Trash2 } from 'lucide-react';
-import { BusinessLocation, BusinessSettings, Professional } from '../../types';
+import { Booking, BusinessLocation, BusinessSettings, ClassTime, Professional } from '../../types';
 import { saveProfessional } from '../../services/dataService';
 import { photoToDataUrl } from '../../services/photo';
 import { formatTime } from '../../services/format';
 import ProAvatar from '../../components/ProAvatar';
 import { HourSelect, WEEK_DAYS, inputClass } from './AdminLocations';
 import { validateWorkHours } from '../../services/hours';
+import { fixedClassesNotice, mexicoNow } from '../../services/classes';
 
 // Lo que se edita en el formulario: lo que el profesional deja "igual que la sucursal o el negocio" se guarda como vacío (null)
 interface Draft {
@@ -61,13 +62,15 @@ interface Props {
   professionals: Professional[]; // todos, también los ocultos
   locations: BusinessLocation[]; // todas, también las ocultas
   settings: BusinessSettings;
+  classTimes?: ClassTime[]; // clases fijas del negocio: antes de ocultar a un maestro con clases fijas se pregunta (R2.7)
+  bookings?: Booking[];
   selfId?: string | null; // modo Maestro (cualquier valor, aunque sea null): solo se ve y se edita la ficha propia (nombre, sucursal y "oculto" los cambia quien administra)
   onChanged: () => Promise<void> | void; // recargar la lista después de guardar
   onSuccess: (message: string) => void;
   onError: (error: unknown, message: string) => void;
 }
 
-const AdminProfessionals: React.FC<Props> = ({ businessId, professionals: allProfessionals, locations, settings, selfId, onChanged, onSuccess, onError }) => {
+const AdminProfessionals: React.FC<Props> = ({ businessId, professionals: allProfessionals, locations, settings, classTimes = [], bookings = [], selfId, onChanged, onSuccess, onError }) => {
   const teacherMode = selfId !== undefined;
   const professionals = teacherMode ? allProfessionals.filter(p => p.id === selfId) : allProfessionals;
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -75,6 +78,7 @@ const AdminProfessionals: React.FC<Props> = ({ businessId, professionals: allPro
   const [saving, setSaving] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const [hideAsk, setHideAsk] = useState<{ pro: Professional; notice: string } | null>(null);
 
   const activeCount = professionals.filter(p => p.active).length;
 
@@ -124,6 +128,15 @@ const AdminProfessionals: React.FC<Props> = ({ businessId, professionals: allPro
 
   // Los profesionales no se borran (sus citas ya hechas dependen de ellos): se ocultan y dejan de aparecer al reservar
   const toggleActive = async (p: Professional) => {
+    // Ocultar a un maestro con clases fijas: primero se avisa qué pasa con ellas (R2.7)
+    if (p.active && !hideAsk) {
+      const notice = fixedClassesNotice('maestro', p.name, classTimes.filter(c => c.professionalId === p.id), bookings, mexicoNow(new Date()));
+      if (notice) {
+        setHideAsk({ pro: p, notice });
+        return;
+      }
+    }
+    setHideAsk(null);
     try {
       await saveProfessional(businessId, { ...p, active: !p.active });
       await onChanged();
@@ -366,6 +379,31 @@ const AdminProfessionals: React.FC<Props> = ({ businessId, professionals: allPro
             >
               <Save size={18} /> Guardar
             </button>
+          </div>
+        </div>
+      )}
+
+      {hideAsk && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim/60 backdrop-blur-sm">
+          <div role="dialog" aria-modal="true" aria-label={`Ocultar a ${hideAsk.pro.name}`} className="bg-slate-900 border border-slate-700 p-6 rounded-3xl shadow-2xl max-w-md w-full mx-4">
+            <h3 className="text-xl font-bold text-white mb-2">Ocultar a {hideAsk.pro.name}</h3>
+            <p className="text-amber-400 text-sm">{hideAsk.notice}</p>
+            <div className="flex gap-3 mt-5">
+              <button
+                type="button"
+                onClick={() => setHideAsk(null)}
+                className="flex-1 py-3 rounded-xl font-bold text-slate-300 bg-slate-800 hover:bg-slate-700"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => toggleActive(hideAsk.pro)}
+                className="flex-1 py-3 rounded-xl font-bold text-white bg-amber-600 hover:bg-amber-700"
+              >
+                Ocultar
+              </button>
+            </div>
           </div>
         </div>
       )}

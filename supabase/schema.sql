@@ -4073,3 +4073,966 @@ alter table public.professionals add constraint professionals_times_order check 
   and (break_start is null or (break_end > break_start and work_start is not null))
 );
 -- 21-medias-horas: fin
+
+-- =====================================================================
+-- 22-clases-fijas: inicio
+-- Clases con horario fijo semanal: cada clase tiene sus horas fijas de la semana, con un maestro por día,
+-- y se puede cancelar un solo día (un festivo). Solo negocios de clases (category = 'estudio') con plan Completa.
+-- Una clase con al menos una clase fija solo se aparta a sus horas (create_booking y los reagendados lo revisan).
+-- Los servicios sin clases fijas quedan igual que antes. Spec: .kiro/specs/22-clases-fijas/
+-- Migración `clases_fijas_22`. Antes de aplicarla se guardó supabase/respaldos/22-antes.sql (las cuatro funciones
+-- que se parchan, para volver atrás). Las pruebas están en supabase/pruebas/22-clases-fijas.sql (se revierten).
+-- Es seguro repetirlo: las tablas usan "if not exists" y cada parche se salta si ya está aplicado.
+-- Los giros de clases de este bloque (solo 'estudio') son los de CLASS_CATEGORIES en services/classes.ts.
+
+-- 1) Tablas. Ninguna guarda datos de clientes (R6.6).
+create table if not exists public.class_times (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references public.businesses (id) on delete cascade,
+  service_id uuid not null references public.services (id) on delete cascade,
+  -- Si se intenta borrar la ficha de Equipo con clases fijas, se rechaza (R6.9). Se revisa al final de la operación,
+  -- así que borrar un negocio completo (que en cascada borra sus fichas y sus clases fijas) sí funciona.
+  professional_id uuid not null references public.professionals (id) on delete no action,
+  weekday smallint not null check (weekday between 0 and 6), -- 0 = domingo … 6 = sábado
+  time_slot text not null check (time_slot ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'),
+  created_at timestamptz not null default now(),
+  unique (service_id, weekday, time_slot)
+);
+
+create table if not exists public.class_cancellations (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references public.businesses (id) on delete cascade,
+  class_time_id uuid not null references public.class_times (id) on delete cascade,
+  class_date date not null,
+  created_at timestamptz not null default now(),
+  unique (class_time_id, class_date)
+);
+
+-- Tope de avisos de Telegram por negocio (R6.10). Solo la usan las funciones de este bloque.
+create table if not exists public.class_notices (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references public.businesses (id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists class_times_business_weekday_idx on public.class_times (business_id, weekday);
+create index if not exists class_times_professional_weekday_idx on public.class_times (professional_id, weekday);
+create index if not exists class_cancellations_business_date_idx on public.class_cancellations (business_id, class_date);
+create index if not exists class_notices_business_created_idx on public.class_notices (business_id, created_at);
+
+alter table public.class_times enable row level security;
+alter table public.class_cancellations enable row level security;
+alter table public.class_notices enable row level security;
+
+-- 2) Ayudantes. Ninguno tiene permiso para nadie: solo los usan los disparadores y las funciones de la base.
+
+-- Minutos desde la medianoche de "HH:MM"
+create or replace function public.class_slot_minutes(p_slot text)
+returns integer
+language sql
+immutable
+set search_path = public
+as $$
+  select split_part(p_slot, ':', 1)::integer * 60 + split_part(p_slot, ':', 2)::integer;
+$$;
+
+-- ¿Es próxima? De una fecha futura, o de hoy cuya hora todavía no llega, en hora de Ciudad de México
+create or replace function public.class_is_upcoming(p_date date, p_slot text)
+returns boolean
+language sql
+stable
+set search_path = public
+as $$
+  select p_date > (now() at time zone 'America/Mexico_City')::date
+      or (p_date = (now() at time zone 'America/Mexico_City')::date
+          and public.class_slot_minutes(p_slot) > extract(hour from now() at time zone 'America/Mexico_City')::integer * 60
+                                                 + extract(minute from now() at time zone 'America/Mexico_City')::integer);
+$$;
+
+-- Sucursal efectiva de una clase (R1.3, R1.4): la suya; si no tiene, la única sucursal activa; sin sucursales activas,
+-- todo el negocio (location_id vacío); con 2 o más y sin sucursal, no existe (ok = false). Igual que classLocationOf.
+create or replace function public.class_location(p_business uuid, p_service_location uuid, out ok boolean, out location_id uuid)
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_n integer;
+begin
+  if p_service_location is not null then
+    ok := true;
+    location_id := p_service_location;
+    return;
+  end if;
+  select count(*) into v_n from public.locations l where l.business_id = p_business and l.active;
+  if v_n = 0 then
+    ok := true;
+    location_id := null;
+  elsif v_n = 1 then
+    ok := true;
+    select l.id into location_id from public.locations l where l.business_id = p_business and l.active;
+  else
+    ok := false;
+    location_id := null;
+  end if;
+end;
+$$;
+
+-- Textos de los avisos, sin nombres ni celulares de clientes (R6.6). Iguales a esTime, esAt, esWeekdayPlural y esDate.
+create or replace function public.es_time(p_slot text)
+returns text
+language sql
+immutable
+set search_path = public
+as $$
+  select (case when split_part(p_slot, ':', 1)::integer % 12 = 0 then 12 else split_part(p_slot, ':', 1)::integer % 12 end)::text
+      || ':' || lpad(split_part(p_slot, ':', 2), 2, '0')
+      || case when split_part(p_slot, ':', 1)::integer < 12 then ' a.m.' else ' p.m.' end;
+$$;
+
+-- "a las 7:00 a.m.", pero "a la 1:30 p.m."
+create or replace function public.es_at(p_slot text)
+returns text
+language sql
+immutable
+set search_path = public
+as $$
+  select case when split_part(p_slot, ':', 1)::integer % 12 = 1 then 'a la ' else 'a las ' end || public.es_time(p_slot);
+$$;
+
+create or replace function public.es_weekday_plural(p_dow integer)
+returns text
+language sql
+immutable
+set search_path = public
+as $$
+  select 'los ' || (array['domingos', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábados'])[p_dow + 1];
+$$;
+
+-- "lunes 21 de diciembre"
+create or replace function public.es_date(p_date date)
+returns text
+language sql
+immutable
+set search_path = public
+as $$
+  select (array['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'])[extract(dow from p_date)::integer + 1]
+      || ' ' || extract(day from p_date)::integer::text || ' de '
+      || (array['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'])[extract(month from p_date)::integer];
+$$;
+
+-- R2.1: "Ahora das Yoga los lunes a las 7:00 a.m.: te pasaron 3 clases."
+create or replace function public.class_teacher_change_notice(p_title text, p_dow integer, p_slot text, p_n integer)
+returns text
+language sql
+immutable
+set search_path = public
+as $$
+  select 'Ahora das ' || p_title || ' ' || public.es_weekday_plural(p_dow) || ' ' || public.es_at(p_slot) || ': '
+      || case when p_n = 0 then 'no tenía citas apartadas.'
+              when p_n = 1 then 'te pasaron 1 clase.'
+              else 'te pasaron ' || p_n::text || ' clases.' end;
+$$;
+
+-- R4.3: "📅 Se canceló Yoga del lunes 21 de diciembre a las 7:00 a.m. Hay 3 personas apartadas: …" (la hora ya termina en punto)
+create or replace function public.class_cancel_notice(p_title text, p_date date, p_slot text, p_n integer)
+returns text
+language sql
+immutable
+set search_path = public
+as $$
+  select '📅 Se canceló ' || p_title || ' del ' || public.es_date(p_date) || ' ' || public.es_at(p_slot) || ' '
+      || case when p_n = 0 then 'No hay nadie apartado.'
+              when p_n = 1 then 'Hay 1 persona apartada: entra al panel para decidir qué hacer con su clase.'
+              else 'Hay ' || p_n::text || ' personas apartadas: entra al panel para decidir qué hacer con sus clases.' end;
+$$;
+
+-- R4.5: "✅ Siempre sí hay Yoga el lunes 21 de diciembre a las 7:00 a.m."
+create or replace function public.class_restore_notice(p_title text, p_date date, p_slot text)
+returns text
+language sql
+immutable
+set search_path = public
+as $$
+  select '✅ Siempre sí hay ' || p_title || ' el ' || public.es_date(p_date) || ' ' || public.es_at(p_slot);
+$$;
+
+-- R6.10: cuántos avisos le quedan al negocio en los últimos 10 minutos (30 como máximo)
+create or replace function public.class_notices_left(p_business uuid)
+returns integer
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select 30 - count(*)::integer
+  from public.class_notices n
+  where n.business_id = p_business and n.created_at > now() - interval '10 minutes';
+$$;
+
+-- Revisa y anota un aviso en el tope. Se llama en los disparadores "before", con el candado class_times:<negocio>,
+-- así en una petición con muchas filas cada fila ve las anteriores y la 31 rechaza toda la petición.
+create or replace function public.class_take_notice(p_business uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if public.class_notices_left(p_business) <= 0 then
+    raise exception 'class_changes_limit';
+  end if;
+  delete from public.class_notices where business_id = p_business and created_at < now() - interval '1 day';
+  insert into public.class_notices (business_id) values (p_business);
+end;
+$$;
+
+-- 3) Permisos de edición (R3.2, R6.4): Dueño, Gerencia y Recepción del negocio, cualquier clase fija;
+-- el Maestro, solo si la clase fija y su servicio tienen su nombre. Las políticas la llaman con la sesión de quien edita.
+create or replace function public.can_edit_class(p_business uuid, p_service uuid, p_professional uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(
+    case
+      when public.my_admin_role(p_business) in ('owner', 'manager', 'reception') then true
+      when public.my_admin_role(p_business) = 'teacher' then
+        p_professional = public.my_professional(p_business)
+        and exists (
+          select 1 from public.services s
+          where s.id = p_service and s.business_id = p_business and s.professional_id = public.my_professional(p_business)
+        )
+      else false
+    end,
+    false
+  );
+$$;
+
+-- 4) Reglas al capturar y cambiar una clase fija (R1.2 a R1.8, R6.5, R6.7, R6.10)
+create or replace function public.class_times_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_biz public.businesses%rowtype;
+  v_svc public.services%rowtype;
+  v_pro public.professionals%rowtype;
+  v_ok boolean;
+  v_loc uuid;
+  v_other record;
+begin
+  perform pg_advisory_xact_lock(hashtext('class_times:' || new.business_id::text));
+
+  -- Hora o día con mal formato: los rechaza el "check" de la tabla
+  if new.time_slot is null or new.time_slot !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+     or new.weekday is null or new.weekday not between 0 and 6 then
+    return new;
+  end if;
+
+  if tg_op = 'UPDATE' and (new.business_id <> old.business_id or new.service_id <> old.service_id) then
+    raise exception 'invalid_class';
+  end if;
+
+  select * into v_biz from public.businesses b where b.id = new.business_id;
+  select * into v_svc from public.services s where s.id = new.service_id and s.business_id = new.business_id;
+  select * into v_pro from public.professionals p where p.id = new.professional_id and p.business_id = new.business_id;
+  if v_biz.id is null or v_svc.id is null or v_pro.id is null
+     or v_biz.category is distinct from 'estudio' or v_biz.plan is distinct from 'completa' then
+    raise exception 'invalid_class';
+  end if;
+
+  if v_svc.capacity is null then
+    raise exception 'class_needs_capacity';
+  end if;
+
+  if tg_op = 'UPDATE' and new.professional_id <> old.professional_id
+     and (new.weekday <> old.weekday or new.time_slot <> old.time_slot) then
+    raise exception 'one_change_at_a_time';
+  end if;
+
+  if exists (
+    select 1 from public.class_times c
+    where c.service_id = new.service_id and c.weekday = new.weekday and c.time_slot = new.time_slot and c.id <> new.id
+  ) then
+    raise exception 'class_duplicate';
+  end if;
+
+  select l.ok, l.location_id into v_ok, v_loc from public.class_location(new.business_id, v_svc.location_id) l;
+  if not v_ok then
+    raise exception 'class_needs_location';
+  end if;
+
+  if not v_pro.active or not (v_pro.location_id is null or v_pro.location_id is not distinct from v_loc) then
+    raise exception 'teacher_not_available';
+  end if;
+
+  if public.class_slot_minutes(new.time_slot) + v_svc.duration_minutes > 1440 then
+    raise exception 'class_after_midnight';
+  end if;
+
+  select c.time_slot, s.title, p.name into v_other
+  from public.class_times c
+  join public.services s on s.id = c.service_id
+  join public.professionals p on p.id = c.professional_id
+  where c.business_id = new.business_id
+    and c.professional_id = new.professional_id
+    and c.weekday = new.weekday
+    and c.id <> new.id
+    and public.class_slot_minutes(c.time_slot) < public.class_slot_minutes(new.time_slot) + v_svc.duration_minutes
+    and public.class_slot_minutes(c.time_slot) + s.duration_minutes > public.class_slot_minutes(new.time_slot)
+  order by c.time_slot
+  limit 1;
+  if found then
+    raise exception '%', 'class_overlap: ' || v_other.name || ' ya tiene ' || v_other.title || ' ' || public.es_at(v_other.time_slot) || ' ese día.';
+  end if;
+
+  if tg_op = 'INSERT' and (select count(*) from public.class_times c where c.business_id = new.business_id) >= 300 then
+    raise exception 'too_many_classes';
+  end if;
+
+  -- Cambio de maestro: manda un aviso (R2.1), así que cuenta en el tope (R6.10)
+  if tg_op = 'UPDATE' and new.professional_id <> old.professional_id then
+    perform public.class_take_notice(new.business_id);
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists class_times_guard on public.class_times;
+create trigger class_times_guard
+  before insert or update of business_id, service_id, professional_id, weekday, time_slot on public.class_times
+  for each row execute function public.class_times_guard();
+
+-- Mientras una clase tenga clases fijas, "Lugares por clase" no puede quedar vacío (R1.2)
+create or replace function public.services_keep_class_capacity()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.capacity is null and old.capacity is not null then
+    perform pg_advisory_xact_lock(hashtext('class_times:' || new.business_id::text));
+    if exists (select 1 from public.class_times c where c.service_id = new.id) then
+      raise exception 'class_keeps_capacity';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists services_keep_class_capacity on public.services;
+create trigger services_keep_class_capacity
+  before update of capacity on public.services
+  for each row execute function public.services_keep_class_capacity();
+
+-- Después de cambiar una clase fija:
+--  - nuevo maestro: le pasan las citas próximas de esa clase fija y se le avisa por Telegram (R2.1);
+--  - nuevo día: se quitan sus fechas canceladas próximas, que ya no caen en su día (R2.5);
+--  - solo nueva hora: las fechas canceladas siguen canceladas (R2.8).
+-- Ningún disparador de bookings corre al cambiar professional_id (el único "before update" es el de status).
+create or replace function public.class_times_after_change()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_n integer;
+  v_title text;
+begin
+  if new.professional_id <> old.professional_id then
+    update public.bookings b
+    set professional_id = new.professional_id
+    where b.business_id = new.business_id
+      and b.services @> jsonb_build_array(jsonb_build_object('id', new.service_id))
+      and extract(dow from b.booking_date)::integer = old.weekday
+      and b.time_slot = old.time_slot
+      and public.class_is_upcoming(b.booking_date, b.time_slot);
+    get diagnostics v_n = row_count;
+    select s.title into v_title from public.services s where s.id = new.service_id;
+    perform public.send_telegram(
+      new.business_id,
+      public.class_teacher_change_notice(coalesce(v_title, ''), new.weekday, new.time_slot, v_n),
+      array[new.professional_id],
+      true
+    );
+  end if;
+
+  if new.weekday <> old.weekday then
+    delete from public.class_cancellations x
+    where x.class_time_id = new.id
+      and public.class_is_upcoming(x.class_date, old.time_slot);
+  end if;
+
+  return null;
+end;
+$$;
+
+drop trigger if exists class_times_after_change on public.class_times;
+create trigger class_times_after_change
+  after update of professional_id, weekday on public.class_times
+  for each row execute function public.class_times_after_change();
+
+-- 5) Cancelar una fecha (R4.1, R4.2, R4.7, R6.7, R6.10). Primero la fila de la clase fija y luego el candado,
+-- el mismo orden que un cambio de maestro, así no se bloquean entre sí.
+create or replace function public.class_cancellations_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_ct public.class_times%rowtype;
+begin
+  select * into v_ct from public.class_times c where c.id = new.class_time_id for update;
+  if not found or v_ct.business_id <> new.business_id then
+    raise exception 'invalid_class';
+  end if;
+
+  perform pg_advisory_xact_lock(hashtext('class_times:' || new.business_id::text));
+
+  if exists (
+    select 1 from public.class_cancellations x
+    where x.class_time_id = new.class_time_id and x.class_date = new.class_date
+  ) then
+    raise exception 'class_already_cancelled';
+  end if;
+
+  if new.class_date is null or not public.class_is_upcoming(new.class_date, v_ct.time_slot)
+     or extract(dow from new.class_date)::integer <> v_ct.weekday then
+    raise exception 'invalid_cancel_date';
+  end if;
+
+  if (
+    select count(*)
+    from public.class_cancellations x
+    join public.class_times c on c.id = x.class_time_id
+    where x.business_id = new.business_id and public.class_is_upcoming(x.class_date, c.time_slot)
+  ) >= 500 then
+    raise exception 'too_many_cancellations';
+  end if;
+
+  perform public.class_take_notice(new.business_id);
+  return new;
+end;
+$$;
+
+drop trigger if exists class_cancellations_guard on public.class_cancellations;
+create trigger class_cancellations_guard
+  before insert on public.class_cancellations
+  for each row execute function public.class_cancellations_guard();
+
+-- Aviso de la cancelación a todo el negocio y al maestro, solo con el número de citas (R4.3)
+create or replace function public.class_cancellations_after_insert()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_ct public.class_times%rowtype;
+  v_title text;
+  v_n integer;
+begin
+  select * into v_ct from public.class_times c where c.id = new.class_time_id;
+  select s.title into v_title from public.services s where s.id = v_ct.service_id;
+  select count(*) into v_n
+  from public.bookings b
+  where b.business_id = new.business_id
+    and b.services @> jsonb_build_array(jsonb_build_object('id', v_ct.service_id))
+    and b.booking_date = new.class_date
+    and b.time_slot = v_ct.time_slot;
+  perform public.send_telegram(
+    new.business_id,
+    public.class_cancel_notice(coalesce(v_title, ''), new.class_date, v_ct.time_slot, v_n),
+    array[v_ct.professional_id],
+    false
+  );
+  return null;
+end;
+$$;
+
+drop trigger if exists class_cancellations_after_insert on public.class_cancellations;
+create trigger class_cancellations_after_insert
+  after insert on public.class_cancellations
+  for each row execute function public.class_cancellations_after_insert();
+
+-- Reactivar a mano (R4.8, R6.10). Solo cuando lo hace una persona (pg_trigger_depth() = 1): no bloquea los borrados
+-- en cascada ni el de un cambio de día (R2.5).
+create or replace function public.class_cancellations_before_delete()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_ct public.class_times%rowtype;
+begin
+  if pg_trigger_depth() > 1 then
+    return old;
+  end if;
+
+  select * into v_ct from public.class_times c where c.id = old.class_time_id for update;
+  perform pg_advisory_xact_lock(hashtext('class_times:' || old.business_id::text));
+
+  if v_ct.id is not null and not public.class_is_upcoming(old.class_date, v_ct.time_slot) then
+    raise exception 'invalid_restore_date';
+  end if;
+
+  perform public.class_take_notice(old.business_id);
+  return old;
+end;
+$$;
+
+drop trigger if exists class_cancellations_before_delete on public.class_cancellations;
+create trigger class_cancellations_before_delete
+  before delete on public.class_cancellations
+  for each row execute function public.class_cancellations_before_delete();
+
+-- "Siempre sí hay clase" (R4.5): solo al reactivar a mano una fecha próxima de una clase fija que sigue en ese día.
+-- No sale al cambiar el día, al quitar la clase fija ni al borrar el servicio.
+create or replace function public.class_cancellations_after_delete()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_ct public.class_times%rowtype;
+  v_title text;
+begin
+  if pg_trigger_depth() > 1 then
+    return null;
+  end if;
+  select * into v_ct from public.class_times c where c.id = old.class_time_id;
+  if v_ct.id is null
+     or extract(dow from old.class_date)::integer <> v_ct.weekday
+     or not public.class_is_upcoming(old.class_date, v_ct.time_slot) then
+    return null;
+  end if;
+  select s.title into v_title from public.services s where s.id = v_ct.service_id;
+  perform public.send_telegram(
+    old.business_id,
+    public.class_restore_notice(coalesce(v_title, ''), old.class_date, v_ct.time_slot),
+    array[v_ct.professional_id],
+    false
+  );
+  return null;
+end;
+$$;
+
+drop trigger if exists class_cancellations_after_delete on public.class_cancellations;
+create trigger class_cancellations_after_delete
+  after delete on public.class_cancellations
+  for each row execute function public.class_cancellations_after_delete();
+
+-- 6) Funciones sin permiso para nadie (solo las usan los disparadores y create_booking); can_edit_class la llaman las políticas
+revoke all on function public.class_slot_minutes(text) from public, anon, authenticated;
+revoke all on function public.class_is_upcoming(date, text) from public, anon, authenticated;
+revoke all on function public.class_location(uuid, uuid) from public, anon, authenticated;
+revoke all on function public.es_time(text) from public, anon, authenticated;
+revoke all on function public.es_at(text) from public, anon, authenticated;
+revoke all on function public.es_weekday_plural(integer) from public, anon, authenticated;
+revoke all on function public.es_date(date) from public, anon, authenticated;
+revoke all on function public.class_teacher_change_notice(text, integer, text, integer) from public, anon, authenticated;
+revoke all on function public.class_cancel_notice(text, date, text, integer) from public, anon, authenticated;
+revoke all on function public.class_restore_notice(text, date, text) from public, anon, authenticated;
+revoke all on function public.class_notices_left(uuid) from public, anon, authenticated;
+revoke all on function public.class_take_notice(uuid) from public, anon, authenticated;
+revoke all on function public.class_times_guard() from public, anon, authenticated;
+revoke all on function public.services_keep_class_capacity() from public, anon, authenticated;
+revoke all on function public.class_times_after_change() from public, anon, authenticated;
+revoke all on function public.class_cancellations_guard() from public, anon, authenticated;
+revoke all on function public.class_cancellations_after_insert() from public, anon, authenticated;
+revoke all on function public.class_cancellations_before_delete() from public, anon, authenticated;
+revoke all on function public.class_cancellations_after_delete() from public, anon, authenticated;
+revoke all on function public.can_edit_class(uuid, uuid, uuid) from public, anon, authenticated;
+grant execute on function public.can_edit_class(uuid, uuid, uuid) to authenticated;
+
+-- 7) Quién ve y quién cambia (R6.4). Las clases fijas y sus fechas canceladas son públicas, como los servicios.
+revoke all on public.class_times, public.class_cancellations, public.class_notices from anon, authenticated;
+grant select on public.class_times, public.class_cancellations to anon, authenticated;
+grant insert, delete on public.class_times, public.class_cancellations to authenticated;
+grant update (weekday, time_slot, professional_id) on public.class_times to authenticated;
+
+drop policy if exists class_times_read on public.class_times;
+create policy class_times_read on public.class_times for select to anon, authenticated using (true);
+drop policy if exists class_times_insert on public.class_times;
+create policy class_times_insert on public.class_times for insert to authenticated
+  with check (public.can_edit_class(business_id, service_id, professional_id));
+drop policy if exists class_times_update on public.class_times;
+create policy class_times_update on public.class_times for update to authenticated
+  using (public.can_edit_class(business_id, service_id, professional_id))
+  with check (public.can_edit_class(business_id, service_id, professional_id));
+drop policy if exists class_times_delete on public.class_times;
+create policy class_times_delete on public.class_times for delete to authenticated
+  using (public.can_edit_class(business_id, service_id, professional_id));
+
+drop policy if exists class_cancellations_read on public.class_cancellations;
+create policy class_cancellations_read on public.class_cancellations for select to anon, authenticated using (true);
+drop policy if exists class_cancellations_insert on public.class_cancellations;
+create policy class_cancellations_insert on public.class_cancellations for insert to authenticated
+  with check (exists (
+    select 1 from public.class_times c
+    where c.id = class_time_id and c.business_id = class_cancellations.business_id
+      and public.can_edit_class(c.business_id, c.service_id, c.professional_id)
+  ));
+drop policy if exists class_cancellations_delete on public.class_cancellations;
+create policy class_cancellations_delete on public.class_cancellations for delete to authenticated
+  using (exists (
+    select 1 from public.class_times c
+    where c.id = class_time_id and c.business_id = class_cancellations.business_id
+      and public.can_edit_class(c.business_id, c.service_id, c.professional_id)
+  ));
+-- class_notices: RLS sin políticas ni permisos (solo la usan las funciones)
+
+-- 8) create_booking: una clase con clases fijas solo se aparta a sus horas, con su maestro y su cupo (R5, R6.1 a R6.3, R6.8).
+-- Parche con anclas que se cuentan, en el estilo de las secciones 20 y 21. Cada salto se escribe
+-- "if not v_clase_fija then -- 22: salto" … "end if; -- 22: fin del salto". Ningún salto queda abierto a través del bloque
+-- del celular: los de horarios se cierran antes de él y el del ciclo "Cupo por clase" se abre después.
+do $p22$
+declare
+  v_def text;
+  v_new text;
+  v_anon_before boolean;
+  v_auth_before boolean;
+  v_phone_start constant text := '  -- Límite de citas próximas por celular';
+  v_phone_end constant text := 'raise exception ''too_many_bookings''';
+  v_phone_old text;
+  v_phone_new text;
+  v_pos integer;
+  v_open integer;
+  v_close integer;
+  v_a_declare constant text := $t$  v_svc record;
+begin
+$t$;
+  v_a_pro constant text := $t$  -- Profesional: si el negocio tiene profesionales en esta sucursal hay que elegir uno (de esa sucursal o de todas)
+$t$;
+  v_a_rule20 constant text := $t$  -- La clase tiene un maestro fijo: la cita tiene que ser con él
+$t$;
+  v_a_start constant text := $t$  v_start := split_part(p_time_slot, ':', 1)::integer * 60 + split_part(p_time_slot, ':', 2)::integer;
+  v_end := v_start + v_duration;
+$t$;
+  v_a_work constant text := $t$  if v_work_start is not null and v_work_end is not null then
+$t$;
+  v_a_cupo constant text := $t$  -- Cupo por clase: cada servicio con "lugares" cuenta solo las citas de ese mismo servicio
+$t$;
+  v_a_loop_end constant text := $t$  end loop;
+$t$;
+  v_declare constant text := $t$  v_svc record;
+  -- 22: clase con horario fijo
+  v_clase_fija boolean := false;
+  v_ct public.class_times%rowtype;
+  v_ct_service uuid;
+  v_ct_ok boolean;
+  v_ct_location uuid;
+  v_ct_capacity integer;
+  v_ct_taken integer;
+begin
+$t$;
+  v_step constant text := $t$  -- 22: clase con horario fijo. Si el servicio elegido tiene clases fijas, solo se aparta a sus horas y con su maestro.
+  -- Va antes de las revisiones de profesional, porque la página manda p_professional vacío en clases fijas.
+  if exists (
+    select 1 from public.class_times ct0
+    where ct0.business_id = p_business and ct0.service_id = any(p_service_ids)
+  ) then
+    -- Una clase con horario fijo se aparta sola, sin otros servicios
+    if (select count(distinct x) from unnest(p_service_ids) as x) <> 1 then
+      raise exception 'class_alone';
+    end if;
+    v_ct_service := p_service_ids[1];
+
+    -- Primer paso: bloquear la fila de la clase fija (un cambio de maestro o una cancelación al mismo tiempo espera, o esta cita espera)
+    select ct.* into v_ct
+    from public.class_times ct
+    where ct.business_id = p_business
+      and ct.service_id = v_ct_service
+      and ct.weekday = extract(dow from p_date)::integer
+      and ct.time_slot = p_time_slot
+    for share;
+    if not found then
+      raise exception 'not_a_class_time';
+    end if;
+
+    -- Segundo paso, en otra consulta (ve lo que se guardó mientras esperaba): lugares, sucursal efectiva, fecha cancelada y maestro activo
+    select l.ok, l.location_id, s.capacity into v_ct_ok, v_ct_location, v_ct_capacity
+    from public.services s
+    cross join lateral public.class_location(p_business, s.location_id) l
+    where s.id = v_ct.service_id and s.business_id = p_business;
+    if not coalesce(v_ct_ok, false)
+       or v_ct_capacity is null
+       or v_location is distinct from v_ct_location
+       or exists (
+         select 1 from public.class_cancellations x
+         where x.class_time_id = v_ct.id and x.class_date = p_date
+       )
+       or not exists (
+         select 1 from public.professionals t
+         where t.id = v_ct.professional_id and t.business_id = p_business and t.active
+           and (t.location_id is null or t.location_id is not distinct from v_ct_location)
+       ) then
+      raise exception 'not_a_class_time';
+    end if;
+
+    -- Una clase fija de hoy cuya hora ya llegó no se aparta (R5.12)
+    if not public.class_is_upcoming(p_date, p_time_slot) then
+      raise exception 'past_time';
+    end if;
+
+    -- La cita es con el maestro de la clase fija, sin importar el que traiga el pedido (R6.3)
+    p_professional := v_ct.professional_id;
+    v_clase_fija := true;
+  end if;
+
+$t$;
+  v_open_rule20 constant text := $t$  if not v_clase_fija then -- 22: salto
+$t$;
+  v_close_before_start constant text := $t$  end if; -- 22: fin del salto
+
+$t$;
+  v_open_work constant text := $t$  if not v_clase_fija then -- 22: salto
+$t$;
+  v_close_before_phone constant text := $t$
+  -- 22: una cita libre con maestro no se cruza con una clase fija de ese maestro esa fecha, salvo que esté cancelada (R5.7)
+  if v_pro.id is not null and exists (
+    select 1
+    from public.class_times ct
+    join public.services cs on cs.id = ct.service_id
+    where ct.business_id = p_business
+      and ct.professional_id = v_pro.id
+      and ct.weekday = extract(dow from p_date)::integer
+      and public.class_slot_minutes(ct.time_slot) < v_end
+      and public.class_slot_minutes(ct.time_slot) + cs.duration_minutes > v_start
+      and not exists (
+        select 1 from public.class_cancellations x
+        where x.class_time_id = ct.id and x.class_date = p_date
+      )
+  ) then
+    raise exception 'slot_taken';
+  end if;
+  end if; -- 22: fin del salto
+
+$t$;
+  v_open_cupo constant text := $t$  if not v_clase_fija then -- 22: salto
+$t$;
+  v_close_cupo constant text := $t$  end if; -- 22: fin del salto
+
+  -- 22: cupo de la clase fija (R5.2): todas las citas del negocio con esa clase, esa fecha y esa hora, sin importar el maestro
+  -- ni la sucursal. Un candado por clase, fecha y hora, siempre después de "bookings:" y "pro:".
+  if v_clase_fija then
+    perform pg_advisory_xact_lock(hashtext('class:' || v_ct_service::text || ':' || p_date::text || ':' || p_time_slot));
+    select count(*) into v_ct_taken
+    from public.bookings b
+    where b.business_id = p_business
+      and b.booking_date = p_date
+      and b.time_slot = p_time_slot
+      and b.services @> jsonb_build_array(jsonb_build_object('id', v_ct_service));
+    if v_ct_taken >= v_ct_capacity then
+      raise exception 'slot_taken';
+    end if;
+  end if;
+$t$;
+begin
+  v_def := pg_get_functiondef('public.create_booking(uuid,text,text,uuid[],date,text,uuid,boolean,uuid)'::regprocedure);
+
+  -- Si ya se aplicó, no se repite
+  if position('-- 22: clase con horario fijo' in v_def) > 0 then
+    return;
+  end if;
+
+  -- Cada ancla tiene que estar exactamente una vez
+  if (length(v_def) - length(replace(v_def, v_a_declare, ''))) / length(v_a_declare) <> 1
+     or (length(v_def) - length(replace(v_def, v_a_pro, ''))) / length(v_a_pro) <> 1
+     or (length(v_def) - length(replace(v_def, v_a_rule20, ''))) / length(v_a_rule20) <> 1
+     or (length(v_def) - length(replace(v_def, v_a_start, ''))) / length(v_a_start) <> 1
+     or (length(v_def) - length(replace(v_def, v_a_work, ''))) / length(v_a_work) <> 1
+     or (length(v_def) - length(replace(v_def, v_phone_start, ''))) / length(v_phone_start) <> 1
+     or (length(v_def) - length(replace(v_def, v_phone_end, ''))) / length(v_phone_end) <> 1
+     or (length(v_def) - length(replace(v_def, v_a_cupo, ''))) / length(v_a_cupo) <> 1
+     or (length(v_def) - length(replace(v_def, v_a_loop_end, ''))) / length(v_a_loop_end) <> 1 then
+    raise exception 'create_booking cambió: revisar el parche de la sección 22';
+  end if;
+
+  v_anon_before := has_function_privilege('anon', 'public.create_booking(uuid,text,text,uuid[],date,text,uuid,boolean,uuid)', 'execute');
+  v_auth_before := has_function_privilege('authenticated', 'public.create_booking(uuid,text,text,uuid[],date,text,uuid,boolean,uuid)', 'execute');
+
+  -- El bloque del celular, tal como está hoy
+  v_pos := position(v_phone_start in v_def);
+  v_phone_old := substr(v_def, v_pos, position(v_phone_end in v_def) - v_pos + length(v_phone_end));
+
+  v_new := replace(v_def, v_a_declare, v_declare);
+  v_new := replace(v_new, v_a_pro, v_step || v_a_pro);
+  v_new := replace(v_new, v_a_rule20, v_open_rule20 || v_a_rule20);
+  v_new := replace(v_new, v_a_start, v_close_before_start || v_a_start);
+  v_new := replace(v_new, v_a_work, v_open_work || v_a_work);
+  v_new := replace(v_new, v_phone_start, v_close_before_phone || v_phone_start);
+  v_new := replace(v_new, v_a_cupo, v_open_cupo || v_a_cupo);
+  v_new := replace(v_new, v_a_loop_end, v_a_loop_end || v_close_cupo);
+  execute v_new;
+
+  -- Comprobación: lo que ya hacía sigue ahí (R6.8)
+  v_def := pg_get_functiondef('public.create_booking(uuid,text,text,uuid[],date,text,uuid,boolean,uuid)'::regprocedure);
+  if position('rate_limited' in v_def) = 0
+     or position('slot_taken' in v_def) = 0
+     or position('''whatsapp'', s.whatsapp' in v_def) = 0
+     or position('''professionalId'', s.professional_id' in v_def) = 0
+     or position(v_a_rule20 in v_def) = 0
+     or position('invalid_professional' in v_def) = 0
+     or position('-- 22: clase con horario fijo' in v_def) = 0
+     or position('not_a_class_time' in v_def) = 0 then
+    raise exception 'create_booking cambió: revisar el parche de la sección 22 (falta algo)';
+  end if;
+
+  -- El bloque del celular está una sola vez y es idéntico al de antes
+  if (length(v_def) - length(replace(v_def, v_phone_start, ''))) / length(v_phone_start) <> 1 then
+    raise exception 'create_booking cambió: revisar el parche de la sección 22 (bloque del celular)';
+  end if;
+  v_pos := position(v_phone_start in v_def);
+  v_phone_new := substr(v_def, v_pos, position(v_phone_end in v_def) - v_pos + length(v_phone_end));
+  if v_phone_new is distinct from v_phone_old then
+    raise exception 'create_booking cambió: revisar el parche de la sección 22 (bloque del celular distinto)';
+  end if;
+
+  -- Tantos saltos abiertos como cerrados, y ninguno abierto a través del bloque del celular
+  v_open := (length(v_def) - length(replace(v_def, '-- 22: salto', ''))) / length('-- 22: salto');
+  v_close := (length(v_def) - length(replace(v_def, '-- 22: fin del salto', ''))) / length('-- 22: fin del salto');
+  if v_open <> 3 or v_close <> 3 then
+    raise exception 'create_booking cambió: revisar el parche de la sección 22 (saltos)';
+  end if;
+  if (length(substr(v_def, 1, v_pos)) - length(replace(substr(v_def, 1, v_pos), '-- 22: salto', ''))) / length('-- 22: salto')
+     <> (length(substr(v_def, 1, v_pos)) - length(replace(substr(v_def, 1, v_pos), '-- 22: fin del salto', ''))) / length('-- 22: fin del salto')
+     or position('-- 22: salto' in v_phone_new) > 0
+     or position('-- 22: fin del salto' in v_phone_new) > 0 then
+    raise exception 'create_booking cambió: revisar el parche de la sección 22 (salto abierto en el bloque del celular)';
+  end if;
+
+  -- El ciclo "Cupo por clase" va dentro de un salto, y el conteo de la clase fija después de los candados bookings: y class:
+  if not (position(v_open_cupo || v_a_cupo in v_def) > position(v_phone_end in v_def))
+     or not (position('hashtext(''class:''' in v_def) > position('hashtext(''bookings:''' in v_def))
+     or not (position('select count(*) into v_ct_taken' in v_def) > position('hashtext(''class:''' in v_def)) then
+    raise exception 'create_booking cambió: revisar el parche de la sección 22 (orden del cupo)';
+  end if;
+
+  -- El "for share" de class_times filtra por negocio
+  if position(E'where ct.business_id = p_business\n      and ct.service_id = v_ct_service' in v_def) = 0 then
+    raise exception 'create_booking cambió: revisar el parche de la sección 22 (for share)';
+  end if;
+
+  -- Los permisos no cambian (hoy, falso para anon y authenticated en esta base)
+  if has_function_privilege('anon', 'public.create_booking(uuid,text,text,uuid[],date,text,uuid,boolean,uuid)', 'execute') <> v_anon_before
+     or has_function_privilege('authenticated', 'public.create_booking(uuid,text,text,uuid[],date,text,uuid,boolean,uuid)', 'execute') <> v_auth_before then
+    raise exception 'create_booking cambió: revisar el parche de la sección 22 (permisos)';
+  end if;
+end;
+$p22$;
+
+-- 9) Reagendar: la cita nueva toma el maestro que le dio create_booking (en una clase fija, el de la clase fija),
+-- y el aviso de Telegram nombra y avisa al maestro nuevo (R5.9). No cambia lo que regresan.
+do $p22$
+declare
+  v_def text;
+  v_new text;
+  v_a_update constant text := $t$      waiver_accepted_at = v_old.waiver_accepted_at
+  where id = v_new;
+$t$;
+  v_read constant text := $t$      waiver_accepted_at = v_old.waiver_accepted_at
+  where id = v_new;
+
+  -- 22: el maestro de la cita nueva (en una clase fija, create_booking pone el de la clase fija)
+  select b.professional_id into v_pro from public.bookings b where b.id = v_new;
+$t$;
+begin
+  v_def := pg_get_functiondef('public.reschedule_booking_core(uuid,uuid,date,text,uuid,text)'::regprocedure);
+  if position('-- 22: el maestro de la cita nueva' in v_def) > 0 then
+    return;
+  end if;
+  if (length(v_def) - length(replace(v_def, v_a_update, ''))) / length(v_a_update) <> 1
+     or position('array[v_old.professional_id, v_pro]' in v_def) = 0 then
+    raise exception 'reschedule_booking_core cambió: revisar el parche de la sección 22';
+  end if;
+  v_new := replace(v_def, v_a_update, v_read);
+  execute v_new;
+  v_def := pg_get_functiondef('public.reschedule_booking_core(uuid,uuid,date,text,uuid,text)'::regprocedure);
+  if position('array[v_old.professional_id' in v_def) = 0 or position('-- 22: el maestro de la cita nueva' in v_def) = 0 then
+    raise exception 'reschedule_booking_core cambió: revisar el parche de la sección 22 (falta algo)';
+  end if;
+end;
+$p22$;
+
+do $p22$
+declare
+  v_def text;
+  v_new text;
+  v_a_declare constant text := $t$  v_name text;
+begin
+$t$;
+  v_declare constant text := $t$  v_name text;
+  v_nuevo uuid; -- 22: el maestro de la cita nueva
+begin
+$t$;
+  v_a_folio constant text := $t$  if v_old.folio is not null then
+    update public.bookings set folio = v_old.folio where id = v_new;
+  end if;
+$t$;
+  v_read constant text := $t$  if v_old.folio is not null then
+    update public.bookings set folio = v_old.folio where id = v_new;
+  end if;
+
+  -- 22: en una clase fija, create_booking pone el maestro de la clase fija
+  select b.professional_id into v_nuevo from public.bookings b where b.id = v_new;
+$t$;
+  v_a_line constant text := 'where pr.id = v_old.professional_id)';
+  v_a_array constant text := 'array[v_old.professional_id]';
+begin
+  v_def := pg_get_functiondef('public.reschedule_my_booking(uuid,uuid,text,date,text,boolean)'::regprocedure);
+  if position('-- 22: el maestro de la cita nueva' in v_def) > 0 then
+    return;
+  end if;
+  if (length(v_def) - length(replace(v_def, v_a_declare, ''))) / length(v_a_declare) <> 1
+     or (length(v_def) - length(replace(v_def, v_a_folio, ''))) / length(v_a_folio) <> 1
+     or (length(v_def) - length(replace(v_def, v_a_line, ''))) / length(v_a_line) <> 1
+     or (length(v_def) - length(replace(v_def, v_a_array, ''))) / length(v_a_array) <> 1 then
+    raise exception 'reschedule_my_booking cambió: revisar el parche de la sección 22';
+  end if;
+  v_new := replace(v_def, v_a_declare, v_declare);
+  v_new := replace(v_new, v_a_folio, v_read);
+  v_new := replace(v_new, v_a_line, 'where pr.id = v_nuevo)');
+  v_new := replace(v_new, v_a_array, 'array[v_old.professional_id, v_nuevo]');
+  execute v_new;
+  v_def := pg_get_functiondef('public.reschedule_my_booking(uuid,uuid,text,date,text,boolean)'::regprocedure);
+  if position('array[v_old.professional_id, v_nuevo]' in v_def) = 0 or position('where pr.id = v_nuevo)' in v_def) = 0 then
+    raise exception 'reschedule_my_booking cambió: revisar el parche de la sección 22 (falta algo)';
+  end if;
+end;
+$p22$;
+
+-- 10) Quitar un acceso con "borrar ficha": si la ficha tiene clases fijas, se quita el acceso y la ficha se queda (R6.9)
+do $p22$
+declare
+  v_def text;
+  v_new text;
+  v_a constant text := 'and not exists (select 1 from public.bookings b where b.professional_id = v_card) then';
+  v_b constant text := 'and not exists (select 1 from public.bookings b where b.professional_id = v_card)'
+    || E'\n     and not exists (select 1 from public.class_times ct where ct.professional_id = v_card) then -- 22: ficha con clases fijas';
+begin
+  v_def := pg_get_functiondef('public.remove_business_admin(uuid,text,boolean)'::regprocedure);
+  if position('-- 22: ficha con clases fijas' in v_def) > 0 then
+    return;
+  end if;
+  if (length(v_def) - length(replace(v_def, v_a, ''))) / length(v_a) <> 1 then
+    raise exception 'remove_business_admin cambió: revisar el parche de la sección 22';
+  end if;
+  v_new := replace(v_def, v_a, v_b);
+  execute v_new;
+end;
+$p22$;
+
+-- 22-clases-fijas: fin

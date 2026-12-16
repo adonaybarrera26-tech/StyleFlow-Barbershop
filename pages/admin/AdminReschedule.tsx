@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { CalendarDays, CheckCircle2, MessageCircle, X } from 'lucide-react';
-import { Booking, BusinessLocation, BusinessSettings, Professional, Service } from '../../types';
-import { adminRescheduleBooking } from '../../services/dataService';
+import { Booking, BusinessLocation, BusinessSettings, ClassCancellation, ClassTime, Professional, Service } from '../../types';
+import { activeLocationIds, classErrorMessage, classLocationOf, classSlotsFor, hasFixedTimes, mexicoNow, teacherBusyWithClass } from '../../services/classes';
+import { adminRescheduleBooking, getBookingProfessional } from '../../services/dataService';
 import { effectiveSchedule, freeSpotsForServices, generateTimeSlots, toMinutes } from '../../services/slots';
 import { buildCustomerWhatsAppLink, formatTime, getDateParts } from '../../services/format';
 import { buildBusinessRescheduleMessage } from '../../services/ticket';
@@ -17,6 +18,8 @@ interface Props {
   locations: BusinessLocation[];
   professionals: Professional[];
   services: Service[]; // los servicios de hoy, para saber los lugares de cada clase
+  classTimes?: ClassTime[]; // clases con horario fijo del negocio
+  classCancellations?: ClassCancellation[];
   businessId: string;
   businessName: string;
   siteUrl: string;
@@ -51,7 +54,8 @@ const errorText = (code: string): string => {
 };
 
 const AdminReschedule: React.FC<Props> = ({
-  booking, bookings, settings, locations, professionals, services, businessId, businessName, siteUrl, onClose, onDone, onError
+  booking, bookings, settings, locations, professionals, services, classTimes = [], classCancellations = [],
+  businessId, businessName, siteUrl, onClose, onDone, onError
 }) => {
   const todayKey = dayKey(new Date());
   // Los servicios de la cita con los lugares que tiene hoy cada uno (la cita guarda una copia sin ellos)
@@ -81,11 +85,36 @@ const AdminReschedule: React.FC<Props> = ({
   const [formError, setFormError] = useState('');
   const [done, setDone] = useState<Booking | null>(null);
 
-  const selectedPro = hasPros ? visiblePros.find(p => p.id === proId) ?? null : null;
+  // Clase con horario fijo: no se elige con quién; cada hora trae el maestro de la clase fija (R5.3, R5.9)
+  const fixedClass = booking.selectedServices.length === 1
+    ? services.find(x => x.id === booking.selectedServices[0].id && hasFixedTimes(x.id, classTimes)) ?? null
+    : null;
+
+  const selectedPro = hasPros && !fixedClass ? visiblePros.find(p => p.id === proId) ?? null : null;
   const schedule = effectiveSchedule(location, settings, selectedPro);
+
+  // Horas de la clase fija ese día, con lugares (todas las citas de esa clase a esa hora, R5.2),
+  // sin las de hoy que ya llegaron (R5.12) ni las de una clase sin sucursal o de otra sucursal (R1.4)
+  const fixedSlots = ((): { time: string; professionalId: string }[] => {
+    if (!fixedClass) return [];
+    const now = mexicoNow(new Date());
+    const capacity = fixedClass.capacity ?? 1;
+    return classSlotsFor(
+      fixedClass.id, dateKey, classTimes, classCancellations, visiblePros.map(p => p.id),
+      now.todayKey, now.nowMinutes, classLocationOf(fixedClass, activeLocationIds(locations)), booking.locationId ?? null
+    )
+      .filter(c => !(dateKey === dayKey(new Date(booking.date)) && c.timeSlot === booking.timeSlot))
+      .filter(c => capacity - bookings.filter(b =>
+        b.id !== booking.id && dayKey(new Date(b.date)) === dateKey && b.timeSlot === c.timeSlot &&
+        (b.serviceIds ?? b.selectedServices.map(x => x.id)).includes(fixedClass.id)
+      ).length > 0)
+      .map(c => ({ time: c.timeSlot, professionalId: c.professionalId }));
+  })();
+  const fixedProOf = (t: string) => fixedSlots.find(x => x.time === t)?.professionalId ?? null;
 
   // Horarios libres del día elegido para ese profesional (o para la sucursal si no hay profesionales)
   const { slots, dayOff } = ((): { slots: string[]; dayOff: boolean } => {
+    if (fixedClass) return { slots: fixedSlots.map(x => x.time), dayOff: false };
     if (hasPros && !selectedPro) return { slots: [], dayOff: false };
     const day = fromKey(dateKey);
     if (schedule.offDays.includes(day.getDay())) return { slots: [], dayOff: true };
@@ -107,7 +136,9 @@ const AdminReschedule: React.FC<Props> = ({
     const free = generateTimeSlots(schedule).filter(t =>
       freeSpotsForServices(toMinutes(t), needed, schedule, bookingServices, dayBookings, schedule.slotInterval) > 0 &&
       !(dateKey === todayKey && toMinutes(t) <= nowMinutes) &&
-      !sameAsNow(t)
+      !sameAsNow(t) &&
+      // Una cita libre no se cruza con una clase fija de su maestro (R5.7)
+      !(selectedPro && teacherBusyWithClass(selectedPro.id, dateKey, t, booking.totalDuration || 0, classTimes, services, classCancellations))
     );
     return { slots: free, dayOff: false };
   })();
@@ -134,14 +165,25 @@ const AdminReschedule: React.FC<Props> = ({
         booking.id,
         fromKey(dateKey),
         time,
-        selectedPro && selectedPro.id !== booking.professionalId ? selectedPro.id : null
+        // En una clase fija el servidor pone el maestro de la clase fija
+        fixedClass ? null : selectedPro && selectedPro.id !== booking.professionalId ? selectedPro.id : null
       );
+      // En una clase fija la cita nueva es con el maestro que puso el servidor: se lee de la cita guardada (R5.9)
+      let savedProId = fixedClass ? fixedProOf(time) : selectedPro?.id ?? booking.professionalId ?? null;
+      if (fixedClass) {
+        try {
+          const saved = await getBookingProfessional(businessId, newId);
+          if (saved !== undefined) savedProId = saved;
+        } catch (readError) {
+          console.error('No se pudo leer el maestro de la cita', readError);
+        }
+      }
       setDone({
         ...booking,
         id: newId,
         date: `${dateKey}T12:00:00`,
         timeSlot: time,
-        professionalId: selectedPro?.id ?? booking.professionalId ?? null,
+        professionalId: savedProId,
         status: 'pending',
         remindedAt: null,
         reviewRequestedAt: null
@@ -153,7 +195,15 @@ const AdminReschedule: React.FC<Props> = ({
         onError(e, 'Tu sesión venció. Vuelve a entrar.');
         return;
       }
-      setFormError(errorText(code));
+      if (fixedClass && (code === 'not_a_class_time' || code === 'past_time')) {
+        // Esa hora ya no es clase fija: se recargan las clases fijas y se elige otra hora (R5.10)
+        setTime('');
+        setFormError(classErrorMessage(code));
+        onDone();
+        return;
+      }
+      // Un cambio de la clase al mismo tiempo (deadlock) también se dice claro
+      setFormError((fixedClass && classErrorMessage(code)) || errorText(code));
       // Si el horario se ocupó mientras tanto, se recargan las citas para que ya no aparezca
       if (code === 'slot_taken') onDone();
     } finally {
@@ -255,7 +305,7 @@ const AdminReschedule: React.FC<Props> = ({
               />
             </div>
 
-            {hasPros && (
+            {hasPros && !fixedClass && (
               <div>
                 <label htmlFor="reagendar-con" className="block text-slate-400 text-sm mb-2">Con quién</label>
                 <select
@@ -274,12 +324,14 @@ const AdminReschedule: React.FC<Props> = ({
 
             <div>
               <p className="text-slate-400 text-sm mb-2">Nueva hora</p>
-              {hasPros && !selectedPro ? (
+              {hasPros && !fixedClass && !selectedPro ? (
                 <p className="text-slate-500 text-sm">Primero elige con quién.</p>
-              ) : dayOff ? (
+              ) : !fixedClass && dayOff ? (
                 <p className="text-slate-500 text-sm">{selectedPro ? `${selectedPro.name} no atiende ese día.` : 'Ese día no se atiende.'} Elige otro día.</p>
               ) : slots.length === 0 ? (
-                <p className="text-slate-500 text-sm">No hay horarios libres ese día. Elige otro día{hasPros ? ' o a otra persona' : ''}.</p>
+                <p className="text-slate-500 text-sm">
+                  {fixedClass ? 'No hay clase con lugares ese día. Elige otro día.' : `No hay horarios libres ese día. Elige otro día${hasPros ? ' o a otra persona' : ''}.`}
+                </p>
               ) : (
                 <div className="grid grid-cols-3 gap-2">
                   {slots.map(t => (
@@ -295,6 +347,10 @@ const AdminReschedule: React.FC<Props> = ({
                       }`}
                     >
                       {formatTime(t)}
+                      {fixedClass && (() => {
+                        const teacher = professionals.find(p => p.id === fixedProOf(t));
+                        return teacher ? <span className="block text-[11px] font-normal opacity-70 truncate">con {teacher.name.split(/\s+/)[0]}</span> : null;
+                      })()}
                     </button>
                   ))}
                 </div>

@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Service, Booking, BusinessLocation, BusinessSettings, MyBooking, Professional, RescheduleState, TicketState } from '../../types';
-import { getServices, createBooking, rescheduleMyBooking, getTakenSlots, getBusinessSettings, getProfessionals } from '../../services/dataService';
+import { Service, Booking, BusinessLocation, BusinessSettings, ClassCancellation, ClassTime, MyBooking, Professional, RescheduleState, TicketState } from '../../types';
+import { getServices, createBooking, rescheduleMyBooking, getTakenSlots, getBusinessSettings, getProfessionals, getClassTimes, getClassCancellations, getMyBookings } from '../../services/dataService';
+import { activeLocationIds, isClassBusiness, classSlotsFor, classLocationOf, mexicoNow, teacherBusyWithClass, canAddService, hasFixedTimes, classErrorMessage } from '../../services/classes';
 import { useBusiness } from '../../services/BusinessContext';
 import { getCategory } from '../../services/categories';
 import { DEFAULT_SETTINGS, DEFAULT_WAIVER_TEXT } from '../../constants';
@@ -17,6 +18,13 @@ import { Clock, Calendar as CalendarIcon, ChevronLeft, ChevronRight, User, Users
 
 // Pasos de la reserva: sucursal (solo si hay varias) -> servicios -> profesional (solo si el negocio tiene) -> fecha y hora -> datos
 type Step = 'location' | 'services' | 'pro' | 'time' | 'details';
+
+// Fecha "AAAA-MM-DD" del día que muestra la página (sin pasar por UTC)
+const keyOf = (date: Date): string =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+
+// Errores del servidor que quieren decir que esa hora de la clase fija ya no está (R5.10, R5.12)
+const CLASS_SLOT_ERRORS = ['not_a_class_time', 'past_time', 'teacher_not_available', 'invalid_professional'];
 
 // Una fila del resumen de la cita; si se puede cambiar, lleva su botón "Cambiar"
 const SummaryRow: React.FC<{ label: string; value: string; onChange?: () => void }> = ({ label, value, onChange }) => (
@@ -74,6 +82,19 @@ const BookingPage: React.FC = () => {
   const [loadingData, setLoadingData] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [isDayOff, setIsDayOff] = useState(false);
+  // Clases con horario fijo y sus fechas canceladas (solo en negocios de clases)
+  const [classTimes, setClassTimes] = useState<ClassTime[]>([]);
+  const [classCancellations, setClassCancellations] = useState<ClassCancellation[]>([]);
+
+  // Pide las clases fijas y las fechas canceladas desde hoy; en otros negocios no pide nada (R5.8)
+  const loadClassData = async () => {
+      if (!isClassBusiness(business.category)) return { times: [] as ClassTime[], cancellations: [] as ClassCancellation[] };
+      const [times, cancellations] = await Promise.all([
+          getClassTimes(business.id),
+          getClassCancellations(business.id, mexicoNow(new Date()).todayKey)
+      ]);
+      return { times, cancellations };
+  };
 
   const initData = async () => {
       setLoadingData(true);
@@ -86,10 +107,14 @@ const BookingPage: React.FC = () => {
               getBusinessSettings(business.id),
               getProfessionals(business.id)
           ]);
+          // Dentro del try: si fallan, se ve el error de carga y no la cuadrícula de horas (R5.13)
+          const classData = await loadClassData();
           setServices(fetchedServices);
           setAllBookings(fetchedBookings);
           setSettings(fetchedSettings);
           setProfessionals(fetchedPros);
+          setClassTimes(classData.times);
+          setClassCancellations(classData.cancellations);
       } catch (error) {
           console.error("Error al cargar los datos iniciales", error);
           setLoadError(true);
@@ -117,21 +142,38 @@ const BookingPage: React.FC = () => {
     };
   });
 
-  // Si lo que eligió son clases de un mismo maestro, se reserva con él: no se le pregunta con quién
-  const teacherIds = Array.from(new Set(chosenServices.map(s => s.professionalId).filter((id): id is string => Boolean(id))));
-  const classTeacher: Professional | null = !reschedule && teacherIds.length === 1 ? visiblePros.find(p => p.id === teacherIds[0]) ?? null : null;
+  // Clase con horario fijo: se aparta sola, a sus horas y con el maestro de cada hora (R5.1, R5.3)
+  const fixedClass: Service | null = chosenServices.length === 1
+    ? services.find(x => x.id === chosenServices[0].id && hasFixedTimes(x.id, classTimes)) ?? null
+    : null;
 
-  // Al reagendar el profesional es el de la cita; si ya no atiende, no se puede reagendar
-  const reschedulePro = reschedule?.ticket.professionalId
+  // Si lo que eligió son clases de un mismo maestro, se reserva con él: no se le pregunta con quién (no en clases fijas)
+  const teacherIds = Array.from(new Set(chosenServices.map(s => s.professionalId).filter((id): id is string => Boolean(id))));
+  const classTeacher: Professional | null = !reschedule && !fixedClass && teacherIds.length === 1 ? visiblePros.find(p => p.id === teacherIds[0]) ?? null : null;
+
+  // Al reagendar el profesional es el de la cita; si ya no atiende, no se puede reagendar (en una clase fija, el de cada hora)
+  const reschedulePro = reschedule?.ticket.professionalId && !fixedClass
     ? professionals.find(p => p.id === reschedule.ticket.professionalId && p.active) ?? null
     : null;
   const selectedPro: Professional | null = reschedule
     ? reschedulePro
-    : classTeacher ?? (proChoice && proChoice !== 'any' ? visiblePros.find(p => p.id === proChoice) ?? null : null);
-  const anyPro = !reschedule && !classTeacher && proChoice === 'any';
+    : fixedClass ? null : classTeacher ?? (proChoice && proChoice !== 'any' ? visiblePros.find(p => p.id === proChoice) ?? null : null);
+  const anyPro = !reschedule && !classTeacher && !fixedClass && proChoice === 'any';
+
+  // Horas de la clase fija en una fecha, sin las de hoy que ya llegaron (hora de Ciudad de México, R5.12)
+  // ni las de una clase sin sucursal o de otra sucursal (R1.4)
+  const classLocation = fixedClass ? classLocationOf(fixedClass, activeLocationIds(locations)) : null;
+  const fixedSlotsOn = (date: Date) => {
+    if (!fixedClass || !classLocation) return [];
+    const now = mexicoNow(new Date());
+    return classSlotsFor(
+      fixedClass.id, keyOf(date), classTimes, classCancellations, visiblePros.map(p => p.id),
+      now.todayKey, now.nowMinutes, classLocation, selectedLocation?.id ?? null
+    );
+  };
 
   // Pasos que se van a recorrer, para decir "Paso 2 de 4" y saber cuál sigue y cuál es el anterior
-  const flow: Step[] = [...(needsLocation ? ['location' as Step] : []), 'services', ...(hasPros && !classTeacher ? ['pro' as Step] : []), 'time', 'details'];
+  const flow: Step[] = [...(needsLocation ? ['location' as Step] : []), 'services', ...(hasPros && !classTeacher && !fixedClass ? ['pro' as Step] : []), 'time', 'details'];
   const stepLabel = (s: Step) => `Paso ${flow.indexOf(s) + 1} de ${flow.length}`;
   const goNext = (from: Step) => setStep(flow[flow.indexOf(from) + 1] ?? 'details');
   const goBack = (from: Step) => setStep(flow[Math.max(flow.indexOf(from) - 1, 0)]);
@@ -165,6 +207,30 @@ const BookingPage: React.FC = () => {
     // Al reagendar, la cita actual se va a quitar: su horario no debe contar como ocupado
     const isOwnDay = !!reschedule && new Date(reschedule.ticket.date).toDateString() === dateString;
 
+    // Clase con horario fijo: solo sus horas, con su maestro. No se usa el horario del negocio ni el día de descanso (R5.6).
+    // Los lugares cuentan todas las citas de esa clase a esa hora, sin importar el maestro (R5.2).
+    if (fixedClass) {
+        setIsDayOff(false);
+        const capacity = fixedClass.capacity ?? 1;
+        const fixedFree = fixedSlotsOn(selectedDate)
+            .filter(c => !(isOwnDay && reschedule && c.timeSlot === reschedule.ticket.timeSlot))
+            .map(c => {
+                const taken = allBookings.filter(b =>
+                    new Date(b.date).toDateString() === dateString &&
+                    b.timeSlot === c.timeSlot &&
+                    (b.serviceIds ?? []).includes(fixedClass.id)
+                ).length;
+                return { time: c.timeSlot, free: capacity - taken, pro: professionals.find(p => p.id === c.professionalId) ?? null };
+            })
+            .filter(slot => slot.free > 0);
+        setAvailableSlots(fixedFree);
+        if (selectedTime && !fixedFree.some(slot => slot.time === selectedTime)) setSelectedTime('');
+        return;
+    }
+
+    // Minutos de la cita, para no ofrecer horas que se cruzan con una clase fija del profesional (R5.7)
+    const bookingMinutes = selectedServices.reduce((sum, s) => sum + s.durationMinutes, 0);
+
     // Horarios libres de un día para un profesional (null = día de descanso)
     const slotsFor = (pro: Professional | null) => {
         const sch = effectiveSchedule(selectedLocation, settings, pro);
@@ -191,7 +257,8 @@ const BookingPage: React.FC = () => {
                 free: freeSpotsForServices(toMinutes(time), neededMinutes, sch, chosenServices, dayBookings, sch.slotInterval),
                 pro
             }))
-            .filter(slot => slot.free > 0);
+            .filter(slot => slot.free > 0)
+            .filter(slot => !(pro && teacherBusyWithClass(pro.id, keyOf(selectedDate), slot.time, bookingMinutes, classTimes, services, classCancellations)));
     };
 
     const perCandidate = candidates.map(slotsFor);
@@ -237,7 +304,7 @@ const BookingPage: React.FC = () => {
     if (selectedTime && !free.some(slot => slot.time === selectedTime)) {
         setSelectedTime('');
     }
-  }, [selectedDate, allBookings, selectedTime, settings, loadingData, selectedServices, services, selectedLocation, professionals, proChoice]);
+  }, [selectedDate, allBookings, selectedTime, settings, loadingData, selectedServices, services, selectedLocation, professionals, proChoice, classTimes, classCancellations]);
 
   // Desde el resumen: volver a un paso para cambiar algo (lo demás se conserva)
   const changeStep = (target: Step) => {
@@ -282,6 +349,12 @@ const BookingPage: React.FC = () => {
       setClassNote('');
       return;
     }
+    // Una clase con horario fijo se aparta sola (R5.5)
+    const check = canAddService(selectedServices, service, classTimes);
+    if (!check.ok) {
+      setClassNote(check.message);
+      return;
+    }
     // Las clases de maestros distintos se reservan por separado: se queda solo la que tocó
     if (service.professionalId && selectedServices.some(s => s.professionalId && s.professionalId !== service.professionalId)) {
       setSelectedServices([service]);
@@ -290,6 +363,22 @@ const BookingPage: React.FC = () => {
     }
     setClassNote('');
     setSelectedServices([...selectedServices, service]);
+  };
+
+  // Vuelve a pedir las clases fijas y los horarios ocupados, cuando el servidor dice que la hora ya no está (R5.10)
+  const reloadClassSlots = async () => {
+    try {
+      const [classData, taken, pros] = await Promise.all([loadClassData(), getTakenSlots(business.id), getProfessionals(business.id)]);
+      setClassTimes(classData.times);
+      setClassCancellations(classData.cancellations);
+      setAllBookings(taken);
+      setProfessionals(pros);
+    } catch (refreshError) {
+      console.error('No se pudieron actualizar las clases', refreshError);
+    }
+    setSelectedTime('');
+    setStep('time');
+    setFormError(classErrorMessage('not_a_class_time'));
   };
 
   const totalPrice = selectedServices.reduce((sum, s) => sum + s.price, 0);
@@ -322,8 +411,12 @@ const BookingPage: React.FC = () => {
           date: selectedDate.toISOString(),
           timeSlot: selectedTime,
           locationId: selectedLocation?.id ?? null,
-          professionalId: assignedPro?.id ?? null
+          // En una clase fija el servidor pone el maestro de la clase fija
+          professionalId: fixedClass ? null : assignedPro?.id ?? null
         }, waiverAccepted, captchaToken);
+        // El maestro que guardó el servidor (en una clase fija puede ser otro, R5.11)
+        const savedProId = created.professionalId !== undefined ? created.professionalId : assignedPro?.id ?? null;
+        const savedProName = created.professionalId !== undefined ? created.professionalName : assignedPro?.name;
 
         // Ir al ticket de la cita
         const ticket: MyBooking = {
@@ -339,15 +432,21 @@ const BookingPage: React.FC = () => {
             locationMapsUrl: selectedLocation?.mapsUrl,
             folio: created.folio,
             waiverAccepted,
-            professionalId: assignedPro?.id ?? null,
-            professionalName: assignedPro?.name
+            professionalId: savedProId,
+            professionalName: savedProName
         };
         const ticketState: TicketState = { ticket, phone: customerPhone.trim(), customerName: customerName.trim() };
         navigate(path('/success'), { state: ticketState });
 
       } catch (e) {
         const code = e instanceof Error ? e.message : '';
-        if (code === 'slot_taken' || code === 'past_date' || code === 'day_off' || code === 'invalid_time') {
+        if (fixedClass && CLASS_SLOT_ERRORS.includes(code)) {
+          // Esa hora ya no es clase fija: se vuelven a cargar y se elige otra hora (no hay paso 'pro' en clases fijas)
+          await reloadClassSlots();
+        } else if (code === 'class_alone') {
+          setStep('services');
+          setFormError(classErrorMessage(code));
+        } else if (code === 'slot_taken' || code === 'past_date' || code === 'day_off' || code === 'invalid_time') {
           // Alguien más tomó ese horario (o ya no está disponible): se actualiza la lista y se vuelve a elegir
           try {
             setAllBookings(await getTakenSlots(business.id));
@@ -397,7 +496,8 @@ const BookingPage: React.FC = () => {
         } else if (code === 'captcha_failed' || code === 'captcha_required' || code === 'captcha_unavailable') {
           setFormError('No pudimos comprobar que eres una persona. Revisa tu internet e intenta de nuevo; si sigue igual, recarga la página.');
         } else {
-          setFormError(w('No pudimos guardar tu cita. Revisa tu internet e intenta de nuevo.'));
+          // Un cambio de la clase al mismo tiempo (deadlock) también se dice claro
+          setFormError((fixedClass && classErrorMessage(code)) || w('No pudimos guardar tu cita. Revisa tu internet e intenta de nuevo.'));
         }
       } finally {
         captchaRef.current?.reset(); // cada comprobación sirve una sola vez
@@ -439,10 +539,26 @@ const BookingPage: React.FC = () => {
         const newId = await rescheduleMyBooking(
           business.id, reschedule.ticket.id, reschedule.phone, selectedDate, selectedTime, waiverAccepted
         );
+        // En una clase fija la cita nueva es con el maestro de esa hora: se lee de get_my_tickets (R5.9)
+        let professionalId = reschedule.ticket.professionalId ?? null;
+        let professionalName = reschedule.ticket.professionalName;
+        if (fixedClass) {
+          try {
+            const saved = (await getMyBookings(business.id, reschedule.phone)).find(b => b.id === newId);
+            if (saved) {
+              professionalId = saved.professionalId ?? null;
+              professionalName = saved.professionalName;
+            }
+          } catch (readError) {
+            console.error('No se pudo leer el maestro de la cita', readError);
+          }
+        }
         const ticketState: TicketState = {
           ticket: {
             ...reschedule.ticket,
             id: newId,
+            professionalId,
+            professionalName,
             date: dateToNoonIso(selectedDate),
             timeSlot: selectedTime,
             waiverAccepted: reschedule.ticket.waiverAccepted || waiverAccepted
@@ -455,7 +571,9 @@ const BookingPage: React.FC = () => {
         navigate(path('/success'), { state: ticketState, replace: true });
       } catch (e) {
         const code = e instanceof Error ? e.message : '';
-        if (code === 'slot_taken' || code === 'past_date' || code === 'day_off' || code === 'invalid_time') {
+        if (fixedClass && CLASS_SLOT_ERRORS.includes(code)) {
+          await reloadClassSlots();
+        } else if (code === 'slot_taken' || code === 'past_date' || code === 'day_off' || code === 'invalid_time') {
           try {
             setAllBookings(await getTakenSlots(business.id));
           } catch (refreshError) {
@@ -472,7 +590,7 @@ const BookingPage: React.FC = () => {
         } else if (code === 'reschedule_disabled') {
           setFormError(w('Este negocio no reagenda citas. Escríbele por WhatsApp si necesitas un cambio.'));
         } else {
-          setFormError(w('No pudimos reagendar tu cita. Revisa tu internet e intenta de nuevo.'));
+          setFormError((fixedClass && classErrorMessage(code)) || w('No pudimos reagendar tu cita. Revisa tu internet e intenta de nuevo.'));
         }
       } finally {
         setLoading(false);
@@ -518,7 +636,8 @@ const BookingPage: React.FC = () => {
   }
 
   // Al reagendar, si el profesional de la cita ya no atiende (o la cita es anterior a los profesionales) no se puede calcular su agenda
-  if (reschedule && ((reschedule.ticket.professionalId && !reschedulePro) || (!reschedule.ticket.professionalId && hasPros))) {
+  // En una clase fija no se bloquea: cada hora tiene su maestro (R5.9)
+  if (reschedule && !fixedClass && ((reschedule.ticket.professionalId && !reschedulePro) || (!reschedule.ticket.professionalId && hasPros))) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[50vh] text-center gap-4 px-6">
         <p className="text-slate-300">
@@ -626,7 +745,9 @@ const BookingPage: React.FC = () => {
                       {service.capacity != null && (
                         <span className="flex items-center gap-1 bg-slate-800 px-2 py-1 rounded"><Users size={14} /> {service.capacity === 1 ? '1 lugar' : `${service.capacity} lugares`}</span>
                       )}
-                      {(() => {
+                      {hasFixedTimes(service.id, classTimes) ? (
+                        <span className="flex items-center gap-1 bg-slate-800 px-2 py-1 rounded"><CalendarIcon size={14} /> Horario fijo</span>
+                      ) : (() => {
                         const teacher = service.professionalId ? visiblePros.find(p => p.id === service.professionalId) : null;
                         return teacher ? <span className="flex items-center gap-1 bg-slate-800 px-2 py-1 rounded"><User size={14} /> Con {teacher.name}</span> : null;
                       })()}
@@ -766,7 +887,7 @@ const BookingPage: React.FC = () => {
                         <p className="text-slate-500">{w('Tu cita actual')}</p>
                         <p className="text-slate-200 font-medium">{ticketDateText(reschedule.ticket)}, {formatTime(reschedule.ticket.timeSlot)}</p>
                         <p className="text-slate-400">{reschedule.ticket.services.map(s => s.title).join(', ')}</p>
-                        {reschedule.ticket.professionalName && <p className="text-slate-400">Con {reschedule.ticket.professionalName}</p>}
+                        {reschedule.ticket.professionalName && !fixedClass && <p className="text-slate-400">Con {reschedule.ticket.professionalName}</p>}
                     </div>
                 )}
             </div>
@@ -782,6 +903,8 @@ const BookingPage: React.FC = () => {
                          const monthName = new Intl.DateTimeFormat('es-MX', { month: 'short' }).format(date);
 
                          const isSelected = date.toDateString() === selectedDate.toDateString();
+                         // En una clase fija, los días sin clase lo dicen (R5.1, R5.4)
+                         const noClass = !!fixedClass && fixedSlotsOn(date).length === 0;
 
                          return (
                              <button
@@ -791,11 +914,12 @@ const BookingPage: React.FC = () => {
                                     isSelected
                                     ? 'bg-amber-500 text-black border-amber-500 pop-ink -translate-y-1'
                                     : 'bg-slate-900 border-slate-800 text-slate-400 hover:border-slate-600 hover:bg-slate-800'
-                                }`}
+                                }${noClass && !isSelected ? ' opacity-40' : ''}`}
                              >
                                  <span className="text-xs opacity-80 capitalize">{dayName}</span>
                                  <span className="font-display text-4xl">{dayNumber}</span>
                                  <span className="text-xs font-medium capitalize">{monthName}</span>
+                                 {noClass && <span className="text-[10px] font-semibold opacity-80">Sin clase</span>}
                              </button>
                          )
                     })}
@@ -811,7 +935,7 @@ const BookingPage: React.FC = () => {
                     <p className="text-red-500 text-sm text-center bg-red-500/10 py-3 rounded-xl border border-red-500/20">{formError}</p>
                 )}
 
-                {isDayOff ? (
+                {!fixedClass && isDayOff ? (
                     <div className="p-12 text-center border-2 border-dashed border-red-500/30 rounded-2xl text-red-400 bg-red-500/5 flex flex-col items-center gap-3">
                         <Ban size={32} />
                         <span className="font-bold text-lg">{selectedPro ? `${selectedPro.name} no atiende este día.` : 'El negocio está cerrado este día.'}</span>
@@ -819,7 +943,9 @@ const BookingPage: React.FC = () => {
                     </div>
                 ) : availableSlots.length === 0 ? (
                     <div className="p-8 text-center border-2 border-dashed border-slate-800 rounded-2xl text-slate-500 bg-slate-900/50">
-                        No hay horarios disponibles para esta fecha (o ya se ocuparon todos). Elige otro día, por favor.
+                        {fixedClass && fixedSlotsOn(selectedDate).length === 0
+                            ? 'No hay clase este día. Elige otro día, por favor.'
+                            : 'No hay horarios disponibles para esta fecha (o ya se ocuparon todos). Elige otro día, por favor.'}
                     </div>
                 ) : (
                     <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
@@ -837,8 +963,8 @@ const BookingPage: React.FC = () => {
                                 {(classMode || (!hasPros && schedule.capacity > 1)) && (
                                     <span className="block text-[11px] font-normal opacity-70">{free === 1 ? '1 lugar' : `${free} lugares`}</span>
                                 )}
-                                {anyPro && pro && (
-                                    <span className="block text-[11px] font-normal opacity-70 truncate">{pro.name.split(/\s+/)[0]}</span>
+                                {(anyPro || fixedClass) && pro && (
+                                    <span className="block text-[11px] font-normal opacity-70 truncate">{fixedClass ? `con ${pro.name.split(/\s+/)[0]}` : pro.name.split(/\s+/)[0]}</span>
                                 )}
                             </button>
                         ))}
@@ -931,7 +1057,7 @@ const BookingPage: React.FC = () => {
                  <SummaryRow label="Sucursal" value={selectedLocation.name} onChange={needsLocation ? () => changeStep('location') : undefined} />
              )}
              {assignedPro && (
-                 <SummaryRow label="Con" value={assignedPro.name} onChange={hasPros && !classTeacher ? () => changeStep('pro') : undefined} />
+                 <SummaryRow label="Con" value={assignedPro.name} onChange={hasPros && !classTeacher && !fixedClass ? () => changeStep('pro') : undefined} />
              )}
              <SummaryRow label="Servicios" value={selectedServices.map(s => s.title).join(', ')} onChange={() => changeStep('services')} />
              <SummaryRow label="Fecha y hora" value={`${formatDateShort(selectedDate)}, ${formatTime(selectedTime)}`} onChange={() => changeStep('time')} />
