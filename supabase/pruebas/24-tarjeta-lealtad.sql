@@ -24,7 +24,7 @@ declare
   v_dow integer := extract(dow from (now() at time zone 'America/Mexico_City')::date)::integer;
   v_d date := (now() at time zone 'America/Mexico_City')::date - 10;
   -- negocios de prueba
-  e uuid; e2 uuid; sinfila uuid; basica uuid;
+  e uuid; e2 uuid; sinfila uuid; basica uuid; toque uuid;
   -- equipo, servicios, sucursales y clase fija
   pa uuid; pole uuid; aereo uuid; yoga uuid; l1 uuid; l2 uuid; ct uuid; cc uuid;
   b1 uuid; b2 uuid; r_hoy uuid; r_ayer uuid; v_id uuid;
@@ -235,6 +235,7 @@ begin
   perform pg_temp.c('R5.4 premio con U+2028', '23514', format('update public.loyalty_programs set reward = %L where business_id = %L', '1 clase' || chr(8232) || 'gratis', e));
   perform pg_temp.c('R5.4 premio con U+0085 (salto de línea de control)', '23514', format('update public.loyalty_programs set reward = %L where business_id = %L', '1 clase' || chr(133) || 'gratis', e));
   perform pg_temp.c('R5.4 premio con U+009F', '23514', format('update public.loyalty_programs set reward = %L where business_id = %L', '1 clase' || chr(159) || 'gratis', e));
+  perform pg_temp.v('R5.4 la regla de U+0080 a U+009F atrapa U+0085 y U+009F con collate C, sin depender del idioma de la base', ('1 clase' || chr(133) || 'gratis') collate "C" ~ '[\u0080-\u009f]' and ('1 clase' || chr(159)) collate "C" ~ '[\u0080-\u009f]' and not ('1 clase gratis' collate "C" ~ '[\u0080-\u009f]'));
   perform pg_temp.c('R5.4 premio con U+2029', '23514', format('update public.loyalty_programs set reward = %L where business_id = %L', '1 clase' || chr(8233) || 'gratis', e));
   perform pg_temp.c('R5.4 premio con espacios de más', '23514', format('update public.loyalty_programs set reward = %L where business_id = %L', ' 1 clase gratis', e));
   perform pg_temp.c('R5.4 premio "1 clase gratis"', 'ok', format('update public.loyalty_programs set reward = %L where business_id = %L', '1 clase gratis', e));
@@ -248,14 +249,16 @@ begin
   perform pg_temp.c('R1.2 Dueño intenta crear una tarjeta', 'rls', format('insert into public.loyalty_programs (business_id, enabled) values (%L, true)', sinfila), m_otro);
   perform pg_temp.c('R1.2 Dueño intenta borrar la tarjeta', 'rls', format('delete from public.loyalty_programs where business_id = %L', e), m_dueno);
   perform pg_temp.c('R4.1 Dueño cambia la meta a 12', 'filas:1', format('with x as (update public.loyalty_programs set goal = 12 where business_id = %L returning 1) select count(*) from x', e), m_dueno);
-  -- Se pone updated_at en ayer sin pasar por el disparador, para ver que el cambio de Gerencia lo actualiza
-  alter table public.loyalty_programs disable trigger loyalty_programs_touch;
-  update public.loyalty_programs set updated_at = now() - interval '1 day' where business_id = e;
-  alter table public.loyalty_programs enable trigger loyalty_programs_touch;
-  perform pg_temp.v('R4.1 … updated_at quedó en ayer antes del cambio', (select updated_at < now() from public.loyalty_programs where business_id = e));
   perform pg_temp.c('R4.1 Gerencia cambia el premio', 'filas:1', format('with x as (update public.loyalty_programs set goal = 10, reward = %L where business_id = %L returning 1) select count(*) from x', '1 clase gratis', e), m_ger);
-  perform pg_temp.v('R4.1 … meta 10, premio y updated_at puesto por el disparador',
-    (select goal = 10 and reward = '1 clase gratis' and updated_at = now() from public.loyalty_programs where business_id = e));
+  perform pg_temp.v('R4.1 … meta 10 y premio',
+    (select goal = 10 and reward = '1 clase gratis' from public.loyalty_programs where business_id = e));
+  -- updated_at: una tarjeta propia que nace con updated_at de ayer; solo le llega el cambio de su Dueño
+  insert into public.businesses (slug, name, category, plan) values ('demo-prueba-24-toque', 'Prueba 24 toque', 'estudio', 'completa') returning id into toque;
+  insert into public.admins (business_id, email, role) values (toque, m_dueno2, 'owner');
+  insert into public.loyalty_programs (business_id, enabled, updated_at) values (toque, true, now() - interval '1 day');
+  perform pg_temp.v('R4.1 … la tarjeta propia nace con updated_at de ayer', (select updated_at < now() from public.loyalty_programs where business_id = toque));
+  perform pg_temp.c('R4.1 su Dueño cambia el premio', 'filas:1', format('with x as (update public.loyalty_programs set reward = %L where business_id = %L returning 1) select count(*) from x', '1 clase libre', toque), m_dueno2);
+  perform pg_temp.v('R4.1 … y el disparador pone updated_at en ahora', (select updated_at = now() from public.loyalty_programs where business_id = toque));
   perform pg_temp.c('R4.1 Recepción no cambia la meta', 'filas:0', format('with x as (update public.loyalty_programs set goal = 5 where business_id = %L returning 1) select count(*) from x', e), m_recep);
   perform pg_temp.c('R4.1 Maestro no cambia la meta', 'filas:0', format('with x as (update public.loyalty_programs set goal = 5 where business_id = %L returning 1) select count(*) from x', e), m_ana);
   perform pg_temp.c('R5.1 admin de otro negocio no cambia la meta', 'filas:0', format('with x as (update public.loyalty_programs set goal = 5 where business_id = %L returning 1) select count(*) from x', e), m_otro);
