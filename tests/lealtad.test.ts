@@ -122,3 +122,69 @@ test('R3.1, R3.9 y R5.4 — customersWithStamps busca por los últimos 10 dígit
   const sin = customersWithStamps(clientes, null);
   assert.ok(sin.every((c) => c.stamps === null), 'sin saldos no hay sellos');
 });
+
+// ---------------- Tarea 3: datos (leen services/dataService.ts) ----------------
+import fs from 'node:fs';
+import path from 'node:path';
+
+const datos = fs.readFileSync(path.join(process.cwd(), 'services', 'dataService.ts'), 'utf8');
+const fn = (nombre: string): string => {
+  const inicio = datos.indexOf(`export const ${nombre} = `);
+  assert.ok(inicio >= 0, `no está ${nombre}`);
+  const fin = datos.indexOf('\nexport const ', inicio + 1);
+  const fin2 = datos.indexOf('\n// ----', inicio + 1);
+  const corte = [fin, fin2].filter((n) => n > 0);
+  return datos.slice(inicio, corte.length ? Math.min(...corte) : undefined);
+};
+const LEALTAD = [
+  'getLoyaltyProgram', 'getMyLoyalty', 'getLoyaltySettings', 'saveLoyaltySettings', 'getLoyaltyBalances',
+  'getLoyaltyDates', 'getTodayRedemptions', 'redeemLoyalty', 'undoRedemption',
+];
+
+test('R1.1 — sin Supabase, todas las funciones de la tarjeta regresan "sin tarjeta"', () => {
+  for (const f of LEALTAD) {
+    const cuerpo = fn(f);
+    assert.match(cuerpo, /if \(!isSupabaseEnabled\(\)\) return( null| \[\])?;/, `${f}`);
+  }
+});
+
+test('R4.3 — saveLoyaltySettings solo manda goal y reward con mutate PATCH y falla si no cambia nada', () => {
+  const cuerpo = fn('saveLoyaltySettings');
+  assert.ok(cuerpo.includes("mutate(`/rest/v1/loyalty_programs?business_id=eq.${businessId}`, 'PATCH', { goal: settings.goal, reward: settings.reward.trim() })"));
+  assert.doesNotMatch(cuerpo, /enabled|starts_at/);
+});
+
+test('R5.6 — undoRedemption borra con mutate DELETE y convierte not_saved en undo_not_today', () => {
+  const cuerpo = fn('undoRedemption');
+  assert.ok(cuerpo.includes("mutate(`/rest/v1/loyalty_redemptions?id=eq.${id}&business_id=eq.${businessId}`, 'DELETE')"));
+  assert.ok(cuerpo.includes("e instanceof Error && e.message === 'not_saved'") && cuerpo.includes("throw new Error('undo_not_today')"));
+});
+
+test('R3.1 — getLoyaltyBalances trata null del servidor como []', () => {
+  const cuerpo = fn('getLoyaltyBalances');
+  assert.ok(cuerpo.includes('/rest/v1/rpc/get_loyalty_balances'));
+  assert.ok(cuerpo.includes('Array.isArray(rows) ? rows : []'));
+});
+
+test('R3.5 — getTodayRedemptions pide 48 horas y se queda con las de hoy en Ciudad de México', () => {
+  const cuerpo = fn('getTodayRedemptions');
+  assert.ok(cuerpo.includes('48 * 60 * 60 * 1000'));
+  assert.ok(cuerpo.includes('created_at=gte.'));
+  assert.ok(cuerpo.includes('isRedemptionUndoable(r.createdAt, now)'));
+});
+
+test('R3.3, R3.13 y R2.1 — las llamadas a la base', () => {
+  assert.ok(fn('getLoyaltyDates').includes('/rest/v1/rpc/get_loyalty_dates'));
+  assert.ok(fn('redeemLoyalty').includes('/rest/v1/rpc/redeem_loyalty'));
+  assert.ok(fn('getMyLoyalty').includes('/rest/v1/rpc/get_my_loyalty'));
+  assert.ok(fn('getLoyaltyProgram').includes('/rest/v1/rpc/get_loyalty_program'));
+  for (const f of ['getLoyaltyBalances', 'getLoyaltyDates', 'redeemLoyalty', 'getTodayRedemptions', 'getLoyaltySettings']) {
+    assert.ok(fn(f).includes('asAdmin: true'), `${f} va con la sesión del panel`);
+  }
+});
+
+test('R5.7 — cleanupOldBookings no borra nada', () => {
+  const cuerpo = fn('cleanupOldBookings');
+  assert.ok(cuerpo.includes('No borrar citas pasadas: son los sellos de la tarjeta de lealtad (R5.7).'));
+  assert.doesNotMatch(cuerpo, /mutate|DELETE|supabaseRequest/);
+});

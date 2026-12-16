@@ -1,4 +1,5 @@
-import { Booking, BookingStatus, Business, ClassCancellation, ClassTime, Departure, BusinessLocation, BusinessSettings, MyBooking, Professional, Promotion, Service } from '../types';
+import { Booking, BookingStatus, Business, ClassCancellation, ClassTime, Departure, BusinessLocation, BusinessSettings, LoyaltyBalance, LoyaltyDate, LoyaltyProgram, LoyaltyRedemption, MyBooking, MyLoyalty, Professional, Promotion, Service } from '../types';
+import { isRedemptionUndoable } from './loyalty';
 import type { NewClassTime } from './classes';
 import { INITIAL_SERVICES, DEFAULT_SETTINGS, ADMIN_CREDENTIALS, DEMO_BUSINESS } from '../constants';
 import { lastTenDigits } from './format';
@@ -684,7 +685,7 @@ export const rescheduleMyBooking = async (
 };
 
 export const cleanupOldBookings = async (): Promise<void> => {
-  // Pendiente: las citas pasadas podrían borrarse automáticamente
+  // No borrar citas pasadas: son los sellos de la tarjeta de lealtad (R5.7).
 };
 
 // ---------------------------------------------------------------
@@ -932,6 +933,114 @@ export const cancelClassDate = async (businessId: string, classTimeId: string, d
 export const restoreClassDate = async (businessId: string, id: string): Promise<void> => {
   if (!isSupabaseEnabled()) return;
   await mutate(`/rest/v1/class_cancellations?id=eq.${id}&business_id=eq.${businessId}`, 'DELETE');
+};
+
+// ---------------------------------------------------------------
+// Tarjeta de lealtad (sellos). Spec: .kiro/specs/24-tarjeta-lealtad/
+// La base cuenta los sellos; aquí solo se piden. Sin Supabase (modo demo) no hay tarjeta (R1.1).
+// ---------------------------------------------------------------
+
+const mapProgram = (row: any): LoyaltyProgram | null =>
+  row && typeof row === 'object' ? { goal: Number(row.goal), reward: String(row.reward ?? '') } : null;
+
+// Portada: meta y premio, o null si el negocio no tiene la tarjeta (R2.4)
+export const getLoyaltyProgram = async (businessId: string): Promise<LoyaltyProgram | null> => {
+  if (!isSupabaseEnabled()) return null;
+  const row = await supabaseRequest<any>('/rest/v1/rpc/get_loyalty_program', {
+    method: 'POST',
+    body: { p_business: businessId }
+  });
+  return mapProgram(row);
+};
+
+// "Mis reservas": la tarjeta de un celular (R2.1 a R2.3). Lanza invalid_phone con un celular que no sirve (R5.9).
+export const getMyLoyalty = async (businessId: string, phone: string): Promise<MyLoyalty | null> => {
+  if (!isSupabaseEnabled()) return null;
+  const row = await supabaseRequest<any>('/rest/v1/rpc/get_my_loyalty', {
+    method: 'POST',
+    body: { p_business: businessId, p_phone: phone }
+  });
+  const program = mapProgram(row);
+  return program ? { ...program, stamps: Number(row.stamps) || 0 } : null;
+};
+
+// Configuración: la tarjeta del negocio (solo la leen sus admins). null si no tiene o está apagada.
+export const getLoyaltySettings = async (businessId: string): Promise<LoyaltyProgram | null> => {
+  if (!isSupabaseEnabled()) return null;
+  const rows = await supabaseRequest<any[]>(
+    `/rest/v1/loyalty_programs?business_id=eq.${businessId}&enabled=is.true&select=goal,reward`,
+    { asAdmin: true }
+  );
+  return Array.isArray(rows) && rows.length > 0 ? mapProgram(rows[0]) : null;
+};
+
+// Configuración: solo meta y premio. Si no cambia ninguna fila (plan Básica, tarjeta apagada) lanza not_saved (R1.6, R4.3).
+export const saveLoyaltySettings = async (businessId: string, settings: LoyaltyProgram): Promise<void> => {
+  if (!isSupabaseEnabled()) return;
+  await mutate(`/rest/v1/loyalty_programs?business_id=eq.${businessId}`, 'PATCH', { goal: settings.goal, reward: settings.reward.trim() });
+};
+
+// Clientes: los sellos de cada celular, sin tope (R3.1, R3.11)
+export const getLoyaltyBalances = async (businessId: string): Promise<LoyaltyBalance[]> => {
+  if (!isSupabaseEnabled()) return [];
+  const rows = await supabaseRequest<any[] | null>('/rest/v1/rpc/get_loyalty_balances', {
+    method: 'POST',
+    asAdmin: true,
+    body: { p_business: businessId }
+  });
+  return (Array.isArray(rows) ? rows : []).map(r => ({ phoneKey: String(r.phoneKey), stamps: Number(r.stamps) || 0 }));
+};
+
+// Confirmación de "Entregar premio": las fechas que cuentan (R3.3)
+export const getLoyaltyDates = async (businessId: string, phone: string): Promise<LoyaltyDate[]> => {
+  if (!isSupabaseEnabled()) return [];
+  const rows = await supabaseRequest<any[] | null>('/rest/v1/rpc/get_loyalty_dates', {
+    method: 'POST',
+    asAdmin: true,
+    body: { p_business: businessId, p_phone: phone }
+  });
+  return (Array.isArray(rows) ? rows : []).map(r => ({
+    date: String(r.date),
+    time: String(r.time),
+    services: typeof r.services === 'string' && r.services ? r.services : null
+  }));
+};
+
+// Los canjes de hoy en Ciudad de México: se piden las últimas 48 horas y se filtran aquí, igual que la política
+// de la base, para no depender de la diferencia de horario (R3.5, R5.6)
+export const getTodayRedemptions = async (businessId: string): Promise<LoyaltyRedemption[]> => {
+  if (!isSupabaseEnabled()) return [];
+  const now = new Date();
+  const since = new Date(now.getTime() - 48 * 60 * 60 * 1000).toISOString();
+  const rows = await supabaseRequest<any[]>(
+    `/rest/v1/loyalty_redemptions?business_id=eq.${businessId}&created_at=gte.${encodeURIComponent(since)}&select=id,phone_key,stamps_used,created_at&order=created_at.desc`,
+    { asAdmin: true }
+  );
+  return (Array.isArray(rows) ? rows : [])
+    .map(r => ({ id: r.id, phoneKey: r.phone_key, stampsUsed: Number(r.stamps_used), createdAt: r.created_at }))
+    .filter(r => isRedemptionUndoable(r.createdAt, now));
+};
+
+// Entregar el premio: la base cuenta los sellos y guarda el canje (R3.4, R3.13)
+export const redeemLoyalty = async (businessId: string, phone: string): Promise<string | null> => {
+  if (!isSupabaseEnabled()) return null;
+  return supabaseRequest<string>('/rest/v1/rpc/redeem_loyalty', {
+    method: 'POST',
+    asAdmin: true,
+    body: { p_business: businessId, p_phone: phone }
+  });
+};
+
+// Deshacer un canje de hoy. Con uno de otro día la política no borra nada (R5.6).
+export const undoRedemption = async (businessId: string, id: string): Promise<void> => {
+  if (!isSupabaseEnabled()) return;
+  if (!isUuid(id)) throw new Error('undo_not_today');
+  try {
+    await mutate(`/rest/v1/loyalty_redemptions?id=eq.${id}&business_id=eq.${businessId}`, 'DELETE');
+  } catch (e) {
+    if (e instanceof Error && e.message === 'not_saved') throw new Error('undo_not_today');
+    throw e;
+  }
 };
 
 // ---------------------------------------------------------------
