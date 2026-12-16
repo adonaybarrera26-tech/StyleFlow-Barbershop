@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.3.0](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/compare/styleflow-barbershop-v1.2.0...styleflow-barbershop-v1.3.0) (2026-12-16)
+
+
+### Novedades
+
+* tarjeta de lealtad para C.A.M.I Interlomas ([d47385c](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/d47385c25be801445f60128448325cfe74419219))
+
+
+### Correcciones
+
+* ajustes de la revisión en frío de la tarjeta de lealtad ([6261031](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/62610311a3f993d0c84d11d2fa6faa8908e6f827))
+
 ## [1.2.0](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/compare/styleflow-barbershop-v1.1.0...styleflow-barbershop-v1.2.0) (2026-12-16)
 
 
