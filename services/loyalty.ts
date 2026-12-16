@@ -63,8 +63,11 @@ const ERRORS: Record<string, string> = {
   save_failed: 'No se pudo guardar la tarjeta de lealtad. Intenta de nuevo.',
 };
 
-export const loyaltyErrorMessage = (code: string | undefined | null): string =>
-  (code && ERRORS[code]) || 'No se pudo entregar el premio. Intenta de nuevo.';
+export const REDEEM_FAILED = 'No se pudo entregar el premio. Intenta de nuevo.';
+export const UNDO_FAILED = 'No se pudo deshacer el premio. Intenta de nuevo.';
+
+export const loyaltyErrorMessage = (code: string | undefined | null, fallback: string = REDEEM_FAILED): string =>
+  (code && ERRORS[code]) || fallback;
 
 // Cada cliente con sus sellos, por la misma llave que la base: los últimos 10 dígitos (R5.4).
 // Sin saldos (no se pudieron leer), stamps queda en null y la pantalla no pinta la tarjeta (R3.9).

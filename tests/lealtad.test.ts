@@ -10,6 +10,7 @@ import {
   loyaltyDateLine,
   isRedemptionUndoable,
   loyaltyErrorMessage,
+  UNDO_FAILED,
   customersWithStamps,
 } from '../services/loyalty';
 import { withNoun } from '../services/words';
@@ -108,6 +109,9 @@ test('R3.4, R1.6, R4.3, R5.6 y R5.9 — loyaltyErrorMessage con los textos exact
   assert.equal(loyaltyErrorMessage('save_failed'), 'No se pudo guardar la tarjeta de lealtad. Intenta de nuevo.');
   assert.equal(loyaltyErrorMessage('lo_que_sea'), 'No se pudo entregar el premio. Intenta de nuevo.');
   assert.equal(loyaltyErrorMessage(undefined), 'No se pudo entregar el premio. Intenta de nuevo.');
+  // Al deshacer, un error sin texto propio dice que no se pudo deshacer, no entregar
+  assert.equal(loyaltyErrorMessage('lo_que_sea', UNDO_FAILED), 'No se pudo deshacer el premio. Intenta de nuevo.');
+  assert.equal(loyaltyErrorMessage('undo_not_today', UNDO_FAILED), 'Solo se puede deshacer un premio entregado hoy.');
 });
 
 test('R3.1, R3.9 y R5.4 — customersWithStamps busca por los últimos 10 dígitos', () => {

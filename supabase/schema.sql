@@ -5049,6 +5049,7 @@ create table if not exists public.loyalty_programs (
   goal smallint not null default 10 check (goal between 3 and 50),
   reward text not null default '1 clase gratis'
     check (char_length(reward) between 3 and 80 and reward = btrim(reward) and reward !~ '[[:cntrl:]]'
+           and reward !~ '[\u0080-\u009f]'
            and strpos(reward, chr(8232)) = 0 and strpos(reward, chr(8233)) = 0),
   starts_at timestamptz not null default now(),
   updated_at timestamptz not null default now()

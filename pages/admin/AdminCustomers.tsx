@@ -20,7 +20,8 @@ import {
   loyaltyDateLine,
   loyaltyErrorCode,
   loyaltyErrorMessage,
-  loyaltyPanelLabel
+  loyaltyPanelLabel,
+  UNDO_FAILED
 } from '../../services/loyalty';
 import { getLoyaltyDates, redeemLoyalty, undoRedemption } from '../../services/dataService';
 import { w } from '../../services/words';
@@ -148,7 +149,7 @@ const AdminCustomers: React.FC<{
       await undoRedemption(businessId, id);
       onLoyaltySuccess('Premio deshecho: sus sellos regresaron.');
     } catch (e) {
-      onLoyaltyError(e, loyaltyErrorMessage(loyaltyErrorCode(e)));
+      onLoyaltyError(e, loyaltyErrorMessage(loyaltyErrorCode(e), UNDO_FAILED));
     } finally {
       setUndoing('');
       onLoyaltyChanged();

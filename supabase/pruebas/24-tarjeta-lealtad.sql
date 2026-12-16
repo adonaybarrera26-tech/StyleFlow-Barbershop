@@ -233,6 +233,8 @@ begin
   perform pg_temp.c('R5.4 premio con \r', '23514', format('update public.loyalty_programs set reward = %L where business_id = %L', E'1 clase\rgratis', e));
   perform pg_temp.c('R5.4 premio con tabulador', '23514', format('update public.loyalty_programs set reward = %L where business_id = %L', E'1 clase\tgratis', e));
   perform pg_temp.c('R5.4 premio con U+2028', '23514', format('update public.loyalty_programs set reward = %L where business_id = %L', '1 clase' || chr(8232) || 'gratis', e));
+  perform pg_temp.c('R5.4 premio con U+0085 (salto de línea de control)', '23514', format('update public.loyalty_programs set reward = %L where business_id = %L', '1 clase' || chr(133) || 'gratis', e));
+  perform pg_temp.c('R5.4 premio con U+009F', '23514', format('update public.loyalty_programs set reward = %L where business_id = %L', '1 clase' || chr(159) || 'gratis', e));
   perform pg_temp.c('R5.4 premio con U+2029', '23514', format('update public.loyalty_programs set reward = %L where business_id = %L', '1 clase' || chr(8233) || 'gratis', e));
   perform pg_temp.c('R5.4 premio con espacios de más', '23514', format('update public.loyalty_programs set reward = %L where business_id = %L', ' 1 clase gratis', e));
   perform pg_temp.c('R5.4 premio "1 clase gratis"', 'ok', format('update public.loyalty_programs set reward = %L where business_id = %L', '1 clase gratis', e));
@@ -246,6 +248,11 @@ begin
   perform pg_temp.c('R1.2 Dueño intenta crear una tarjeta', 'rls', format('insert into public.loyalty_programs (business_id, enabled) values (%L, true)', sinfila), m_otro);
   perform pg_temp.c('R1.2 Dueño intenta borrar la tarjeta', 'rls', format('delete from public.loyalty_programs where business_id = %L', e), m_dueno);
   perform pg_temp.c('R4.1 Dueño cambia la meta a 12', 'filas:1', format('with x as (update public.loyalty_programs set goal = 12 where business_id = %L returning 1) select count(*) from x', e), m_dueno);
+  -- Se pone updated_at en ayer sin pasar por el disparador, para ver que el cambio de Gerencia lo actualiza
+  alter table public.loyalty_programs disable trigger loyalty_programs_touch;
+  update public.loyalty_programs set updated_at = now() - interval '1 day' where business_id = e;
+  alter table public.loyalty_programs enable trigger loyalty_programs_touch;
+  perform pg_temp.v('R4.1 … updated_at quedó en ayer antes del cambio', (select updated_at < now() from public.loyalty_programs where business_id = e));
   perform pg_temp.c('R4.1 Gerencia cambia el premio', 'filas:1', format('with x as (update public.loyalty_programs set goal = 10, reward = %L where business_id = %L returning 1) select count(*) from x', '1 clase gratis', e), m_ger);
   perform pg_temp.v('R4.1 … meta 10, premio y updated_at puesto por el disparador',
     (select goal = 10 and reward = '1 clase gratis' and updated_at = now() from public.loyalty_programs where business_id = e));
@@ -296,9 +303,11 @@ begin
   perform pg_temp.iv('R1.7 … ni sale en las fechas', '[]', format('select public.get_loyalty_dates(%L, %L)::text', e, '5500002404'), m_recep);
   perform pg_temp.cita(e, array[yoga], v_hoy - 14, '07:00', '5500002404');
   perform pg_temp.cita(e, array[pole], v_hoy - 7, '08:00', '5500002404');
-  perform pg_temp.iv('R1.7 la misma clase en otra fecha y otra cita esa fecha a otra hora sí cuentan', '2', format('select public.loyalty_stamps(%L, %L)', e, '5500002404'));
+  perform pg_temp.cita(e, array[yoga], v_hoy - 7, '09:00', '5500002404');
+  perform pg_temp.cita(e, array[pole], v_hoy - 7, '07:00', '5500002404');
+  perform pg_temp.iv('R1.7 la misma clase en otra fecha, la misma clase esa fecha a otra hora, y otra clase esa fecha a la misma hora sí cuentan', '4', format('select public.loyalty_stamps(%L, %L)', e, '5500002404'));
   perform pg_temp.c('R1.7 se cambia el día de la clase fija', 'ok', format('update public.class_times set weekday = %s where id = %L', (v_dow + 1) % 7, ct));
-  perform pg_temp.iv('R1.7 … y la cita de la fecha cancelada sigue sin contar', '2', format('select public.loyalty_stamps(%L, %L)', e, '5500002404'));
+  perform pg_temp.iv('R1.7 … y la cita de la fecha cancelada sigue sin contar', '4', format('select public.loyalty_stamps(%L, %L)', e, '5500002404'));
 
   -- ===================================================================================
   -- R1.9: celulares sin citas, con citas y sin canjes, y con canje y sin citas
@@ -401,6 +410,11 @@ begin
   perform pg_temp.c('R5.9 loyalty_stamps con llave null', 'invalid_phone', format('select public.loyalty_stamps(%L, null)', e));
   perform pg_temp.c('R5.9 loyalty_counts de un celular null no da filas', 'filas:0', format('select count(*) from public.loyalty_counts(%L, null, false)', e));
   perform pg_temp.c('R5.9 loyalty_visits de un celular null no da filas', 'filas:0', format('select count(*) from public.loyalty_visits(%L, null, false)', e));
+
+  -- ===================================================================================
+  -- R3.6: el Maestro no ve los sellos ni entrega premios
+  perform pg_temp.c('R3.6 Maestro no ve los sellos', 'not_allowed', format('select public.get_loyalty_balances(%L)', e), m_ana);
+  perform pg_temp.c('R3.6 Maestro no entrega premios', 'not_allowed', format('select public.redeem_loyalty(%L, %L)', e, '5500002408'), m_ana);
 
   -- ===================================================================================
   -- R5.8: quien no es Dueño, Gerencia ni Recepción de ese negocio

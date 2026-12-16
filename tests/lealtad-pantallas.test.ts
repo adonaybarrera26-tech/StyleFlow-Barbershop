@@ -66,7 +66,7 @@ test('R2.5, R2.6 — la tarjeta va aparte de las citas y solo la búsqueda más 
 
 // ---------------- Panel: recarga de sellos ----------------
 
-test('R3.9 — la tarjeta del panel se lee en un efecto aparte, con .catch, y no para el Maestro ni con role en null', () => {
+test('R3.6 y R3.9 — la tarjeta del panel se lee en un efecto aparte, con .catch, y no para el Maestro ni con role en null', () => {
   const recarga = bloque(panel, 'const reloadLoyalty = () => {');
   assert.match(recarga, /const allowed = role === 'owner' \|\| role === 'manager' \|\| role === 'reception';/);
   assert.match(recarga, /if \(!hasAgenda \|\| !allowed \|\| !isSupabaseEnabled\(\)\) \{\n\s*setLoyalty\(null\);\n\s*return;/);
@@ -142,6 +142,7 @@ test('R3.5 — "Deshacer" solo para Dueño y Gerencia', () => {
   assert.match(clientes, /const todayRedemptions = canUndo && loyalty \?/);
   assert.match(panel, /canUndo=\{canManage\}/);
   assert.match(bloque(clientes, 'const undo = async'), /await undoRedemption\(businessId, id\)/);
+  assert.match(bloque(clientes, 'const undo = async'), /loyaltyErrorMessage\(loyaltyErrorCode\(e\), UNDO_FAILED\)/);
 });
 
 test('R3.11 — el Excel lleva "Sellos" solo con tarjeta, y lista y Excel usan loyaltyPanelLabel', () => {

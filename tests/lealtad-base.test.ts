@@ -58,6 +58,7 @@ test('R5.1, R5.2 y R5.4 — tablas de la tarjeta y de los canjes, con sus check 
   assert.ok(lp.includes('char_length(reward) between 3 and 80'));
   assert.ok(lp.includes('reward = btrim(reward)'));
   assert.ok(lp.includes("reward !~ '[[:cntrl:]]'"), 'R5.4: sin saltos de línea ni tabuladores');
+  assert.ok(lp.includes("reward !~ '[\\u0080-\\u009f]'"), 'R5.4: sin los caracteres de control U+0080 a U+009F, sin depender del idioma de la base');
   assert.ok(lp.includes('strpos(reward, chr(8232)) = 0') && lp.includes('strpos(reward, chr(8233)) = 0'), 'R5.4: sin U+2028 ni U+2029');
   assert.ok(lp.includes('starts_at timestamptz not null default now()'));
 
