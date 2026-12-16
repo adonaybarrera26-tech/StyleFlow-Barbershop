@@ -4,7 +4,7 @@ Cada tarea empieza con su prueba (que debe fallar), sigue con el código mínimo
 
 **Orden de construcción: #23, luego #22 (clases fijas), luego #24.** #24 usa las tablas `class_times` y `class_cancellations` de #22 (R1.7), así que se empieza cuando #22 ya esté unida y aplicada en la base, en una rama nueva desde main. #22 y #24 tocan los mismos archivos: las dos agregan su bloque al final de `supabase/schema.sql` (el de #24 va **después** del de #22) y las dos cambian `pages/admin/AdminDashboard.tsx` y `services/dataService.ts`. Por eso #24 no se construye en paralelo con #22: si la rama ya existía, se rehace desde main con #22 unida antes de seguir.
 
-- [ ] 1. Tablas, permisos y funciones en la base
+- [x] 1. Tablas, permisos y funciones en la base
   - Pruebas:
     - `tests/lealtad-base.test.ts` (lee `schema.sql`):
       - tablas, `check`, RLS y políticas, con la regla del día en la política `delete`;
@@ -52,7 +52,7 @@ Cada tarea empieza con su prueba (que debe fallar), sigue con el código mínimo
   - Asesores de seguridad sin alertas nuevas.
   - _Requisitos: R1.1, R1.2, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.10, R3.11, R3.13, R4.2, R5.1, R5.2, R5.3, R5.4, R5.5, R5.6, R5.8, R5.9_
 
-- [ ] 2. Lógica de la tarjeta
+- [x] 2. Lógica de la tarjeta
   - Pruebas en `tests/lealtad.test.ts`:
     - `loyaltyProgress`: 0, 1, 7, 9, 10 y 13 de 10; meta 50 en 5 renglones;
     - `loyaltyLine`: los textos exactos de R2.1 a R2.3, "Te faltan" y "Te falta", "clases" y "citas"; un premio "1 cita gratis" no cambia en un estudio;
@@ -68,7 +68,7 @@ Cada tarea empieza con su prueba (que debe fallar), sigue con el código mínimo
   - Código: `services/loyalty.ts` y tipos.
   - _Requisitos: R1.6, R2.1, R2.2, R2.3, R2.4, R3.1, R3.2, R3.3, R3.4, R3.5, R3.8, R3.9, R3.11, R4.3, R5.4, R5.6, R5.9_
 
-- [ ] 3. Datos
+- [x] 3. Datos
   - Pruebas en `tests/lealtad.test.ts`:
     - sin Supabase, todas las funciones de la tarjeta regresan `null` o `[]`;
     - `saveLoyaltySettings` solo manda `goal` y `reward`, usa `mutate(` con `'PATCH'` y lanza un error si no cambia ninguna fila (`not_saved`) (R4.3);
@@ -79,7 +79,7 @@ Cada tarea empieza con su prueba (que debe fallar), sigue con el código mínimo
   - Código: funciones en `dataService.ts` y el comentario de `cleanupOldBookings`.
   - _Requisitos: R1.1, R1.2, R3.5, R4.3, R5.6, R5.7_
 
-- [ ] 4. Pantallas
+- [x] 4. Pantallas
   - Pruebas en `tests/lealtad-pantallas.test.ts` (leen los `.tsx`):
     - Home (solo con agenda), "Mis reservas", Clientes y Configuración solo pintan la tarjeta con programa activo;
     - en "Mis reservas", un error de `getMyLoyalty` no esconde las citas, y la tarjeta sale también sin citas próximas;
@@ -102,7 +102,7 @@ Cada tarea empieza con su prueba (que debe fallar), sigue con el código mínimo
   - Código: `Home.tsx`, `MyBookingsPage.tsx`, `AdminCustomers.tsx` y `AdminDashboard.tsx`.
   - _Requisitos: R1.1, R2.1, R2.4, R2.5, R2.6, R3.1, R3.2, R3.3, R3.5, R3.6, R3.7, R3.9, R3.10, R3.11, R3.12, R3.13, R3.14, R4.1, R4.3_
 
-- [ ] 5. README
+- [x] 5. README
   - Sección nueva "Extras por negocio": qué es la tarjeta de lealtad, el SQL para activarla, desactivarla y volver a activarla (todos con `returning`), y la advertencia de que cuenta desde el día de activación.
   - Paso de operación (era R1.3, retirado de los requisitos).
 
