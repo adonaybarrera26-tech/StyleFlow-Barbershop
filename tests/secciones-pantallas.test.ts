@@ -145,3 +145,63 @@ test('R2.2, R2.3 y R6.3 — con actividades es un enlace a Reservar con el tipo 
 test('R2.6 — el botón grande de reservar no cambia', () => {
   assert.equal((portada.match(/to=\{path\('\/booking'\)\}/g) ?? []).length, 2);
 });
+
+// ---------------- Reservar ----------------
+
+const reservar = leer('pages/user/BookingPage.tsx');
+// El paso de elegir actividades: desde su "if" hasta el paso que sigue
+const pasoActividades = reservar.slice(reservar.indexOf("if (step === 'services') {"), reservar.indexOf("if (step === 'pro') {"));
+
+test('R6.3 y R3.2 — lee ?tipo= con parseTypeParam y solo lo usa para elegir la pestaña', () => {
+  assert.match(reservar, /import \{ useLocation, useNavigate, useSearchParams \} from 'react-router-dom';/);
+  assert.match(reservar, /const tipoParam = parseTypeParam\(useSearchParams\(\)\[0\]\.get\('tipo'\)\);/);
+  assert.equal((reservar.match(/tipoParam/g) ?? []).length, 2, 'tipoParam solo se declara y se pasa a pickTab');
+  assert.equal((reservar.match(/get\('tipo'\)/g) ?? []).length, 1, 'el valor crudo solo pasa por parseTypeParam');
+  assert.match(reservar, /import \{ ACTIVITY_TYPES, ActivityType, chosenNote, parseTypeParam, pickTab, pickedByType, removedNote, sectionsOn, servicesForTab, typeTab, typeTitle, typesAt \} from '\.\.\/\.\.\/services\/activityTypes';/);
+});
+
+test('R3.1, R3.2 y R3.3 — la pestaña se calcula en cada render con pickTab, solo con las secciones prendidas', () => {
+  assert.match(reservar, /const sections = sectionsOn\(business, false\);/);
+  assert.match(reservar, /const available = sections \? typesAt\(services, selectedLocation\?\.id \?\? null\) : \[\];/);
+  assert.match(reservar, /const \[tab, setTab\] = useState<ActivityType>\('clase'\);/);
+  assert.match(reservar, /const \[tabTouched, setTabTouched\] = useState\(false\);/);
+  assert.match(reservar, /const activeTab = sections \? pickTab\(tabTouched \? tab : tipoParam, available\) : null;/);
+  assert.match(reservar, /const visibleServices = servicesForTab\(services, selectedLocation\?\.id \?\? null, activeTab\);/);
+  assert.doesNotMatch(reservar, /services\.filter\(s => !s\.locationId \|\| s\.locationId === selectedLocation\?\.id\)/, 'la lista sale de servicesForTab');
+  // Cambiar de sucursal no toca la pestaña (pickTab la corrige sola)
+  const sucursal = bloque(reservar, 'const chooseLocation = (location: BusinessLocation) => {');
+  assert.doesNotMatch(sucursal, /setTab/);
+  assert.match(pasoActividades, /\{visibleServices\.map\(service => \{/);
+});
+
+test('R3.1, R3.4 y R3.7 — tres pestañas (botones con aria-pressed y disabled) arriba de la lista, con lo elegido de cada una', () => {
+  const desde = pasoActividades.indexOf('{sections && (');
+  assert.ok(desde >= 0, 'las pestañas no van dentro de {sections && (');
+  assert.ok(desde < pasoActividades.indexOf('{visibleServices.map('), 'las pestañas van arriba de la lista');
+  const pestanas = pasoActividades.slice(desde, pasoActividades.indexOf('{visibleServices.map('));
+  assert.match(pestanas, /\{ACTIVITY_TYPES\.map\(t => \(\s*<button/);
+  assert.match(pestanas, /type="button"/);
+  assert.match(pestanas, /aria-pressed=\{t === activeTab\}/);
+  assert.match(pestanas, /disabled=\{!available\.includes\(t\)\}/);
+  assert.match(pestanas, /onClick=\{\(\) => \{ setTab\(t\); setTabTouched\(true\); \}\}/);
+  assert.match(pestanas, /\{typeTab\(t, pickedByType\(selectedServices\)\[t\], available\.includes\(t\)\)\}/);
+  assert.doesNotMatch(pestanas, /setSelectedServices/, 'R3.4: cambiar de pestaña no quita lo elegido');
+});
+
+test('R3.6 — el título dice el tipo elegido; sin secciones sigue "Elige tus servicios"', () => {
+  assert.match(pasoActividades, /\{activeTab \? typeTitle\(activeTab\) : 'Elige tus servicios'\}/);
+  assert.doesNotMatch(pasoActividades, />Elige tus servicios</);
+});
+
+test('R3.5 — los avisos agregan lo elegido o lo quitado solo con las secciones; las reglas no cambian', () => {
+  const tocar = bloque(reservar, 'const toggleService = (service: Service) => {');
+  assert.match(tocar, /const check = canAddService\(selectedServices, service, classTimes\);/);
+  assert.match(tocar, /setClassNote\(sections \? `\$\{check\.message\} \$\{chosenNote\(selectedServices\)\}` : check\.message\);/);
+  assert.match(tocar, /const note = `Las clases de maestros distintos se reservan por separado\. Dejé solo «\$\{service\.title\}»\.`;/);
+  assert.match(tocar, /setSelectedServices\(\[service\]\);\n\s*setClassNote\(sections \? `\$\{note\} \$\{removedNote\(selectedServices\)\}` : note\);/);
+  assert.match(tocar, /if \(service\.professionalId && selectedServices\.some\(s => s\.professionalId && s\.professionalId !== service\.professionalId\)\)/);
+});
+
+test('R3.8 — reagendar sigue empezando en el horario', () => {
+  assert.match(reservar, /useState<Step>\(reschedule \? 'time' : needsLocation \? 'location' : 'services'\)/);
+});

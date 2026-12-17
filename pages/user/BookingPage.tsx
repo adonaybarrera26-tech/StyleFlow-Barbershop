@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Service, Booking, BusinessLocation, BusinessSettings, ClassCancellation, ClassTime, MyBooking, Professional, RescheduleState, TicketState } from '../../types';
 import { getServices, createBooking, rescheduleMyBooking, getTakenSlots, getBusinessSettings, getProfessionals, getClassTimes, getClassCancellations, getMyBookings } from '../../services/dataService';
 import { activeLocationIds, isClassBusiness, classSlotsFor, classLocationOf, mexicoNow, teacherBusyWithClass, canAddService, hasFixedTimes, classErrorMessage } from '../../services/classes';
 import { useBusiness } from '../../services/BusinessContext';
+import { ACTIVITY_TYPES, ActivityType, chosenNote, parseTypeParam, pickTab, pickedByType, removedNote, sectionsOn, servicesForTab, typeTab, typeTitle, typesAt } from '../../services/activityTypes';
 import { getCategory } from '../../services/categories';
 import { DEFAULT_SETTINGS, DEFAULT_WAIVER_TEXT } from '../../constants';
 import { formatMXN, formatDateShort, formatTime, isValidMexicanPhone, dateToNoonIso } from '../../services/format';
@@ -74,6 +75,14 @@ const BookingPage: React.FC = () => {
   const captchaRef = useRef<CaptchaHandle>(null);
   const [formError, setFormError] = useState('');
   const [classNote, setClassNote] = useState('');
+
+  // Secciones Clases, Servicios y Talleres (#28). Los tours ya van a otra página (BookingSwitch).
+  // ?tipo= solo se compara con la lista fija; lo que llegó nunca se pinta ni se usa tal cual (R6.3)
+  const sections = sectionsOn(business, false);
+  const tipoParam = parseTypeParam(useSearchParams()[0].get('tipo'));
+  // La última pestaña que tocó la persona; mientras no toque ninguna, manda el tipo de la dirección (R3.2)
+  const [tab, setTab] = useState<ActivityType>('clase');
+  const [tabTouched, setTabTouched] = useState(false);
 
   // Horarios disponibles y configuración
   const [availableSlots, setAvailableSlots] = useState<{ time: string; free: number; pro: Professional | null }[]>([]);
@@ -184,8 +193,13 @@ const BookingPage: React.FC = () => {
   // ¿Lo que eligió es una clase con sus propios lugares? Entonces cada horario dice cuántos quedan
   const classMode = hasClassCapacity(chosenServices);
 
-  // Servicios que se ofrecen en la sucursal elegida (los que no tienen sucursal se ofrecen en todas)
-  const visibleServices = services.filter(s => !s.locationId || s.locationId === selectedLocation?.id);
+  // Pestaña que se ve: se calcula en cada render, así un cambio de sucursal (o una lista nueva) pasa sola al primer
+  // tipo que tenga actividades ahí (R3.2, R3.3). Sin secciones es null y todo queda como antes.
+  const available = sections ? typesAt(services, selectedLocation?.id ?? null) : [];
+  const activeTab = sections ? pickTab(tabTouched ? tab : tipoParam, available) : null;
+
+  // Servicios que se ofrecen en la sucursal elegida (los que no tienen sucursal se ofrecen en todas) y, con secciones, de la pestaña
+  const visibleServices = servicesForTab(services, selectedLocation?.id ?? null, activeTab);
 
   // Actualiza los horarios disponibles cuando cambia la fecha, la sucursal, el profesional o las citas
   useEffect(() => {
@@ -351,14 +365,16 @@ const BookingPage: React.FC = () => {
     }
     // Una clase con horario fijo se aparta sola (R5.5)
     const check = canAddService(selectedServices, service, classTimes);
+    // Con secciones, los avisos dicen además qué hay elegido o qué se quitó, y en qué sección (R3.5)
     if (!check.ok) {
-      setClassNote(check.message);
+      setClassNote(sections ? `${check.message} ${chosenNote(selectedServices)}` : check.message);
       return;
     }
     // Las clases de maestros distintos se reservan por separado: se queda solo la que tocó
     if (service.professionalId && selectedServices.some(s => s.professionalId && s.professionalId !== service.professionalId)) {
+      const note = `Las clases de maestros distintos se reservan por separado. Dejé solo «${service.title}».`;
       setSelectedServices([service]);
-      setClassNote(`Las clases de maestros distintos se reservan por separado. Dejé solo «${service.title}».`);
+      setClassNote(sections ? `${note} ${removedNote(selectedServices)}` : note);
       return;
     }
     setClassNote('');
@@ -709,7 +725,7 @@ const BookingPage: React.FC = () => {
 
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <h2 className="text-2xl font-bold text-white">Elige tus servicios</h2>
+            <h2 className="text-2xl font-bold text-white">{activeTab ? typeTitle(activeTab) : 'Elige tus servicios'}</h2>
             <span className="bg-amber-500/10 text-amber-500 px-3 py-1 rounded-full text-sm font-medium border border-amber-500/20">{stepLabel('services')}</span>
           </div>
           {locationBadge}
@@ -721,6 +737,29 @@ const BookingPage: React.FC = () => {
 
         {classNote && (
           <p role="status" className="text-amber-500 text-sm text-center bg-amber-500/10 py-3 px-4 rounded-xl border border-amber-500/20">{classNote}</p>
+        )}
+
+        {/* Pestañas de las secciones (#28): siempre las tres; sin actividades en esta sucursal dicen "pronto" y no se eligen.
+            Cambiar de pestaña no quita lo elegido (R3.4) */}
+        {sections && (
+          <div role="group" aria-label="Secciones" className="flex flex-wrap gap-2">
+            {ACTIVITY_TYPES.map(t => (
+              <button
+                key={t}
+                type="button"
+                aria-pressed={t === activeTab}
+                disabled={!available.includes(t)}
+                onClick={() => { setTab(t); setTabTouched(true); }}
+                className={`px-4 py-2 rounded-full text-sm font-semibold border-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+                  t === activeTab
+                    ? 'border-amber-500 bg-amber-500/10 text-amber-500'
+                    : 'border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700'
+                }`}
+              >
+                {typeTab(t, pickedByType(selectedServices)[t], available.includes(t))}
+              </button>
+            ))}
+          </div>
         )}
 
         <div className="grid gap-4 md:grid-cols-2">
