@@ -40,10 +40,10 @@ En la app, cada cosa que se reserva es un **servicio** (tabla `services`), sea u
 
 **Historia:** Como alumna o clienta de C.A.M.I Interlomas, quiero ver desde el inicio si busco una clase, un servicio o un taller, para ir directo a lo mío.
 
-- **R2.1** MIENTRAS el negocio sea de clases, tenga plan Completa, no sea de tours y tenga actividades de **al menos dos** tipos, el inicio DEBERÁ mostrar, debajo de los botones de reservar y de WhatsApp, una sección con un botón por cada tipo que tenga al menos una actividad, en este orden: Clases, Servicios, Talleres. Cada botón DEBERÁ decir cuántas actividades tiene ("11 clases", "1 servicio", "2 talleres"). En el inicio se cuentan las actividades de todo el negocio, de todas las sucursales.
+- **R2.1** MIENTRAS el negocio sea de clases, tenga plan Completa, no sea de tours y tenga actividades de **al menos dos** tipos, el inicio DEBERÁ mostrar, debajo de los botones de reservar y de WhatsApp, una sección con un botón por cada tipo que tenga al menos una actividad, en este orden: Clases, Servicios, Talleres. Cada botón DEBERÁ decir cuántas actividades tiene ("11 clases", "1 servicio", "2 talleres"). En el inicio se cuentan las actividades de todo el negocio que Reservar puede enseñar: las que no tienen sucursal y las de una sucursal activa.
 - **R2.2** CUANDO alguien toque uno de esos botones, la app DEBERÁ abrir Reservar con ese tipo elegido (R3.2).
 - **R2.3** MIENTRAS no se cumpla R2.1 (otro giro, plan Básica, tours, o un solo tipo), el inicio DEBERÁ verse igual que hoy.
-- **R2.4** El inicio DEBERÁ pedir la lista de actividades solo en negocios de clases con plan Completa y fuera de tours; los demás negocios NO DEBERÁN hacer esa consulta de más.
+- **R2.4** Con plan Completa, el inicio DEBERÁ pedir la lista de actividades solo en negocios de clases fuera de tours; las barberías y los demás giros con Completa NO DEBERÁN hacer esa consulta de más. En plan Básica sigue como hoy (ya la pide para su lista de precios).
 - **R2.5** SI la lista de actividades no se puede leer, ENTONCES el inicio NO DEBERÁ mostrar la sección, y lo demás DEBERÁ verse como hoy.
 - **R2.6** El botón grande "Reserva tu clase" DEBERÁ seguir abriendo Reservar como hoy, con el primer tipo que tenga actividades (R3.2).
 
@@ -52,10 +52,14 @@ En la app, cada cosa que se reserva es un **servicio** (tabla `services`), sea u
 **Historia:** Como alumna, quiero ver solo las actividades del tipo que elegí, y poder cambiar de tipo sin perder lo que ya escogí.
 
 - **R3.1** MIENTRAS se cumplan las condiciones de R2.1, el paso de elegir actividades DEBERÁ mostrar arriba de la lista unas pestañas con los tipos que tienen actividades **en la sucursal elegida** (mismo orden que R2.1), y la lista DEBERÁ mostrar solo las actividades del tipo elegido que se ofrecen en esa sucursal (como hoy). SI en esa sucursal solo queda un tipo, ENTONCES no se muestran pestañas y la lista se ve como hoy.
-- **R3.2** CUANDO Reservar se abra con un tipo en la dirección (`?tipo=clase`, `?tipo=servicio` o `?tipo=taller`) y ese tipo tenga actividades en la sucursal elegida, DEBERÁ empezar en ese tipo. SI no trae tipo, o trae uno desconocido o sin actividades en esa sucursal, ENTONCES DEBERÁ empezar en el primer tipo que tenga actividades ahí.
-- **R3.3** CUANDO se elija o se cambie la sucursal, SI la pestaña actual no tiene actividades en esa sucursal, ENTONCES la app DEBERÁ pasar al primer tipo que sí tenga. SI la pestaña sí tiene, DEBERÁ quedarse en ella.
+- **R3.2** CUANDO Reservar se abra con un tipo en la dirección (`?tipo=clase`, `?tipo=servicio` o `?tipo=taller`) y ese tipo tenga actividades en la sucursal elegida, DEBERÁ empezar en ese tipo. SI no trae tipo, o trae uno desconocido o sin actividades en esa sucursal, ENTONCES DEBERÁ empezar en el primer tipo que tenga actividades ahí. Con varias sucursales, la sucursal se elige primero: el tipo de la dirección DEBERÁ guardarse y usarse al elegir la sucursal, mientras la persona no haya tocado una pestaña.
+- **R3.3** CUANDO se cambie la sucursal después de que la persona tocó una pestaña, SI esa pestaña no tiene actividades en la sucursal nueva, ENTONCES la app DEBERÁ pasar al primer tipo que sí tenga. SI la pestaña sí tiene, DEBERÁ quedarse en ella. SI en la sucursal nueva hay menos de dos tipos, ENTONCES no hay pestañas (R3.1).
 - **R3.4** CUANDO la persona cambie de pestaña, la app DEBERÁ conservar las actividades que ya eligió en otras pestañas, y el total DEBERÁ sumarlas todas. Cada pestaña con algo elegido DEBERÁ decir cuántas (por ejemplo, "Clases · 1"), y DEBERÁ actualizarse en cuanto cambie lo elegido.
-- **R3.5** Las reglas que hoy quitan lo ya elegido DEBERÁN seguir igual entre pestañas: una clase con horario fijo se aparta sola, y las clases de maestros distintos se reservan por separado. CUANDO una de esas reglas impida agregar o quite algo elegido en otra pestaña, el aviso DEBERÁ decir el nombre de la actividad y su sección (por ejemplo, "«Servicio SPA» (Servicios)"), para que se sepa dónde está.
+- **R3.5** Las reglas que hoy quitan lo ya elegido DEBERÁN seguir igual entre pestañas: una clase con horario fijo se aparta sola, y las clases de maestros distintos se reservan por separado. MIENTRAS haya pestañas, sus avisos DEBERÁN decir qué hay elegido y en qué sección, así:
+  - **Horario fijo** (no deja agregar): el texto de hoy, "Esta clase se aparta sola: quita lo demás para elegirla.", seguido de "Ya elegiste: «Box Matutino Adultos» (Clases), «Servicio SPA» (Servicios)." con todo lo elegido, en el orden en que se eligió.
+  - **Maestros distintos** (deja solo la que se tocó): el texto de hoy, "Las clases de maestros distintos se reservan por separado. Dejé solo «Yoga».", seguido de "Quité: «Twerk» (Clases), «Belleza» (Servicios)." con todo lo que se quitó.
+
+  Sin pestañas, los dos avisos DEBERÁN quedar como hoy. La regla de horario fijo (`canAddService`) no cambia.
 - **R3.6** El título del paso DEBERÁ decir el tipo elegido: "Elige tus clases", "Elige tus servicios" o "Elige tus talleres". MIENTRAS no haya pestañas, DEBERÁ quedar como hoy.
 - **R3.7** Las pestañas DEBERÁN ser botones (`button`) con `aria-pressed` en la elegida, que se puedan usar con el teclado.
 - **R3.8** Reagendar una cita y los demás pasos (sucursal, con quién, horario, datos) DEBERÁN funcionar como hoy.
@@ -65,7 +69,7 @@ En la app, cada cosa que se reserva es un **servicio** (tabla `services`), sea u
 **Historia:** Como dueña de C.A.M.I Interlomas, quiero elegir en cuál sección va cada actividad cuando la agrego o la edito.
 
 - **R4.1** MIENTRAS el negocio sea de clases, con plan Completa y fuera de tours, el formulario de Servicios DEBERÁ mostrar el campo "Sección" con tres opciones: Clase, Servicio y Taller, con su etiqueta ligada al campo (`label` con `htmlFor` e `id`, como #23 R1.1). Al agregar una actividad nueva DEBERÁ venir en Clase.
-- **R4.2** CUANDO se guarde una actividad en esas condiciones, la app DEBERÁ mandar `activity_type` con lo elegido. MIENTRAS no se cumplan esas condiciones, lo que se manda NO DEBERÁ llevar `activity_type`, así ese dato no se cambia.
+- **R4.2** CUANDO se guarde una actividad en esas condiciones, la app DEBERÁ mandar `activity_type` con lo elegido. CUANDO se edite una actividad que ya es Servicio o Taller y se guarde sin tocar "Sección", DEBERÁ quedar con el mismo tipo. MIENTRAS no se cumplan esas condiciones, lo que se manda NO DEBERÁ llevar `activity_type`, así ese dato no se cambia.
 - **R4.3** MIENTRAS se cumplan las condiciones de R4.1, cada actividad de la lista del panel DEBERÁ mostrar su sección ("Clase", "Servicio" o "Taller").
 - **R4.4** CUANDO se guarde un cambio de sección, el inicio y Reservar DEBERÁN mostrarlo la siguiente vez que se abran, sin que nadie más haga nada.
 
