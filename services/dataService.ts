@@ -281,9 +281,10 @@ export const getServices = async (businessId: string): Promise<Service[]> => {
 
 // classFields: si el formulario mostró los campos de clase (services/serviceForm.ts). Sin ellos no se mandan
 // cupo, maestro ni WhatsApp, así no se borran. Es obligatorio a propósito: quien guarda tiene que decidirlo.
-export const saveService = async (businessId: string, service: Service, classFields: boolean): Promise<void> => {
+// sectionField: si el formulario mostró el campo "Sección" (#28); sin él no se manda activity_type. También obligatorio.
+export const saveService = async (businessId: string, service: Service, classFields: boolean, sectionField: boolean): Promise<void> => {
   if (isSupabaseEnabled()) {
-    const body = serviceBody(service, classFields);
+    const body = serviceBody(service, classFields, sectionField);
 
     if (isUuid(service.id)) {
       await mutate(`/rest/v1/services?id=eq.${service.id}&business_id=eq.${businessId}`, 'PATCH', body);

@@ -28,6 +28,7 @@ import { addDaysKey, classErrorMessage, fixedClassesNotice, isCancelledClassBook
 import { canSeeClassesTab } from '../../services/roles';
 import AdminClasses from './AdminClasses';
 import { showClassFields } from '../../services/serviceForm';
+import { ACTIVITY_TYPES, sectionsOn, toActivityType, typeName } from '../../services/activityTypes';
 import { partyText } from '../../services/tours';
 import StatusChip from '../../components/StatusChip';
 import { buildBookingConfirmedMessage, buildGenericReviewMessage, buildReviewRequestMessage } from '../../services/ticket';
@@ -71,6 +72,8 @@ const AdminDashboard: React.FC = () => {
   // El servicio como estaba al abrirlo (no el borrador): decide si salen los campos de clase, así vaciarlos no los esconde
   const savedService = services.find(s => s.id === editingService?.id);
   const classFields = hasAgenda && !tours && showClassFields(classBusiness, savedService);
+  // Campo "Sección" (Clase, Servicio o Taller) y su etiqueta en la lista: solo con las secciones prendidas (#28)
+  const sectionField = sectionsOn(business, tours);
   const [showTodayOnly, setShowTodayOnly] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -408,11 +411,13 @@ const AdminDashboard: React.FC = () => {
             stops: (editingService.stops || []).map(stop => stop.trim()).filter(Boolean),
             photoUrl: editingService.photoUrl || ''
           }
-        : {})
+        : {}),
+      // Sección (#28): solo con el campo; así editar otra cosa no la cambia, y los demás negocios guardan lo mismo de antes
+      ...(sectionField ? { activityType: editingService.activityType } : {})
     };
 
     try {
-      await saveService(business.id, newService, classFields);
+      await saveService(business.id, newService, classFields, sectionField);
       setEditingService(null);
       loadData(true);
       setNotification({ type: 'success', message: tours ? 'Tour guardado correctamente.' : 'Servicio guardado correctamente.' });
@@ -1359,6 +1364,19 @@ const AdminDashboard: React.FC = () => {
                             className="w-full p-3 bg-slate-950 border border-slate-700 rounded-lg text-white focus:border-amber-500 outline-none"
                          />
                        </div>
+                       {sectionField && (
+                         <div>
+                           <label htmlFor="servicio-seccion" className="block text-slate-400 text-sm mb-2">Sección</label>
+                           <select
+                              id="servicio-seccion"
+                              value={toActivityType(editingService.activityType)}
+                              onChange={e => setEditingService({...editingService, activityType: toActivityType(e.target.value)})}
+                              className="w-full p-3 bg-slate-950 border border-slate-700 rounded-lg text-white focus:border-amber-500 outline-none"
+                           >
+                              {ACTIVITY_TYPES.map(t => <option key={t} value={t}>{typeName(t)}</option>)}
+                           </select>
+                         </div>
+                       )}
                        {hasAgenda && (
                          <div>
                            <label htmlFor="servicio-duracion" className="block text-slate-400 text-sm mb-2">Duración (minutos)</label>
@@ -1472,6 +1490,9 @@ const AdminDashboard: React.FC = () => {
                    <div key={service.id} className="bg-slate-900 p-5 rounded-xl border border-slate-800 shadow-sm flex justify-between items-start group hover:border-slate-700 transition-all">
                        <div>
                            <h4 className="font-bold text-white text-lg">{service.title}</h4>
+                           {sectionField && (
+                               <span className="inline-block mt-1 text-xs font-medium text-amber-500 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-full">{typeName(toActivityType(service.activityType))}</span>
+                           )}
                            <p className="text-sm text-slate-400 mt-2">{formatMXN(service.price)} MXN{tours && service.childPrice != null ? ` · niño ${formatMXN(service.childPrice)}` : ''}</p>
                            {hasAgenda && <p className="text-xs text-slate-500 mt-1 flex items-center gap-1"><Clock size={12}/> {service.durationMinutes} min</p>}
                            {hasAgenda && !tours && service.capacity != null && <p className="text-xs text-slate-500 mt-1 flex items-center gap-1"><Users size={12}/> {service.capacity === 1 ? '1 lugar' : `${service.capacity} lugares`}</p>}

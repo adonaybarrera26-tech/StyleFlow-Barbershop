@@ -50,7 +50,7 @@ const base: Service = {
 const LLAVES_DE_CLASE = ['capacity', 'professional_id', 'whatsapp'];
 
 test('R2.1 — sin campos de clase, lo que se manda no trae cupo, maestro ni WhatsApp', () => {
-  const cuerpo = serviceBody(base, false);
+  const cuerpo = serviceBody(base, false, false);
   for (const llave of LLAVES_DE_CLASE) assert.ok(!(llave in cuerpo), `el cuerpo trae ${llave}`);
   assert.equal(cuerpo.title, 'Corte de cabello');
   assert.equal(cuerpo.price, 150);
@@ -59,15 +59,15 @@ test('R2.1 — sin campos de clase, lo que se manda no trae cupo, maestro ni Wha
 });
 
 test('R2.1 — con campos de clase, lo que se manda trae cupo, maestro y WhatsApp', () => {
-  const cuerpo = serviceBody(base, true);
+  const cuerpo = serviceBody(base, true, false);
   assert.equal(cuerpo.capacity, 2);
   assert.equal(cuerpo.professional_id, 'p-luis');
   assert.equal(cuerpo.whatsapp, '525512345678');
 });
 
 test('R2.1 — los datos de tours van igual que antes, solo si el servicio los trae', () => {
-  assert.ok(!('stops' in serviceBody(base, false)), 'un servicio sin paradas manda stops');
-  const tour = serviceBody({ ...base, capacity: null, professionalId: null, whatsapp: null, stops: ['Centro'], childPrice: 80, childLabel: '7 a 15', titleEn: 'Tour', descriptionEn: '', photoUrl: '' }, false);
+  assert.ok(!('stops' in serviceBody(base, false, false)), 'un servicio sin paradas manda stops');
+  const tour = serviceBody({ ...base, capacity: null, professionalId: null, whatsapp: null, stops: ['Centro'], childPrice: 80, childLabel: '7 a 15', titleEn: 'Tour', descriptionEn: '', photoUrl: '' }, false, false);
   assert.deepEqual(tour.stops, ['Centro']);
   assert.equal(tour.child_price, 80);
   assert.equal(tour.child_label, '7 a 15');
@@ -90,7 +90,7 @@ test('R2.1 — vaciar los campos en el borrador no los esconde, y al guardar se 
   const borrador: Service = { ...guardado, capacity: null, professionalId: null, whatsapp: null }; // el dueño los vació
   const conCampos = showClassFields(false, guardado);
   assert.equal(conCampos, true);
-  const cuerpo = serviceBody(borrador, conCampos);
+  const cuerpo = serviceBody(borrador, conCampos, false);
   assert.equal(cuerpo.capacity, null);
   assert.equal(cuerpo.professional_id, null);
   assert.equal(cuerpo.whatsapp, null);
@@ -101,9 +101,9 @@ const leer = (...partes: string[]): string => fs.readFileSync(path.resolve(...pa
 
 test('R2.1 — saveService pide classFields sin valor por defecto y arma lo que manda con serviceBody', () => {
   const datos = leer('services', 'dataService.ts');
-  assert.match(datos, /export const saveService = async \(businessId: string, service: Service, classFields: boolean\)/, 'saveService no pide classFields: boolean');
+  assert.match(datos, /export const saveService = async \(businessId: string, service: Service, classFields: boolean, sectionField: boolean\)/, 'saveService no pide classFields: boolean (ni sectionField: boolean, #28)');
   const cuerpo = datos.slice(datos.indexOf('export const saveService'), datos.indexOf('export const saveService') + 1500);
-  assert.match(cuerpo, /serviceBody\(service, classFields\)/, 'saveService no usa serviceBody(service, classFields)');
+  assert.match(cuerpo, /serviceBody\(service, classFields, sectionField\)/, 'saveService no usa serviceBody(service, classFields, sectionField)');
   assert.doesNotMatch(cuerpo, /capacity: service\.capacity/, 'saveService todavía arma el cupo por su cuenta');
 });
 
@@ -113,7 +113,7 @@ test('R2.1 — el panel decide los campos con el servicio guardado y los usa en 
   assert.match(panel, /const savedService = services\.find\(s => s\.id === editingService\?\.id\)/, 'no busca el servicio guardado');
   assert.match(panel, /const classFields = hasAgenda && !tours && showClassFields\(classBusiness, savedService\)/, 'classFields no usa la expresión completa');
   assert.doesNotMatch(panel, /showClassFields\([^)]*editingService/, 'showClassFields recibe el borrador');
-  assert.match(panel, /saveService\(business\.id, newService, classFields\)/, 'el panel no pasa classFields a saveService');
+  assert.match(panel, /saveService\(business\.id, newService, classFields, sectionField\)/, 'el panel no pasa classFields (ni sectionField, #28) a saveService');
 
   // La revisión del WhatsApp de la clase solo con classFields
   const guardar = panel.slice(panel.indexOf('const handleSaveService'), panel.indexOf('await saveService('));

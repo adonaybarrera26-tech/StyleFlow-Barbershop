@@ -20,6 +20,7 @@ import {
   chosenNote,
   removedNote
 } from '../services/activityTypes';
+import { serviceBody } from '../services/serviceForm';
 import type { Service } from '../types';
 
 // Una actividad de prueba: sin sucursal y sin sección, salvo que se diga otra cosa
@@ -150,4 +151,48 @@ test('R3.5 — removedNote: todo lo que se quitó, con su sección', () => {
   assert.equal(removedNote([]), '');
   assert.equal(removedNote([rara]), 'Quité: «Twerk» (Clases).');
   assert.equal(removedNote([rara, belleza]), 'Quité: «Twerk» (Clases), «Belleza» (Servicios).');
+});
+
+// ---------------- Panel: lo que se manda al guardar ----------------
+
+const pole: Service = {
+  id: '23bca803-3435-441d-9826-36deafcabf55',
+  title: 'Pole nivel 1',
+  price: 150,
+  durationMinutes: 60,
+  description: 'Para empezar',
+  locationId: null,
+  capacity: 6,
+  professionalId: 'p-ana',
+  whatsapp: '525512345678'
+};
+
+test('R4.1 y R4.2 — serviceBody con el campo Sección: manda activity_type; vacía o desconocida va como clase', () => {
+  assert.equal(serviceBody({ ...pole, activityType: null }, false, true).activity_type, 'clase', 'sin sección');
+  assert.equal(serviceBody({ ...pole }, false, true).activity_type, 'clase', 'alta nueva, sin la llave');
+  assert.equal(serviceBody({ ...pole, activityType: 'clase' }, false, true).activity_type, 'clase');
+  assert.equal(serviceBody({ ...pole, activityType: 'servicio' }, false, true).activity_type, 'servicio', 'se conserva al editar otra cosa');
+  assert.equal(serviceBody({ ...pole, activityType: 'taller' }, true, true).activity_type, 'taller');
+  assert.equal(serviceBody({ ...pole, activityType: 'curso' as any }, false, true).activity_type, 'clase', 'desconocida');
+});
+
+test('R4.2 — serviceBody sin el campo Sección: lo mismo de hoy, sin activity_type', () => {
+  const conSeccion: Service = { ...pole, activityType: 'servicio' };
+  assert.deepEqual(serviceBody(conSeccion, false, false), {
+    title: 'Pole nivel 1',
+    price: 150,
+    duration_minutes: 60,
+    description: 'Para empezar',
+    location_id: null
+  });
+  assert.deepEqual(serviceBody(conSeccion, true, false), {
+    title: 'Pole nivel 1',
+    price: 150,
+    duration_minutes: 60,
+    description: 'Para empezar',
+    location_id: null,
+    capacity: 6,
+    professional_id: 'p-ana',
+    whatsapp: '525512345678'
+  });
 });
