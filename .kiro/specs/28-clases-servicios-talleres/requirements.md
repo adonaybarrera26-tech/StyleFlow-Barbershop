@@ -15,7 +15,9 @@ En la app, cada cosa que se reserva es un **servicio** (tabla `services`), sea u
 
 **Datos comprobados en la base** (17 dic 2026, solo lectura):
 - La tabla `services` no tiene hoy ningún campo de tipo o categoría. Hay que agregarlo.
-- `cami-interlomas`: giro estudio, plan Completa, sin sucursales, 13 actividades. 11 se ven como clases (Box, Yoga, Pole, Twerk, Dibujo, Stretch & Flex, Multiaparato, Danza tahitiana, la clase temática de los viernes). 2 se llaman "Servicio SPA" y "Belleza", con precio de $1 y la descripción "Servicios de SPA & Wellness" y "Servicios de Belleza". Ningún taller.
+- `cami-interlomas`: giro estudio, plan Completa, sin sucursales, 13 actividades y ningún taller:
+  - **Se ven como clases (11):** Clase temática Friday's Night (`ae6ebbf4`), Stretch & Flex (`2b30c1a6`), Box Matutino Adultos (`0ab08589`), Box Verspertino hasta 16 años (`9fd8d302`), Box Vespertino Adultos (`df737564`), Multiaparato (`f81fac12`), Twerk (`be7cc926`), Danza tahitiana (Ori Tahiti) (`647bbee5`), Pole Miércoles (`4e0f0431`), Dibujo- A partir de 13 años (`04287d21`) y Yoga (`2ee21367`).
+  - **Se ven como servicios (2):** "Servicio SPA" (`23a33267-7d98-4d57-9e54-9e032d4a1f90`) y "Belleza" (`4cf9b905-5990-4572-ab31-af67648fcc87`), con precio de $1 y la descripción "Servicios de SPA & Wellness" y "Servicios de Belleza".
 - Otros negocios de clases: `demo-pole` (Completa, 2 sucursales, 6 actividades), `demo-pole-basica` (Básica) y `pole-essence` (Completa, 2 sucursales, 6 actividades).
 
 **Decisiones** (tomadas por defecto, **pendientes de que Adonay las confirme**):
@@ -38,21 +40,25 @@ En la app, cada cosa que se reserva es un **servicio** (tabla `services`), sea u
 
 **Historia:** Como alumna o clienta de C.A.M.I Interlomas, quiero ver desde el inicio si busco una clase, un servicio o un taller, para ir directo a lo mío.
 
-- **R2.1** MIENTRAS el negocio sea de clases, tenga plan Completa, no sea de tours y tenga actividades de **al menos dos** tipos, el inicio DEBERÁ mostrar, debajo de los botones de reservar y de WhatsApp, una sección con un botón por cada tipo que tenga al menos una actividad, en este orden: Clases, Servicios, Talleres. Cada botón DEBERÁ decir cuántas actividades tiene ("11 clases", "1 servicio", "2 talleres").
+- **R2.1** MIENTRAS el negocio sea de clases, tenga plan Completa, no sea de tours y tenga actividades de **al menos dos** tipos, el inicio DEBERÁ mostrar, debajo de los botones de reservar y de WhatsApp, una sección con un botón por cada tipo que tenga al menos una actividad, en este orden: Clases, Servicios, Talleres. Cada botón DEBERÁ decir cuántas actividades tiene ("11 clases", "1 servicio", "2 talleres"). En el inicio se cuentan las actividades de todo el negocio, de todas las sucursales.
 - **R2.2** CUANDO alguien toque uno de esos botones, la app DEBERÁ abrir Reservar con ese tipo elegido (R3.2).
 - **R2.3** MIENTRAS no se cumpla R2.1 (otro giro, plan Básica, tours, o un solo tipo), el inicio DEBERÁ verse igual que hoy.
-- **R2.4** SI la lista de actividades no se puede leer, ENTONCES el inicio NO DEBERÁ mostrar la sección, y lo demás DEBERÁ verse como hoy.
-- **R2.5** El botón grande "Reserva tu clase" DEBERÁ seguir abriendo Reservar como hoy, con el primer tipo que tenga actividades (R3.2).
+- **R2.4** El inicio DEBERÁ pedir la lista de actividades solo en negocios de clases con plan Completa y fuera de tours; los demás negocios NO DEBERÁN hacer esa consulta de más.
+- **R2.5** SI la lista de actividades no se puede leer, ENTONCES el inicio NO DEBERÁ mostrar la sección, y lo demás DEBERÁ verse como hoy.
+- **R2.6** El botón grande "Reserva tu clase" DEBERÁ seguir abriendo Reservar como hoy, con el primer tipo que tenga actividades (R3.2).
 
 ## Requisito 3: secciones al reservar
 
 **Historia:** Como alumna, quiero ver solo las actividades del tipo que elegí, y poder cambiar de tipo sin perder lo que ya escogí.
 
-- **R3.1** MIENTRAS se cumplan las condiciones de R2.1, el paso de elegir actividades DEBERÁ mostrar arriba de la lista unas pestañas con los tipos que tienen actividades (mismo orden que R2.1), y la lista DEBERÁ mostrar solo las actividades del tipo elegido. Con sucursales, se cuentan solo las actividades que se ofrecen en la sucursal elegida (como hoy); SI en esa sucursal solo queda un tipo, ENTONCES no se muestran pestañas.
-- **R3.2** CUANDO Reservar se abra con un tipo en la dirección (`?tipo=clase`, `?tipo=servicio` o `?tipo=taller`) y ese tipo tenga actividades, DEBERÁ empezar en ese tipo. SI no trae tipo, o trae uno desconocido o sin actividades, ENTONCES DEBERÁ empezar en el primer tipo que tenga actividades.
-- **R3.3** CUANDO la persona cambie de pestaña, la app DEBERÁ conservar las actividades que ya eligió en otras pestañas, y el total DEBERÁ sumarlas todas. Cada pestaña con algo elegido DEBERÁ marcarlo (por ejemplo, "Clases · 1").
-- **R3.4** El título del paso DEBERÁ decir el tipo elegido: "Elige tus clases", "Elige tus servicios" o "Elige tus talleres". MIENTRAS no se cumplan las condiciones de R2.1, DEBERÁ quedar como hoy.
-- **R3.5** Reagendar una cita y los demás pasos (sucursal, con quién, horario, datos) DEBERÁN funcionar como hoy.
+- **R3.1** MIENTRAS se cumplan las condiciones de R2.1, el paso de elegir actividades DEBERÁ mostrar arriba de la lista unas pestañas con los tipos que tienen actividades **en la sucursal elegida** (mismo orden que R2.1), y la lista DEBERÁ mostrar solo las actividades del tipo elegido que se ofrecen en esa sucursal (como hoy). SI en esa sucursal solo queda un tipo, ENTONCES no se muestran pestañas y la lista se ve como hoy.
+- **R3.2** CUANDO Reservar se abra con un tipo en la dirección (`?tipo=clase`, `?tipo=servicio` o `?tipo=taller`) y ese tipo tenga actividades en la sucursal elegida, DEBERÁ empezar en ese tipo. SI no trae tipo, o trae uno desconocido o sin actividades en esa sucursal, ENTONCES DEBERÁ empezar en el primer tipo que tenga actividades ahí.
+- **R3.3** CUANDO se elija o se cambie la sucursal, SI la pestaña actual no tiene actividades en esa sucursal, ENTONCES la app DEBERÁ pasar al primer tipo que sí tenga. SI la pestaña sí tiene, DEBERÁ quedarse en ella.
+- **R3.4** CUANDO la persona cambie de pestaña, la app DEBERÁ conservar las actividades que ya eligió en otras pestañas, y el total DEBERÁ sumarlas todas. Cada pestaña con algo elegido DEBERÁ decir cuántas (por ejemplo, "Clases · 1"), y DEBERÁ actualizarse en cuanto cambie lo elegido.
+- **R3.5** Las reglas que hoy quitan lo ya elegido DEBERÁN seguir igual entre pestañas: una clase con horario fijo se aparta sola, y las clases de maestros distintos se reservan por separado. CUANDO una de esas reglas impida agregar o quite algo elegido en otra pestaña, el aviso DEBERÁ decir el nombre de la actividad y su sección (por ejemplo, "«Servicio SPA» (Servicios)"), para que se sepa dónde está.
+- **R3.6** El título del paso DEBERÁ decir el tipo elegido: "Elige tus clases", "Elige tus servicios" o "Elige tus talleres". MIENTRAS no haya pestañas, DEBERÁ quedar como hoy.
+- **R3.7** Las pestañas DEBERÁN ser botones (`button`) con `aria-pressed` en la elegida, que se puedan usar con el teclado.
+- **R3.8** Reagendar una cita y los demás pasos (sucursal, con quién, horario, datos) DEBERÁN funcionar como hoy.
 
 ## Requisito 4: tipo en el panel
 
@@ -72,14 +78,17 @@ En la app, cada cosa que se reserva es un **servicio** (tabla `services`), sea u
 **Historia:** Como Balam Logic, quiero que este cambio no abra permisos a nadie ni deje que se metan datos raros.
 
 - **R6.1** Solo quien hoy puede cambiar servicios de ese negocio (la política `services_update`, `is_business_admin`) DEBERÁ poder cambiar `activity_type`. El cambio NO DEBERÁ agregar, quitar ni ampliar políticas RLS ni funciones; solo DEBERÁ agregar `activity_type` a la lista de columnas que `authenticated` puede actualizar en `services`.
+
+  Riesgo que ya existía y se acepta: `is_business_admin` no mira el nivel, así que por la API cualquier acceso del negocio (también Recepción y Maestro) puede cambiar servicios, aunque el panel solo se lo deja a Dueño y Gerencia. Con esta columna pasa lo mismo, no más. La prueba SQL DEBERÁ incluir un acceso Recepción para dejarlo comprobado y escrito. Limitarlo por nivel queda fuera de esta spec (como #25 con el nivel Maestro).
 - **R6.2** SI un usuario sin sesión (`anon`) o el admin de otro negocio intenta cambiar `activity_type` de una actividad, ENTONCES la base DEBERÁ rechazarlo o no cambiar ninguna fila.
 - **R6.3** El tipo que llega en la dirección (`?tipo=`) DEBERÁ compararse contra la lista fija de tres valores y nunca DEBERÁ ponerse en la página, en un enlace ni en una consulta tal como llegó.
 - **R6.4** La corrección de R5.1 DEBERÁ:
   - ser un solo `update` con `where business_id = <id de cami-interlomas> and id in (<ids de esas dos actividades>)`;
   - correrse con el conector de Supabase, no en `schema.sql`;
-  - regresar exactamente 2 filas en su `returning`;
-  - poder deshacerse (las dos vuelven a `'clase'`), y eso DEBERÁ anotarse en el PR.
-- **R6.5** Después de aplicar la columna en vivo, DEBERÁN correrse los asesores de seguridad de Supabase y anotarse en el PR que no hay alertas nuevas.
+  - correr dentro de un bloque que se revierte solo si el `update` no cambia exactamente 2 filas;
+  - anotar en el PR el SQL exacto para deshacerlo (las dos vuelven a `'clase'`).
+- **R6.5** La columna y su grant DEBERÁN aplicarse en vivo **antes** de probar en la vista previa y antes del merge, y eso DEBERÁ anotarse en el PR. La vista previa usa la base de producción: si el código que manda `activity_type` corriera sin la columna, los estudios con plan Completa (cami-interlomas, pole-essence) no podrían guardar sus servicios. La columna sola no cambia nada de lo que se ve, así que es seguro aplicarla primero.
+- **R6.6** Después de aplicar la columna en vivo, DEBERÁN correrse los asesores de seguridad de Supabase y anotarse en el PR que no hay alertas nuevas.
 
 ## Fuera de alcance
 

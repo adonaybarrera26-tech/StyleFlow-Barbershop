@@ -4,38 +4,42 @@ Cada tarea empieza con su prueba (que debe fallar), sigue con el código mínimo
 
 - [ ] 1. Columna en la base
   - Prueba en `tests/secciones-base.test.ts`: el bloque `28-clases-servicios-talleres` agrega la columna con default 'clase', el check con los tres valores y solo el grant de columna; no trae `create policy` ni funciones
-  - Prueba SQL en `supabase/pruebas/28-clases-servicios-talleres.sql`: default, check (23514), admin cambia lo suyo, anon y admin de otro negocio no cambian nada
+  - Prueba SQL en `supabase/pruebas/28-clases-servicios-talleres.sql`: default, check (23514), admin cambia lo suyo, anon y admin de otro negocio no cambian nada, Recepción del mismo negocio sí
   - Código en `supabase/schema.sql`
   - _Requisitos: R1.1, R1.2, R6.1, R6.2_
 
-- [ ] 2. Lógica de secciones
-  - Prueba en `tests/secciones.test.ts`: `toActivityType`, `parseTypeParam` (también valores raros), `typesWithActivities`, `usesActivitySections`, `typeCountLabel`, `typeTitle`, `typeTab`, `startType`
-  - Código en `services/activityTypes.ts`, `types.ts` y `mapService` de `services/dataService.ts`
-  - _Requisitos: R1.3, R2.1, R2.3, R3.1, R3.2, R3.3, R3.4, R6.3_
+- [ ] 2. Columna en vivo (con el sí de Adonay), antes de subir código que la use
+  - Migración `clases_servicios_talleres_28` con el conector y prueba SQL en vivo (se revierte)
+  - Asesores de seguridad de Supabase sin alertas nuevas
+  - _Requisitos: R6.5, R6.6_
 
-- [ ] 3. Panel: campo "Sección"
+- [ ] 3. Lógica de secciones
+  - Prueba en `tests/secciones.test.ts`: `toActivityType`, `parseTypeParam` (también valores raros), `typesIn` (negocio y sucursal), `sectionsBusiness`, `typeCountLabel`, `servicesForTab`, `startTab`, `tabAfterLocation`, `pickedByType`, `typeTab`, `typeTitle`, `withSection`
+  - Código en `services/activityTypes.ts`, `types.ts` y `mapService` de `services/dataService.ts`
+  - _Requisitos: R1.3, R2.1, R2.3, R2.4, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R6.3_
+
+- [ ] 4. Panel: campo "Sección"
   - Prueba en `tests/secciones.test.ts`: `serviceBody` manda `activity_type` solo con `sectionField`
-  - Prueba en `tests/secciones-pantallas.test.ts`: etiqueta ligada, opción por defecto, chip en la lista
-  - Código en `services/serviceForm.ts` y `pages/admin/AdminDashboard.tsx`
+  - Prueba en `tests/secciones-pantallas.test.ts`: etiqueta ligada, alta nueva en Clase, chip en la lista, `saveService(..., classFields, sectionField)`
+  - Actualizar `tests/servicios-clases.test.ts:104`, `:106` y `:116` al nuevo argumento
+  - Código en `services/serviceForm.ts`, `services/dataService.ts` (`saveService`) y `pages/admin/AdminDashboard.tsx`
   - _Requisitos: R4.1, R4.2, R4.3_
 
-- [ ] 4. Inicio
-  - Prueba en `tests/secciones-pantallas.test.ts`: los enlaces se arman con la lista fija, la sección depende de `usesActivitySections`, el `catch` no pinta nada, el botón grande no cambia
+- [ ] 5. Inicio
+  - Prueba en `tests/secciones-pantallas.test.ts`: la lectura depende de `sectionsBusiness` o Básica, los enlaces se arman con `ACTIVITY_TYPES`, el `catch` no pinta nada, el botón grande no cambia
   - Código en `pages/Home.tsx`
-  - _Requisitos: R2.1, R2.2, R2.3, R2.4, R2.5_
+  - _Requisitos: R2.1, R2.2, R2.3, R2.4, R2.5, R2.6_
 
-- [ ] 5. Reservar
-  - Prueba en `tests/secciones-pantallas.test.ts`: lee `?tipo=` con `parseTypeParam`, filtra por pestaña, no vacía lo elegido al cambiar, reagendar sigue empezando en el horario
+- [ ] 6. Reservar
+  - Prueba en `tests/secciones-pantallas.test.ts`: lee `?tipo=` con `parseTypeParam`, usa `servicesForTab`, `startTab` y `tabAfterLocation` (en `chooseLocation`), pestañas con `aria-pressed`, avisos con `withSection`, reagendar sigue empezando en el horario
   - Código en `pages/user/BookingPage.tsx`
-  - _Requisitos: R3.1, R3.2, R3.3, R3.4, R3.5_
+  - _Requisitos: R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8_
 
-- [ ] 6. Seguridad y datos en vivo (con el sí de Adonay en cada paso)
-  - Aplicar la columna con el conector (migración `clases_servicios_talleres_28`) y correr la prueba SQL en vivo
-  - Clasificar "Servicio SPA" y "Belleza" de cami-interlomas (R5.1, R6.4)
-  - Asesores de seguridad de Supabase sin alertas nuevas
-  - _Requisitos: R5.1, R6.4, R6.5_
+- [ ] 7. Datos de Cami (con el sí de Adonay)
+  - Clasificar "Servicio SPA" y "Belleza" con el bloque de `design.md` (se revierte si no son 2 filas)
+  - _Requisitos: R5.1, R6.4_
 
-- [ ] 7. Cierre
+- [ ] 8. Cierre
   - `npm run checar` en verde
-  - PR con la plantilla y revisión en frío
-  - Criterios probados en la vista previa con `demo-pole` (secciones con datos temporales, que se quitan al terminar) o con cami-interlomas ya clasificada
+  - PR con la plantilla, SQL para deshacer R5.1, orden de aplicación (R6.5) y resultado de los asesores; revisión en frío
+  - Criterios probados en la vista previa con cami-interlomas ya clasificada (solo mirar, sin reservar)
