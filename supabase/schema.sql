@@ -5351,3 +5351,35 @@ grant execute on function public.get_loyalty_program(uuid) to anon, authenticate
 grant execute on function public.get_my_loyalty(uuid, text) to anon, authenticated;
 
 -- 24-tarjeta-lealtad: fin
+
+-- 28-clases-servicios-talleres: inicio
+-- =====================================================================
+-- 28. SECCIONES CLASES, SERVICIOS Y TALLERES (un solo negocio, lo prende Balam Logic). Spec: .kiro/specs/28-clases-servicios-talleres/
+-- =====================================================================
+-- services.activity_type: en cuál sección va cada actividad. Vacía (null, cuenta como Clase), 'clase', 'servicio'
+--   o 'taller'. Sin valor por defecto: las actividades que ya existen quedan vacías y las acomoda el dueño.
+--   La cambia quien hoy puede cambiar servicios (política services_update, is_business_admin); no hay políticas nuevas.
+-- businesses.activity_sections (por defecto false): si es true (con plan Completa y sin ser tours), el inicio, Reservar
+--   y el panel muestran las tres secciones. La fija Balam Logic (Table Editor › businesses), como commits_payment;
+--   authenticated no tiene ningún grant de update en businesses, así que el dueño no la cambia desde su panel.
+-- Va después del "revoke all" de las tablas de la sección 4, así correr el archivo completo no borra su grant.
+-- Es seguro repetirlo.
+
+alter table public.services add column if not exists activity_type text;
+
+-- Check con nombre, agregado solo si no existe (mismo patrón que services_whatsapp_check).
+-- Un check deja pasar null, así que las filas vacías siguen siendo válidas.
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'services_activity_type_check' and conrelid = 'public.services'::regclass) then
+    alter table public.services
+      add constraint services_activity_type_check check (activity_type in ('clase', 'servicio', 'taller'));
+  end if;
+end;
+$$;
+
+grant update (activity_type) on public.services to authenticated;
+
+alter table public.businesses add column if not exists activity_sections boolean not null default false;
+
+-- 28-clases-servicios-talleres: fin
