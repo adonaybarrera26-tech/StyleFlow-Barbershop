@@ -15,13 +15,14 @@ Cada tarea empieza con su prueba (que debe fallar), sigue con el código mínimo
 
 - [ ] 3. Lógica de secciones
   - Prueba en `tests/secciones.test.ts`: `toActivityType`, `parseTypeParam` (también valores raros), `typesInBusiness`, `typesAt`, `sectionsBusiness`, `typeCountLabel`, `servicesForTab`, `startTab`, `tabAfterLocation`, `pickedByType`, `typeTab`, `typeTitle`, `chosenNote`, `removedNote`
+  - Prueba en `tests/secciones-pantallas.test.ts`: `mapService` lleva `activityType: toActivityType(row.activity_type)`
   - Código en `services/activityTypes.ts`, `types.ts` y `mapService` de `services/dataService.ts`
   - _Requisitos: R1.3, R2.1, R2.3, R2.4, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R6.3_
 
 - [ ] 4. Panel: campo "Sección"
   - Prueba en `tests/secciones.test.ts`: `serviceBody` manda `activity_type` solo con `sectionField`
   - Prueba en `tests/secciones-pantallas.test.ts`: etiqueta ligada, alta nueva en Clase, `newService` lleva `activityType` en `handleSaveService`, chip en la lista, `saveService(..., classFields, sectionField)`
-  - Actualizar `tests/servicios-clases.test.ts:104`, `:106` y `:116` al nuevo argumento
+  - Actualizar `tests/servicios-clases.test.ts:104`, `:106` y `:116` al nuevo argumento, y las llamadas de `serviceBody` con dos argumentos (`:53, 62, 69, 70, 93`) con `false`
   - Código en `services/serviceForm.ts`, `services/dataService.ts` (`saveService`) y `pages/admin/AdminDashboard.tsx`
   - _Requisitos: R4.1, R4.2, R4.3_
 
@@ -31,7 +32,7 @@ Cada tarea empieza con su prueba (que debe fallar), sigue con el código mínimo
   - _Requisitos: R2.1, R2.2, R2.3, R2.4, R2.5, R2.6_
 
 - [ ] 6. Reservar
-  - Prueba en `tests/secciones-pantallas.test.ts`: lee `?tipo=` con `parseTypeParam`, usa `servicesForTab`, `startTab` (también en `chooseLocation` mientras no se toque una pestaña) y `tabAfterLocation`, pestañas con `aria-pressed`, avisos con `chosenNote` y `removedNote`, reagendar sigue empezando en el horario
+  - Prueba en `tests/secciones-pantallas.test.ts`: lee `?tipo=` con `parseTypeParam`, usa `servicesForTab`, `startTab` y `tabAfterLocation`, y `chooseLocation` calcula los tipos con `typesAt(services, location.id)`, pestañas con `aria-pressed`, avisos con `chosenNote` y `removedNote`, reagendar sigue empezando en el horario
   - Código en `pages/user/BookingPage.tsx`
   - _Requisitos: R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8_
 
@@ -42,4 +43,5 @@ Cada tarea empieza con su prueba (que debe fallar), sigue con el código mínimo
 - [ ] 8. Cierre
   - `npm run checar` en verde
   - PR con la plantilla, SQL para deshacer R5.1, orden de aplicación (R6.5) y resultado de los asesores; revisión en frío
-  - Criterios probados en la vista previa con cami-interlomas ya clasificada (solo mirar, sin reservar)
+  - Criterios probados en la vista previa con cami-interlomas ya clasificada (solo mirar, sin reservar), incluido R4.4 a mano: un cambio de sección se ve al volver a abrir el inicio
+  - _Requisitos: R4.4_

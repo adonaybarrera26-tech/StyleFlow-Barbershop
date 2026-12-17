@@ -25,17 +25,18 @@ Una columna nueva `services.activity_type` ('clase' | 'servicio' | 'taller', por
   - `chosenNote(selected)`: "Ya elegiste: «A» (Clases), «B» (Servicios)." y `removedNote(removed)`: "Quité: «A» (Clases)." (cadena vacía si no hay nada); se agregan, con un espacio, al final de los dos avisos de hoy (R3.5).
 - **Tipos:** `types.ts`: `Service.activityType?: ActivityType`.
 - **Datos:** `services/dataService.ts`
-  - `mapService` lee `row.activity_type` con `toActivityType` (R1.3).
+  - `mapService` agrega `activityType: toActivityType(row.activity_type)` (R1.3). Si faltara, todo saldría como Clase y editar "Servicio SPA" lo regresaría a Clase, así que tiene su propia prueba de lectura de código (`dataService.ts` no se puede cargar en node:test porque importa `constants.ts`).
   - `saveService(businessId, service, classFields, sectionField)`: el cuarto argumento es nuevo y sin valor por defecto, como `classFields`. Llama a `serviceBody(service, classFields, sectionField)`.
-- **Formulario:** `services/serviceForm.ts`: `serviceBody(service, classFields, sectionField)` agrega `activity_type: toActivityType(service.activityType)` solo con `sectionField` (R4.2). Para la alta nueva no hace falta otro grant: `insert` en `services` ya está dado a toda la tabla (`schema.sql:492`).
+- **Formulario:** `services/serviceForm.ts`: `serviceBody(service, classFields, sectionField: boolean)`, con el tercer argumento obligatorio (las llamadas de `tests/servicios-clases.test.ts:53, 62, 69, 70, 93` se actualizan con `false`), agrega `activity_type: toActivityType(service.activityType)` solo con `sectionField` (R4.2). Para la alta nueva no hace falta otro grant: `insert` en `services` ya está dado a toda la tabla (`schema.sql:492`).
 - **Pruebas que cambian:** `tests/servicios-clases.test.ts:104`, `:106` y `:116` fijan con expresiones regulares las firmas de `saveService`, `serviceBody` y la llamada del panel. Se actualizan al nuevo argumento, sin quitar lo que comprueban.
 - **Pantallas:**
-  - `pages/Home.tsx`: la lectura de servicios se hace en Básica (como hoy) o si `sectionsBusiness(...)`; las barberías con Completa siguen sin pedirla (R2.4). Si `sectionsBusiness(...)` y `typesInBusiness(services, locations.map(l => l.id))` tiene dos o más, pinta la sección "¿Qué buscas?" debajo de los botones de reservar y WhatsApp, con un `Link` por tipo a `path('/booking?tipo=' + tipo)`, donde `tipo` sale de `ACTIVITY_TYPES`, nunca de la dirección (R2.1, R2.2, R6.3). Si la lectura falla, la lista queda vacía y no se pinta nada (R2.5). El botón grande no cambia (R2.6).
+  - `pages/Home.tsx`: la lectura de servicios se hace en Básica (como hoy) o si `sectionsBusiness(...)`; las barberías con Completa siguen sin pedirla (R2.4). En `Home.tsx` el argumento de tours es `isTours(business.category)`. Si `sectionsBusiness(...)` y `typesInBusiness(services, locations.map(l => l.id))` tiene dos o más, pinta la sección "¿Qué buscas?" debajo de los botones de reservar y WhatsApp, con un `Link` por tipo que dice su nombre (`typePlural`, "Clases") y abajo su conteo (`typeCountLabel`, "11 clases") a `path('/booking?tipo=' + tipo)`, donde `tipo` sale de `ACTIVITY_TYPES`, nunca de la dirección (R2.1, R2.2, R6.3). Si la lectura falla, la lista queda vacía y no se pinta nada (R2.5). El botón grande no cambia (R2.6).
   - `pages/user/BookingPage.tsx`:
     - `const tipoParam = parseTypeParam(useSearchParams()[0].get('tipo'))` (R6.3).
     - `const sections = sectionsBusiness(business.category, business.plan, false)` (los tours ya van a otra página por `BookingSwitch`).
     - `available = sections ? typesAt(services, selectedLocation?.id ?? null) : []`.
-    - Estado `tab` y `tabTouched` (si la persona ya tocó una pestaña). Mientras `tabTouched` sea falso, la pestaña es `startTab(tipoParam, available)`: se calcula cuando llegan los servicios y otra vez en `chooseLocation` con la sucursal nueva, así el tipo de la dirección sobrevive al paso de sucursal (R3.2). Con `tabTouched`, `chooseLocation` usa `tabAfterLocation(tab, available)` (R3.3).
+    - Estado `tab` y `tabTouched` (si la persona ya tocó una pestaña). Mientras `tabTouched` sea falso, la pestaña es `startTab(tipoParam, available)`: se calcula cuando llegan los servicios, así el tipo de la dirección sobrevive al paso de sucursal (R3.2).
+    - En `chooseLocation`, la lista de tipos se calcula con la sucursal **nueva**, no con `available` (que todavía es la de antes): `const next = typesAt(services, location.id)`, y luego `setTab(tabTouched ? tabAfterLocation(tab, next) : startTab(tipoParam, next))` (R3.2, R3.3).
     - `visibleServices = servicesForTab(services, selectedLocation?.id ?? null, tab)` (R3.1).
     - Las pestañas son `button type="button"` con `aria-pressed` (R3.7), con `typeTab(t, pickedByType(selectedServices)[t])` (R3.4).
     - `toggleService` no cambia sus reglas ni `canAddService`. Con pestañas, el aviso de horario fijo agrega `chosenNote(selectedServices)` y el de maestros distintos agrega `removedNote(lo que se quitó)` (R3.5). `selectedServices` no se toca al cambiar de pestaña (R3.4).
@@ -44,8 +45,8 @@ Una columna nueva `services.activity_type` ('clase' | 'servicio' | 'taller', por
     - `const sectionField = sectionsBusiness(business.category, business.plan, tours)`.
     - Campo `<select id="servicio-seccion" value={toActivityType(editingService.activityType)}>` con `<label htmlFor="servicio-seccion">Sección</label>` (R4.1). El botón "Agregar servicio" abre el borrador con `activityType: 'clase'`.
     - En `handleSaveService`, `newService` lleva `activityType: toActivityType(editingService.activityType)`. Sin esto, editar el precio de "Servicio SPA" lo regresaría a Clase (R4.2).
-    - `saveService(business.id, newService, classFields, sectionField)`; chip con `typeName` en cada tarjeta de la lista (R4.3).
-- **Base de datos:** `supabase/schema.sql`, bloque nuevo `-- 28-clases-servicios-talleres: inicio` … `fin`, al final del archivo, después de `-- 24-tarjeta-lealtad: fin`. Así queda después del `revoke all on public.services` (`schema.sql:487`) y correr el archivo completo no borra su grant:
+    - `saveService(business.id, newService, classFields, sectionField)`; chip con `typeName` en cada tarjeta de la lista, solo con `sectionField` (no con `classFields` ni `classBusiness`, que `tests/servicios-clases.test.ts:140` prohíbe ahí) (R4.3).
+- **Base de datos:** `supabase/schema.sql`, bloque nuevo `-- 28-clases-servicios-talleres: inicio` … `fin`, al final del archivo, después de `-- 24-tarjeta-lealtad: fin`. Así queda después del `revoke all on public.services` (`schema.sql:488`) y correr el archivo completo no borra su grant:
   ```sql
   alter table public.services add column if not exists activity_type text not null default 'clase';
   -- check con nombre, agregado solo si no existe (mismo patrón que services_whatsapp_check)
@@ -72,14 +73,14 @@ Una columna nueva `services.activity_type` ('clase' | 'servicio' | 'taller', por
 | Requisito | Cómo | Prueba |
 |---|---|---|
 | R1.1, R1.2 | Columna con default y not null; check con nombre | `tests/secciones-base.test.ts` (lee el bloque y comprueba que va después del `revoke`) + prueba SQL |
-| R1.3 | `toActivityType` en `mapService` | `tests/secciones.test.ts` |
+| R1.3 | `toActivityType` en `mapService` | `tests/secciones.test.ts` (`toActivityType`) + `tests/secciones-pantallas.test.ts` (`mapService` lleva `activityType: toActivityType(row.activity_type)`) |
 | R2.1, R2.3 | `typesInBusiness` con dos o más, `typeCountLabel` | `tests/secciones.test.ts` (también una actividad de una sucursal oculta, que no cuenta) |
 | R2.2, R2.6 | Enlaces del inicio armados con `ACTIVITY_TYPES`; botón grande sin cambio | `tests/secciones-pantallas.test.ts` (lee el código de Home) |
 | R2.4 | `sectionsBusiness` decide la lectura | `tests/secciones.test.ts` (giros, planes, tours) + `tests/secciones-pantallas.test.ts` |
 | R2.5 | `catch` deja la lista vacía | `tests/secciones-pantallas.test.ts` |
 | R3.1 | `typesAt` y `servicesForTab` | `tests/secciones.test.ts` (sucursal con un solo tipo, actividad sin sucursal, otra sucursal) |
 | R3.2 | `startTab`, también en `chooseLocation` mientras no se toque una pestaña | `tests/secciones.test.ts` (tipo válido, desconocido, sin actividades, ninguno; dos sucursales con `?tipo=servicio` y servicios solo en B: al elegir B empieza en Servicio) + `tests/secciones-pantallas.test.ts` |
-| R3.3 | `tabAfterLocation` en `chooseLocation` con `tabTouched` | `tests/secciones.test.ts` (pestaña sin actividades en la sucursal nueva; sucursal con un solo tipo da `null`) |
+| R3.3 | `tabAfterLocation` en `chooseLocation` con `typesAt(services, location.id)` | `tests/secciones.test.ts` (pestaña sin actividades en la sucursal nueva; sucursal con un solo tipo da `null`) + `tests/secciones-pantallas.test.ts` (`chooseLocation` usa la sucursal nueva) |
 | R3.4 | `pickedByType` y `typeTab`; `selectedServices` no se toca | `tests/secciones.test.ts` + `tests/secciones-pantallas.test.ts` |
 | R3.5 | `chosenNote` y `removedNote` en los dos avisos | `tests/secciones.test.ts` (textos exactos, una y varias actividades, vacío) + `tests/secciones-pantallas.test.ts` |
 | R3.6 | `typeTitle` | `tests/secciones.test.ts` |
