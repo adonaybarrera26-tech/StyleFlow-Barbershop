@@ -32,7 +32,7 @@ Cada tarea empieza con su prueba (que debe fallar), sigue con el código mínimo
   - _Requisitos: R2.1, R2.2, R2.3, R2.4, R2.5, R2.6_
 
 - [ ] 6. Reservar
-  - Prueba en `tests/secciones-pantallas.test.ts`: lee `?tipo=` con `parseTypeParam`, usa `servicesForTab`, `startTab` y `tabAfterLocation`, y `chooseLocation` calcula los tipos con `typesAt(services, location.id)`, pestañas con `aria-pressed`, avisos con `chosenNote` y `removedNote`, reagendar sigue empezando en el horario
+  - Prueba en `tests/secciones-pantallas.test.ts`: lee `?tipo=` con `parseTypeParam`, usa `servicesForTab`, `activeTab` calculada en cada render con `startTab` y `tabAfterLocation`, el título usa `typeTitle(activeTab)` y sin pestañas sigue "Elige tus servicios", pestañas con `aria-pressed`, avisos con `chosenNote` y `removedNote`, reagendar sigue empezando en el horario
   - Código en `pages/user/BookingPage.tsx`
   - _Requisitos: R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8_
 

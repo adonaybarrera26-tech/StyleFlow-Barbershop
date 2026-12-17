@@ -35,12 +35,11 @@ Una columna nueva `services.activity_type` ('clase' | 'servicio' | 'taller', por
     - `const tipoParam = parseTypeParam(useSearchParams()[0].get('tipo'))` (R6.3).
     - `const sections = sectionsBusiness(business.category, business.plan, false)` (los tours ya van a otra página por `BookingSwitch`).
     - `available = sections ? typesAt(services, selectedLocation?.id ?? null) : []`.
-    - Estado `tab` y `tabTouched` (si la persona ya tocó una pestaña). Mientras `tabTouched` sea falso, la pestaña es `startTab(tipoParam, available)`: se calcula cuando llegan los servicios, así el tipo de la dirección sobrevive al paso de sucursal (R3.2).
-    - En `chooseLocation`, la lista de tipos se calcula con la sucursal **nueva**, no con `available` (que todavía es la de antes): `const next = typesAt(services, location.id)`, y luego `setTab(tabTouched ? tabAfterLocation(tab, next) : startTab(tipoParam, next))` (R3.2, R3.3).
-    - `visibleServices = servicesForTab(services, selectedLocation?.id ?? null, tab)` (R3.1).
+    - Estado `tab` (la última pestaña que tocó la persona) y `tabTouched`. La pestaña que se usa se calcula en cada render: `const activeTab = tabTouched ? tabAfterLocation(tab, available) : startTab(tipoParam, available)`. Así el tipo de la dirección sobrevive al paso de sucursal (R3.2), un cambio de sucursal pasa al primer tipo que tenga actividades ahí (R3.3), y si los servicios se vuelven a leer (por ejemplo, tras `invalid_services`) y ya no hay de ese tipo, la pestaña se corrige sola. `chooseLocation` no toca la pestaña. La lista, el título y las pestañas usan `activeTab`.
+    - `visibleServices = servicesForTab(services, selectedLocation?.id ?? null, activeTab)` (R3.1).
     - Las pestañas son `button type="button"` con `aria-pressed` (R3.7), con `typeTab(t, pickedByType(selectedServices)[t])` (R3.4).
     - `toggleService` no cambia sus reglas ni `canAddService`. Con pestañas, el aviso de horario fijo agrega `chosenNote(selectedServices)` y el de maestros distintos agrega `removedNote(lo que se quitó)` (R3.5). `selectedServices` no se toca al cambiar de pestaña (R3.4).
-    - Título con `typeTitle(tab)` si hay pestaña (R3.6). Reagendar sigue empezando en `'time'` (R3.8).
+    - Título con `typeTitle(activeTab)` si hay pestaña; sin pestañas sigue "Elige tus servicios" (R3.6). Reagendar sigue empezando en `'time'` (R3.8).
   - `pages/admin/AdminDashboard.tsx`:
     - `const sectionField = sectionsBusiness(business.category, business.plan, tours)`.
     - Campo `<select id="servicio-seccion" value={toActivityType(editingService.activityType)}>` con `<label htmlFor="servicio-seccion">Sección</label>` (R4.1). El botón "Agregar servicio" abre el borrador con `activityType: 'clase'`.
@@ -80,10 +79,10 @@ Una columna nueva `services.activity_type` ('clase' | 'servicio' | 'taller', por
 | R2.5 | `catch` deja la lista vacía | `tests/secciones-pantallas.test.ts` |
 | R3.1 | `typesAt` y `servicesForTab` | `tests/secciones.test.ts` (sucursal con un solo tipo, actividad sin sucursal, otra sucursal) |
 | R3.2 | `startTab`, también en `chooseLocation` mientras no se toque una pestaña | `tests/secciones.test.ts` (tipo válido, desconocido, sin actividades, ninguno; dos sucursales con `?tipo=servicio` y servicios solo en B: al elegir B empieza en Servicio) + `tests/secciones-pantallas.test.ts` |
-| R3.3 | `tabAfterLocation` en `chooseLocation` con `typesAt(services, location.id)` | `tests/secciones.test.ts` (pestaña sin actividades en la sucursal nueva; sucursal con un solo tipo da `null`) + `tests/secciones-pantallas.test.ts` (`chooseLocation` usa la sucursal nueva) |
+| R3.3 | `activeTab` con `tabAfterLocation` en cada render | `tests/secciones.test.ts` (pestaña sin actividades en la sucursal nueva; sucursal con un solo tipo da `null`) + `tests/secciones-pantallas.test.ts` (`activeTab` se calcula con `available` y se usa en la lista) |
 | R3.4 | `pickedByType` y `typeTab`; `selectedServices` no se toca | `tests/secciones.test.ts` + `tests/secciones-pantallas.test.ts` |
 | R3.5 | `chosenNote` y `removedNote` en los dos avisos | `tests/secciones.test.ts` (textos exactos, una y varias actividades, vacío) + `tests/secciones-pantallas.test.ts` |
-| R3.6 | `typeTitle` | `tests/secciones.test.ts` |
+| R3.6 | `typeTitle(activeTab)` | `tests/secciones.test.ts` + `tests/secciones-pantallas.test.ts` (título con pestañas y sin ellas) |
 | R3.7 | `button` con `aria-pressed` | `tests/secciones-pantallas.test.ts` |
 | R3.8 | Reagendar empieza en 'time'; los otros pasos sin cambio | `tests/secciones-pantallas.test.ts` + pruebas actuales |
 | R4.1–R4.3 | Campo "Sección", `newService` con `activityType`, `serviceBody` con `sectionField`, chip | `tests/secciones.test.ts` (serviceBody) + `tests/secciones-pantallas.test.ts` + `tests/servicios-clases.test.ts` actualizado |
