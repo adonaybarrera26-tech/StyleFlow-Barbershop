@@ -4,6 +4,7 @@ import type { NewClassTime } from './classes';
 import { INITIAL_SERVICES, DEFAULT_SETTINGS, ADMIN_CREDENTIALS, DEMO_BUSINESS } from '../constants';
 import { lastTenDigits } from './format';
 import { serviceBody } from './serviceForm';
+import { toActivityType } from './activityTypes';
 import { isSupabaseEnabled, supabaseRequest, signIn, signOut, getAccessToken, checkIsAdmin } from './supabase';
 
 // La app tiene dos modos:
@@ -64,6 +65,8 @@ const mapService = (row: any): Service => ({
   capacity: row.capacity ?? null,
   professionalId: row.professional_id ?? null,
   whatsapp: row.whatsapp ?? null,
+  // Sección (#28): vacía sigue vacía hasta que el dueño la guarde; un valor desconocido se lee como Clase
+  activityType: row.activity_type == null ? null : toActivityType(row.activity_type),
   // Datos de los tours: solo si la base ya tiene esas columnas (así la app sigue funcionando sin ellas)
   ...(row.stops !== undefined
     ? {
@@ -189,7 +192,8 @@ const mapBusiness = (row: any): Business => ({
   english: row.english === true,
   taglineEn: row.tagline_en || '',
   allowReschedule: row.allow_reschedule !== false,
-  commitsPayment: row.commits_payment === true
+  commitsPayment: row.commits_payment === true,
+  activitySections: row.activity_sections === true
 });
 
 // Cambios (PATCH / DELETE): si no se modificó ninguna fila, algo falló (por ejemplo, falta de permisos)
