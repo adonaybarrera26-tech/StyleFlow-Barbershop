@@ -86,3 +86,62 @@ test('R4.3 — cada tarjeta de la lista dice su sección, solo con sectionField'
   assert.equal(condicionAntes(tarjetas, 'typeName(toActivityType(service.activityType))'), 'sectionField');
   assert.doesNotMatch(tarjetas, /classFields|classBusiness/, 'las tarjetas no usan las reglas de clases');
 });
+
+// ---------------- Inicio ----------------
+
+const portada = leer('pages/Home.tsx');
+// La sección del inicio: desde su condición hasta el bloque de contacto que sigue
+const seccionInicio = (): string => {
+  const desde = portada.indexOf('{sections && sectionServices !== null && (');
+  assert.ok(desde >= 0, 'la sección no se pinta con sections && sectionServices !== null');
+  return portada.slice(desde, portada.indexOf('</section>', desde));
+};
+
+test('R2.4 — el inicio decide con sectionsOn y solo lee las actividades en Básica (como hoy) o con las secciones prendidas', () => {
+  assert.match(portada, /const sections = sectionsOn\(business, isTours\(business\.category\)\);/);
+  assert.match(portada, /import \{ ACTIVITY_TYPES, countByType, sectionsOn, typeCountLabel, typePlural \} from '\.\.\/services\/activityTypes';/);
+  const efecto = bloque(portada, 'useEffect(() => {\n    if (hasAgenda && !sections) return;');
+  assert.match(efecto, /getServices\(business\.id\)/);
+  assert.match(efecto, /\}, \[business\.id, hasAgenda, sections\]\);/);
+  assert.equal((portada.match(/getServices\(/g) ?? []).length, 1, 'una sola lectura de actividades');
+  // La lista de precios de Básica sigue con su estado de hoy
+  assert.match(portada, /const \[services, setServices\] = useState<Service\[\]>\(\[\]\);/);
+  assert.match(portada, /\{!hasAgenda && services\.length > 0 && \(/);
+});
+
+test('R2.5 — sectionServices empieza en null, solo se llena si la lectura sale bien y la sección no sale mientras carga ni si falla', () => {
+  assert.match(portada, /const \[sectionServices, setSectionServices\] = useState<Service\[\] \| null>\(null\);/);
+  const efecto = bloque(portada, 'useEffect(() => {\n    if (hasAgenda && !sections) return;');
+  assert.match(efecto, /if \(sections\) setSectionServices\(list\);/);
+  const atrapa = efecto.slice(efecto.indexOf('.catch('));
+  assert.ok(atrapa.length > 0, 'la lectura no tiene catch');
+  assert.doesNotMatch(atrapa, /setSectionServices/, 'el catch no llena la lista');
+  assert.equal((portada.match(/setSectionServices\(/g) ?? []).length, 1, 'solo la lectura buena llena la lista');
+  assert.equal((portada.match(/sectionServices !== null/g) ?? []).length, 1);
+});
+
+test('R2.1 — debajo de reservar y WhatsApp, "¿Qué buscas?" con las tres secciones en orden fijo y su conteo', () => {
+  const sec = seccionInicio();
+  assert.ok(portada.indexOf('{sections && sectionServices !== null && (') > portada.indexOf('¿Dudas? Escríbenos por WhatsApp'), 'va debajo del WhatsApp');
+  assert.ok(portada.indexOf('{sections && sectionServices !== null && (') < portada.indexOf('Llamar, mapa y redes sociales'), 'va antes del contacto');
+  assert.match(sec, /¿Qué buscas\?/);
+  assert.match(sec, /\{ACTIVITY_TYPES\.map\(tipo => \{/);
+  assert.match(sec, /const n = countByType\(sectionServices, locations\.map\(l => l\.id\)\)\[tipo\];/);
+  assert.match(sec, /\{typePlural\(tipo\)\}/);
+  assert.match(sec, /\{typeCountLabel\(tipo, n\)\}/);
+});
+
+test('R2.2, R2.3 y R6.3 — con actividades es un enlace a Reservar con el tipo de la lista fija; con 0 es texto apagado que dice Pronto', () => {
+  const sec = seccionInicio();
+  assert.match(sec, /\{n > 0 \? \(\s*<Link\s+to=\{path\('\/booking\?tipo=' \+ tipo\)\}/);
+  const apagado = sec.slice(sec.indexOf(') : ('));
+  assert.ok(apagado.length > 0, 'falta el caso sin actividades');
+  assert.match(apagado, /^\) : \(\s*<div /);
+  assert.doesNotMatch(apagado, /<Link|<a |<button|href=|onClick|role=|tabIndex/, 'sin actividades no es enlace ni botón');
+  assert.match(apagado, /\{typeCountLabel\(tipo, n\)\}/, 'dice "Pronto" (typeCountLabel con 0)');
+  assert.doesNotMatch(portada, /useSearchParams|location\.search|tipo=\$\{/, 'el tipo nunca sale de la dirección');
+});
+
+test('R2.6 — el botón grande de reservar no cambia', () => {
+  assert.equal((portada.match(/to=\{path\('\/booking'\)\}/g) ?? []).length, 2);
+});
