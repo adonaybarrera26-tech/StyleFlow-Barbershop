@@ -185,9 +185,9 @@ const Home: React.FC = () => {
                           <span className="text-xs text-amber-500">{typeCountLabel(tipo, n)}</span>
                         </Link>
                       ) : (
-                        <div className="flex h-20 flex-col items-center justify-center gap-1 rounded-lg border-2 border-slate-800 bg-slate-900/50 text-slate-500 opacity-60">
+                        <div className="flex h-20 flex-col items-center justify-center gap-1 rounded-lg border-2 border-slate-800 bg-slate-900/50 text-slate-400">
                           <span className="font-semibold">{typePlural(tipo)}</span>
-                          <span className="text-xs">{typeCountLabel(tipo, n)}</span>
+                          <span className="text-xs text-slate-300">{typeCountLabel(tipo, n)}</span>
                         </div>
                       )}
                     </li>

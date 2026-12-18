@@ -104,6 +104,8 @@ test('R2.4 — el inicio decide con sectionsOn y solo lee las actividades en Bá
   assert.match(efecto, /getServices\(business\.id\)/);
   assert.match(efecto, /\}, \[business\.id, hasAgenda, sections\]\);/);
   assert.equal((portada.match(/getServices\(/g) ?? []).length, 1, 'una sola lectura de actividades');
+  // Con las secciones apagadas, la lista va a la de precios de Básica, como hoy
+  assert.match(efecto, /if \(sections\) setSectionServices\(list\);\s*else setServices\(list\);/);
   // La lista de precios de Básica sigue con su estado de hoy
   assert.match(portada, /const \[services, setServices\] = useState<Service\[\]>\(\[\]\);/);
   assert.match(portada, /\{!hasAgenda && services\.length > 0 && \(/);
@@ -186,6 +188,9 @@ test('R3.1, R3.4 y R3.7 — tres pestañas (botones con aria-pressed y disabled)
   assert.match(pestanas, /onClick=\{\(\) => \{ setTab\(t\); setTabTouched\(true\); \}\}/);
   assert.match(pestanas, /\{typeTab\(t, pickedByType\(selectedServices\)\[t\], available\.includes\(t\)\)\}/);
   assert.doesNotMatch(pestanas, /setSelectedServices/, 'R3.4: cambiar de pestaña no quita lo elegido');
+  // R3.4: el total suma lo elegido en todas las pestañas, no solo la que se ve
+  assert.match(reservar, /const totalPrice = selectedServices\.reduce\(/);
+  assert.doesNotMatch(reservar, /const totalPrice = visibleServices/);
 });
 
 test('R3.6 — el título dice el tipo elegido; sin secciones sigue "Elige tus servicios"', () => {
