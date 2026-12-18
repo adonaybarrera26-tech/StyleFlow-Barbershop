@@ -4,7 +4,7 @@ Cada tarea empieza con su prueba (que debe fallar), sigue con el código mínimo
 
 - [ ] 1. Columnas en la base
   - Prueba en `tests/secciones-base.test.ts`: el bloque `28-clases-servicios-talleres` agrega `services.activity_type` sin default, el check con los tres valores, solo el grant de columna en `services`, y `businesses.activity_sections` con `default false`; no trae `create policy`, funciones ni grants en `businesses`; va después del `revoke all`
-  - Prueba SQL en `supabase/pruebas/28-clases-servicios-talleres.sql`: alta sin el dato queda vacía, negocio nuevo en `false`, check (23514), admin cambia lo suyo, anon y admin de otro negocio no cambian nada, Recepción del mismo negocio sí, nadie `authenticated` cambia `activity_sections` (42501)
+  - Prueba SQL en `supabase/pruebas/28-clases-servicios-talleres.sql`: alta sin el dato queda vacía, negocio nuevo en `false`, check (23514), admin cambia lo suyo, anon y admin de otro negocio no cambian nada, Recepción del mismo negocio no (0 filas), nadie `authenticated` cambia `activity_sections` (42501)
   - Código en `supabase/schema.sql`
   - _Requisitos: R1.1, R1.2, R1.3, R6.1, R6.2_
 

@@ -87,9 +87,9 @@ Las **secciones están prendidas** para un negocio MIENTRAS tenga `activity_sect
 
 **Historia:** Como Balam Logic, quiero que este cambio no abra permisos a nadie ni deje que se metan datos raros.
 
-- **R6.1** Solo quien hoy puede cambiar servicios de ese negocio (la política `services_update`, `is_business_admin`) DEBERÁ poder cambiar `activity_type`. El cambio NO DEBERÁ agregar, quitar ni ampliar políticas RLS ni funciones; solo DEBERÁ agregar `activity_type` a la lista de columnas que `authenticated` puede actualizar en `services`.
+- **R6.1** Solo quien hoy puede cambiar servicios de ese negocio (la política `services_update`, `can_manage_business`: Dueño o Gerencia) DEBERÁ poder cambiar `activity_type`. El cambio NO DEBERÁ agregar, quitar ni ampliar políticas RLS ni funciones; solo DEBERÁ agregar `activity_type` a la lista de columnas que `authenticated` puede actualizar en `services`.
 
-  Riesgo que ya existía y se acepta: `is_business_admin` no mira el nivel, así que por la API cualquier acceso del negocio (también Recepción y Maestro) puede cambiar servicios, aunque el panel solo se lo deja a Dueño y Gerencia. Con esta columna pasa lo mismo, no más. La prueba SQL DEBERÁ incluir un acceso Recepción para dejarlo comprobado y escrito. Limitarlo por nivel queda fuera de esta spec (como #25 con el nivel Maestro).
+  Recepción y Maestro no pueden cambiar servicios ni por la API: `services_update` usa `can_manage_business`, que solo deja a Dueño y Gerencia (sección 17 de schema.sql). La prueba SQL DEBERÁ incluir un acceso Recepción para dejarlo comprobado. (Corregido el 18 dic 2026: la primera versión decía `is_business_admin` y lo daba como riesgo aceptado; la prueba en vivo mostró que no existe.)
 - **R6.2** SI un usuario sin sesión (`anon`) o el admin de otro negocio intenta cambiar `activity_type` de una actividad, ENTONCES la base DEBERÁ rechazarlo o no cambiar ninguna fila. SI un usuario `authenticated`, incluido el admin del propio negocio, intenta cambiar `activity_sections`, ENTONCES la base DEBERÁ rechazarlo (sin permiso de columna, sqlstate 42501).
 - **R6.3** El tipo que llega en la dirección (`?tipo=`) DEBERÁ compararse contra la lista fija de tres valores y nunca DEBERÁ ponerse en la página, en un enlace ni en una consulta tal como llegó.
 - **R6.4** El cambio de R5.1 DEBERÁ:

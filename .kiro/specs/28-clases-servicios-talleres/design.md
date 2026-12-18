@@ -64,7 +64,7 @@ Dos columnas nuevas: `services.activity_type` (vacía, 'clase', 'servicio' o 'ta
   alter table public.businesses add column if not exists activity_sections boolean not null default false;
   ```
   - En vivo, migración `clases_servicios_talleres_28` con el conector, con el sí de Adonay, **antes** de subir el código a la vista previa (R6.5). Antes y después se cuenta: filas de `services` con `activity_type` no vacío (debe ser 0) y negocios con `activity_sections` en `true` (debe ser 0).
-  - Prueba en `supabase/pruebas/28-clases-servicios-talleres.sql` (negocios `demo-prueba-28-*`, se revierte al final), con el formato de `24-tarjeta-lealtad.sql`. Casos: una alta sin el dato queda vacía, un negocio nuevo queda en `false`, valor inválido (23514), admin cambia lo suyo, anon no cambia nada, admin de otro negocio no cambia nada (0 filas), Recepción del mismo negocio sí cambia (riesgo aceptado de R6.1), admin del propio negocio no puede cambiar `activity_sections` (42501).
+  - Prueba en `supabase/pruebas/28-clases-servicios-talleres.sql` (negocios `demo-prueba-28-*`, se revierte al final), con el formato de `24-tarjeta-lealtad.sql`. Casos: una alta sin el dato queda vacía, un negocio nuevo queda en `false`, valor inválido (23514), admin cambia lo suyo, anon no cambia nada, admin de otro negocio no cambia nada (0 filas), Recepción del mismo negocio no cambia nada (0 filas, R6.1), admin del propio negocio no puede cambiar `activity_sections` (42501).
   - Prender en Cami (R5.1, R6.4), con otro sí de Adonay, ya con la vista previa lista:
     ```sql
     do $$ declare n int; begin
@@ -106,8 +106,8 @@ Dos columnas nuevas: `services.activity_type` (vacía, 'clase', 'servicio' o 'ta
 |---|---|---|---|
 | Que otro negocio o demo cambie | Nosotros | Columnas vacías y en `false`; `sectionsOn` exige el interruptor; con `false` cada pantalla sigue su camino de hoy y no hace consultas nuevas | R1.1, R1.3, R2.4, R4.2 |
 | El dueño de otro negocio prende las secciones | Cualquier admin | `authenticated` no tiene grant de `update` en `businesses` | R1.3, R6.2 |
-| Cambiar la sección de actividades de otro negocio | Admin de otro negocio o alguien con la llave pública | `services_update` ya exige `is_business_admin(business_id)`; el grant es solo de columna | R6.1, R6.2 |
-| Recepción o Maestro cambian la sección por la API | Un acceso del mismo negocio | Ya pasaba con todos los campos de servicios; riesgo aceptado y probado | R6.1 |
+| Cambiar la sección de actividades de otro negocio | Admin de otro negocio o alguien con la llave pública | `services_update` ya exige `can_manage_business(business_id)`; el grant es solo de columna | R6.1, R6.2 |
+| Recepción o Maestro cambian la sección por la API | Un acceso del mismo negocio | `can_manage_business` solo deja a Dueño y Gerencia; probado con un acceso Recepción (0 filas) | R6.1 |
 | Guardar un tipo inventado que rompa la pantalla | Cualquiera que llame a la API directo | Check en la base; la app además trata lo desconocido como Clase | R1.2, R1.4 |
 | Meter texto en la página con `?tipo=` | Quien comparta un enlace armado | Se compara con la lista fija; nunca se pinta ni se usa lo que llegó | R6.3 |
 | Prender las secciones en otro negocio por error | Nosotros | `update` por slug, se revierte si no es 1 fila | R6.4 |

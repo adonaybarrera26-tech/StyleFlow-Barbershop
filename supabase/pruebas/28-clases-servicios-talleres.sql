@@ -175,10 +175,10 @@ begin
     format('with x as (update public.services set activity_type = %L where id = %L returning 1) select count(*) from x', 'clase', pole), m_dueno);
   perform pg_temp.v('R6.1 … quedó en clase', (select activity_type = 'clase' from public.services where id = pole));
 
-  -- R6.1 (riesgo aceptado): Recepción del mismo negocio también puede, igual que con los demás campos de servicios
-  perform pg_temp.c('R6.1 Recepción del mismo negocio cambia la sección (riesgo aceptado)', 'filas:1',
+  -- R6.1: Recepción del mismo negocio no cambia servicios (services_update usa can_manage_business: Dueño o Gerencia)
+  perform pg_temp.c('R6.1 Recepción del mismo negocio intenta cambiar la sección', 'filas:0',
     format('with x as (update public.services set activity_type = %L where id = %L returning 1) select count(*) from x', 'taller', spa), m_recep);
-  perform pg_temp.v('R6.1 … quedó en taller', (select activity_type = 'taller' from public.services where id = spa));
+  perform pg_temp.v('R6.1 … sigue en servicio', (select activity_type = 'servicio' from public.services where id = spa));
 
   -- ===================================================================================
   -- R6.2: sin sesión o de otro negocio no se cambia nada

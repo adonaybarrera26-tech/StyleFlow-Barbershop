@@ -5358,7 +5358,7 @@ grant execute on function public.get_my_loyalty(uuid, text) to anon, authenticat
 -- =====================================================================
 -- services.activity_type: en cuál sección va cada actividad. Vacía (null, cuenta como Clase), 'clase', 'servicio'
 --   o 'taller'. Sin valor por defecto: las actividades que ya existen quedan vacías y las acomoda el dueño.
---   La cambia quien hoy puede cambiar servicios (política services_update, is_business_admin); no hay políticas nuevas.
+--   La cambia quien hoy puede cambiar servicios (política services_update, can_manage_business: Dueño o Gerencia); no hay políticas nuevas.
 -- businesses.activity_sections (por defecto false): si es true (con plan Completa y sin ser tours), el inicio, Reservar
 --   y el panel muestran las tres secciones. La fija Balam Logic (Table Editor › businesses), como commits_payment;
 --   authenticated no tiene ningún grant de update en businesses, así que el dueño no la cambia desde su panel.
