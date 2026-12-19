@@ -1,7 +1,8 @@
 // ¿El negocio es de clases? Los estudios de pole, yoga o baile apartan clases con cupo y maestro;
 // los demás giros son negocios de citas y no ven nada de clases ni de maestros.
 // Sin imports a propósito (solo tipos): así las pruebas lo pueden cargar sin constants.ts (spec #23).
-// Hoy la base no distingue giros (issue #25). #22 la va a usar también en sus disparadores.
+// La base usa el mismo criterio (category = 'estudio') al dar el nivel Maestro (add_business_admin, spec #25) y en las
+// clases fijas (spec #22): si cambia esta lista, cambian también en supabase/schema.sql.
 
 import type { Booking, ClassCancellation, ClassTime, Professional, Service } from '../types';
 
