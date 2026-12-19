@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.4.2](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/compare/styleflow-barbershop-v1.4.1...styleflow-barbershop-v1.4.2) (2026-12-19)
+
+
+### Correcciones
+
+* el nivel Maestro solo se da en negocios de clases ([8344a0f](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/8344a0fd18533b0a2f991497f5a7e62f09129b07))
+* el nivel Maestro solo se da en negocios de clases, también en la base (R1.1, R1.2, R3.1, R4.2) ([461e1c9](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/461e1c90b9c7482d1737a73dcaf5b1d9fd37416e))
+
 ## [1.4.1](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/compare/styleflow-barbershop-v1.4.0...styleflow-barbershop-v1.4.1) (2026-12-19)
 
 
