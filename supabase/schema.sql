@@ -2804,7 +2804,8 @@ grant execute on function public.remove_business_admin(uuid, text) to authentica
 
 -- 18) CADENA DE ACCESOS Y NIVEL MAESTRO ------------------------------------------------
 -- Cada nivel agrega a los de abajo: Dueño agrega a cualquiera; Gerencia agrega Recepción y Maestro;
--- Recepción agrega Maestro. El Maestro está ligado a su ficha de Equipo: ve solo sus citas y edita solo
+-- Recepción agrega Maestro. El nivel Maestro solo se da en negocios de clases (giro estudio).
+-- El Maestro está ligado a su ficha de Equipo: ve solo sus citas y edita solo
 -- su propia ficha (puesto, foto, horario, descanso y días libres). Los accesos que ya existían no cambian.
 
 create unique index if not exists professionals_business_id_id_idx on public.professionals (business_id, id);
@@ -3009,6 +3010,13 @@ begin
   end if;
   if not public.can_grant_role(v_role, p_role) then
     raise exception 'forbidden';
+  end if;
+  -- El Maestro es solo de los negocios de clases (spec #25; en el panel, CLASS_CATEGORIES de services/classes.ts).
+  -- Va aquí y no en can_grant_role: esa también decide a quién se puede ver y quitar.
+  if p_role = 'teacher' and not exists (
+    select 1 from public.businesses where id = p_business and category = 'estudio'
+  ) then
+    raise exception 'invalid_role';
   end if;
   if length(v_email) > 254 or v_email !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' then
     raise exception 'invalid_email';
