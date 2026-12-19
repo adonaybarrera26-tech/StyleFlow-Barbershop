@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.4.0](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/compare/styleflow-barbershop-v1.3.0...styleflow-barbershop-v1.4.0) (2026-12-19)
+
+
+### Novedades
+
+* **#28:** campo Sección en el panel de Servicios (R4.1, R4.2, R4.3) ([d647521](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/d647521de4a9687129bac3b7220ff0cbaeacc6fd))
+* **#28:** columnas activity_type y activity_sections en la base (R1.1, R1.2, R1.3, R6.1, R6.2) ([3b33841](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/3b33841138cf4807ae286a883da77f67b43c8706))
+* **#28:** lógica de las secciones Clases, Servicios y Talleres (R1.4, R2.1, R2.3, R3.1–R3.6, R6.3) ([76f8c86](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/76f8c86d0adb067f1bc7d4b37dfedcadbe8d9b41))
+* **#28:** pestañas Clases, Servicios y Talleres al reservar (R3.1–R3.8) ([a1a344f](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/a1a344f31d37637d34214f0babf09a529fc40225))
+* **#28:** secciones Clases, Servicios y Talleres en el inicio (R2.1–R2.6) ([0a22a67](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/0a22a6744b953fe12d46f59c79dc26a186fb0844))
+* clases, servicios y talleres para C.A.M.I Interlomas ([52ef10a](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/52ef10a2a22acd9547346d0db19b36063aef69f3))
+
 ## [1.3.0](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/compare/styleflow-barbershop-v1.2.0...styleflow-barbershop-v1.3.0) (2026-12-16)
 
 
