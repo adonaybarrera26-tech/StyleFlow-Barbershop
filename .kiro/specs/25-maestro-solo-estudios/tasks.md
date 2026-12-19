@@ -15,6 +15,6 @@ Cada tarea empieza con su prueba (que debe fallar), sigue con el código mínimo
   - Migración `maestro_solo_estudios_25`, prueba SQL en Supabase (si falla un caso, se deshace) y asesores de seguridad
   - _Requisitos: R4.2, R4.3_
 
-- [ ] 3. Cierre
+- [x] 3. Cierre
   - PR con la plantilla, el SQL para deshacer, las huellas, el resultado de los asesores y la diferencia con el issue (`can_grant_role`); revisión en frío
   - Vista previa, solo mirando: la página de Cami y la de `demo-barberia` cargan igual. El panel con sesión no se prueba ahí, porque las pantallas no cambian

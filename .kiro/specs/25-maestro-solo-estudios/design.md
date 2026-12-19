@@ -39,7 +39,7 @@ El issue pide que **`can_grant_role` y `add_business_admin`** rechacen el nivel 
 | R1.3 | La revisión solo mira `p_role = 'teacher'` | SQL: en la barbería, Dueño da Dueño, Gerencia y Recepción; Gerencia da Recepción, y con Dueño o Gerencia recibe `forbidden`; Recepción recibe `forbidden` con los tres |
 | R2.1 | `category = 'estudio'` pasa | SQL: los tres niveles dan Maestro en un estudio Completa y en uno Básica, con ficha nueva y con una que ya existe |
 | R2.2 | El resto de la función no cambia | SQL: un caso por cada error |
-| R3.1 | `can_grant_role`, `list_business_admins` y `remove_business_admin` no cambian | SQL: un estudio de prueba con Maestro pasa a `barberia`; Dueño y Gerencia lo ven y lo quitan |
+| R3.1 | `can_grant_role`, `list_business_admins` y `remove_business_admin` no cambian | SQL: un estudio de prueba con Maestro pasa a `spa`; Dueño y Gerencia lo ven y lo quitan |
 | R4.1 | `forbidden` se revisa antes que el giro | SQL: sin sesión, Maestro y Dueño de otro negocio, en estudio y en barbería |
 | R4.2 | `create or replace` conserva dueño y permisos; el bloque de `revoke` y `grant` no cambia | SQL: permisos y `search_path` de la función. Asesores de seguridad de Supabase |
 | R4.3 | Solo cambia la función | La migración solo trae el `create or replace`. Huella del contenido de `admins`, `professionals` y `businesses` (`md5` de todas sus filas) justo antes y justo después; si cambia, se revisa si fue un cliente usando su panel |

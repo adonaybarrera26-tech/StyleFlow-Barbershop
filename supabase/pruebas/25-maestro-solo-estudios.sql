@@ -211,7 +211,7 @@ begin
   -- R3.1: un estudio con Maestros cambia de giro; Dueño y Gerencia los ven y los quitan
   perform pg_temp.c('R3.1 antes de cambiar de giro se da Maestro (1)', 'ok', pg_temp.alta(cambia, 'viejo1@prueba25.test', 'teacher', 'Viejo 1'), m_dueno);
   perform pg_temp.c('R3.1 antes de cambiar de giro se da Maestro (2)', 'ok', pg_temp.alta(cambia, 'viejo2@prueba25.test', 'teacher', 'Viejo 2'), m_dueno);
-  update public.businesses set category = 'barberia' where id = cambia;
+  update public.businesses set category = 'spa' where id = cambia;
   perform pg_temp.c('R1.1 un negocio que dejó de ser estudio ya no da Maestro', 'invalid_role', pg_temp.alta(cambia, 'tarde@prueba25.test', 'teacher', 'Tarde'), m_dueno);
   foreach quien in array array[m_dueno, m_geren] loop
     perform pg_temp.c('R3.1 ' || quien || ' ve a los dos Maestros', 'filas:2',
