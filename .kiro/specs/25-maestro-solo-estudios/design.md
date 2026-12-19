@@ -36,7 +36,7 @@ El issue pide que **`can_grant_role` y `add_business_admin`** rechacen el nivel 
 |---|---|---|
 | R1.1 | Revisión nueva, después de `can_grant_role` y antes de tocar `professionals` y `admins` | SQL: Dueño, Gerencia y Recepción de una barbería de prueba, con ficha nueva y con una que ya existe. `tests/accesos-base.test.ts`: la revisión completa (`p_role = 'teacher' and not exists … category = 'estudio' … invalid_role`) está en la última definición de la función y va antes del primer `insert` |
 | R1.2 | `raise exception` deshace todo; `invite-admin` crea la cuenta y manda el correo solo si el paso anterior salió bien | SQL: los conteos de accesos y fichas no cambian. `tests/invitar.test.ts`: se ejecuta `invite-admin` con `Deno` y `fetch` simulados; responde 400 `invalid_role` y solo hace la llamada a `add_business_admin` |
-| R1.3 | La revisión solo mira `p_role = 'teacher'` | SQL: en la barbería, Dueño da Dueño, Gerencia y Recepción; Gerencia da Recepción, y con Dueño o Gerencia recibe `forbidden` |
+| R1.3 | La revisión solo mira `p_role = 'teacher'` | SQL: en la barbería, Dueño da Dueño, Gerencia y Recepción; Gerencia da Recepción, y con Dueño o Gerencia recibe `forbidden`; Recepción recibe `forbidden` con los tres |
 | R2.1 | `category = 'estudio'` pasa | SQL: los tres niveles dan Maestro en un estudio Completa y en uno Básica, con ficha nueva y con una que ya existe |
 | R2.2 | El resto de la función no cambia | SQL: un caso por cada error |
 | R3.1 | `can_grant_role`, `list_business_admins` y `remove_business_admin` no cambian | SQL: un estudio de prueba con Maestro pasa a `barberia`; Dueño y Gerencia lo ven y lo quitan |
