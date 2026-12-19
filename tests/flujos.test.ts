@@ -35,14 +35,17 @@ const leerJsonc = (archivo: string): Record<string, unknown> =>
   JSON.parse(fs.readFileSync(path.resolve(archivo), 'utf8').replace(/^\s*\/\/.*$/gm, ''));
 
 test('R1.1 — las dependencias de la app se revisan con audit-ci.jsonc y fallan con alertas altas o críticas', () => {
-  assert.match(leer('revisar.yml'), /audit-ci@\S+ --config \.\/audit-ci\.jsonc\s*$/m);
+  const flujo = leer('revisar.yml');
+  // El paso de verdad corre (no está comentado) y, si falla, el check falla
+  assert.match(flujo, /^\s+run: npx --yes audit-ci@\S+ --config \.\/audit-ci\.jsonc$/m);
+  assert.doesNotMatch(flujo, /continue-on-error:\s*true/);
   const config = leerJsonc('audit-ci.jsonc');
   assert.equal(config.high, true); // "high" incluye las críticas
   assert.equal(config['skip-dev'], true);
 });
 
 test('R1.2 — las herramientas de construcción fallan con alertas críticas, sin excepciones', () => {
-  assert.match(leer('revisar.yml'), /audit-ci@\S+ --config \.\/audit-ci-herramientas\.jsonc\s*$/m);
+  assert.match(leer('revisar.yml'), /^\s+run: npx --yes audit-ci@\S+ --config \.\/audit-ci-herramientas\.jsonc$/m);
   // Nada más: ni allowlist ni skip-dev, que dejarían fuera alertas
   assert.deepEqual(leerJsonc('audit-ci-herramientas.jsonc'), {
     $schema: 'https://github.com/IBM/audit-ci/raw/main/docs/schema.json',
