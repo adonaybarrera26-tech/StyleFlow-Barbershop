@@ -29,3 +29,38 @@ test('R2.4 — release-please toma el token del ambiente versiones (solo main)',
   const flujo = leer('release-please.yml');
   assert.match(flujo, /^\s+environment: versiones\s*$/m);
 });
+
+// Alertas de dependencias. Spec: .kiro/specs/30-react-router/
+const leerJsonc = (archivo: string): Record<string, unknown> =>
+  JSON.parse(fs.readFileSync(path.resolve(archivo), 'utf8').replace(/^\s*\/\/.*$/gm, ''));
+
+test('R1.1 — las dependencias de la app se revisan con audit-ci.jsonc y fallan con alertas altas o críticas', () => {
+  const flujo = leer('revisar.yml');
+  // El paso de verdad corre (no está comentado) y, si falla, el check falla
+  assert.match(flujo, /^\s+run: npx --yes audit-ci@\S+ --config \.\/audit-ci\.jsonc$/m);
+  assert.doesNotMatch(flujo, /continue-on-error:\s*true/);
+  const config = leerJsonc('audit-ci.jsonc');
+  assert.equal(config.high, true); // "high" incluye las críticas
+  assert.equal(config['skip-dev'], true);
+});
+
+test('R1.2 — las herramientas de construcción fallan con alertas críticas, sin excepciones', () => {
+  assert.match(leer('revisar.yml'), /^\s+run: npx --yes audit-ci@\S+ --config \.\/audit-ci-herramientas\.jsonc$/m);
+  // Nada más: ni allowlist ni skip-dev, que dejarían fuera alertas
+  assert.deepEqual(leerJsonc('audit-ci-herramientas.jsonc'), {
+    $schema: 'https://github.com/IBM/audit-ci/raw/main/docs/schema.json',
+    critical: true,
+  });
+});
+
+test('R1.3 — ningún flujo usa audit-ci sin versión exacta', () => {
+  const usos = fs.readdirSync(FLUJOS).flatMap(archivo => leer(archivo).match(/audit-ci(@\S*)? --/g) ?? []);
+  assert.equal(usos.length, 2);
+  for (const uso of usos) assert.match(uso, /^audit-ci@\d+\.\d+\.\d+ --$/);
+});
+
+test('R3.1 — las únicas excepciones son las dos de xlsx, con fecha de vencimiento', () => {
+  const lista = leerJsonc('audit-ci.jsonc').allowlist as Record<string, { expiry?: string }>[];
+  assert.deepEqual(lista.flatMap(e => Object.keys(e)).sort(), ['GHSA-4r6h-8v6p-xvw6', 'GHSA-5pgg-2g8v-p4x9']);
+  for (const excepcion of lista) for (const { expiry } of Object.values(excepcion)) assert.equal(expiry, '31 January 2027 23:59');
+});

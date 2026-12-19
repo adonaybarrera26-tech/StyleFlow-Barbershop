@@ -1,0 +1,6 @@
+{
+  "$schema": "https://github.com/IBM/audit-ci/raw/main/docs/schema.json",
+  // Herramientas de construcción (devDependencies): CI falla solo con vulnerabilidades críticas.
+  // Sin excepciones: las críticas se arreglan; las demás las propone Dependabot. Lo de la app va en audit-ci.jsonc.
+  "critical": true
+}
