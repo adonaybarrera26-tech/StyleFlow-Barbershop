@@ -54,13 +54,15 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: 20
+          node-version: 22 # audit-ci 8 pide Node 22.13 o más; la app se sigue construyendo con Node 20
+      # audit-ci va con versión exacta (Dependabot no la actualiza aquí). La 7 dejaba pasar alertas:
+      # se saltaba un paquete si su primera causa en la lista era otro paquete.
       # Lo que se publica (dependencies): falla con altas o críticas. Excepciones, con fecha de vencimiento, en audit-ci.jsonc
       - name: Dependencias de la app (alta o crítica)
-        run: npx --yes audit-ci@^7 --config ./audit-ci.jsonc
+        run: npx --yes audit-ci@8.0.1 --config ./audit-ci.jsonc
       # Herramientas de construcción (devDependencies): falla con críticas; las demás las arregla Dependabot
       - name: Herramientas de construcción (crítica)
-        run: npx --yes audit-ci@^7 --critical
+        run: npx --yes audit-ci@8.0.1 --config ./audit-ci-herramientas.jsonc
 
   analisis:
     name: Análisis estático (Semgrep)
