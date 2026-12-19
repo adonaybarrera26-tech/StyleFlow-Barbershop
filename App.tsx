@@ -46,12 +46,14 @@ const BookingSwitch: React.FC = () => {
   return isTours(business.category) ? <TourBookingPage /> : <BookingPage />;
 };
 
-// Con dirección limpia (dominio propio) o con # (GitHub Pages), según VITE_ROUTER
+// Con dirección limpia (dominio propio) o con # (GitHub Pages), según VITE_ROUTER.
+// useTransitions={false}: react-router 7 cambia de pantalla como transición de React, y al reservar el botón
+// se puede desbloquear un instante antes de que salga el ticket (un segundo toque guardaría otra cita).
 const AppRouter: React.FC<{ children: React.ReactNode }> = ({ children }) =>
   USE_HASH_ROUTER ? (
-    <HashRouter>{children}</HashRouter>
+    <HashRouter useTransitions={false}>{children}</HashRouter>
   ) : (
-    <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '')}>{children}</BrowserRouter>
+    <BrowserRouter useTransitions={false} basename={import.meta.env.BASE_URL.replace(/\/$/, '')}>{children}</BrowserRouter>
   );
 
 const App: React.FC = () => {
