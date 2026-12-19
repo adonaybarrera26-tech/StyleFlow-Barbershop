@@ -1,6 +1,7 @@
 // Formulario de Servicios: cuándo salen los campos de clase y qué se manda a la base. Spec #23.
-// Solo importa tipos: así las pruebas lo pueden cargar sin constants.ts.
+// Solo importa tipos y services/activityTypes.ts, que no depende de pantallas: así las pruebas lo pueden cargar sin constants.ts.
 import type { Service } from '../types';
+import { toActivityType } from './activityTypes';
 
 const hasClassData = (service: Partial<Service> | undefined): boolean =>
   !!service && (service.capacity != null || !!service.professionalId || !!service.whatsapp);
@@ -13,7 +14,9 @@ export const showClassFields = (classBusiness: boolean, saved: Partial<Service> 
 
 // Lo que se manda a la base al guardar un servicio. Sin campos de clase no van las llaves
 // capacity, professional_id ni whatsapp, así esos datos no se cambian.
-export const serviceBody = (service: Service, classFields: boolean): Record<string, unknown> => {
+// sectionField (#28): si el formulario mostró el campo "Sección". Sin él no va activity_type y el cuerpo es el de antes;
+// con él va la sección elegida (vacía o desconocida = clase).
+export const serviceBody = (service: Service, classFields: boolean, sectionField: boolean): Record<string, unknown> => {
   const body: Record<string, unknown> = {
     title: service.title,
     price: service.price,
@@ -25,6 +28,9 @@ export const serviceBody = (service: Service, classFields: boolean): Record<stri
     body.capacity = service.capacity ?? null;
     body.professional_id = service.professionalId || null;
     body.whatsapp = service.whatsapp || null;
+  }
+  if (sectionField) {
+    body.activity_type = toActivityType(service.activityType);
   }
   // Tours: precio de niño, inglés, lugares que se visitan y foto (solo si el servicio los trae)
   if (service.stops !== undefined) {

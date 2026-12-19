@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { MessageCircle, ShieldCheck, Phone, MapPin, Instagram, Facebook, Clock, Calendar, Copy, Check } from 'lucide-react';
 import { useLanguage } from '../services/LanguageContext';
 import { useBusiness } from '../services/BusinessContext';
-import { getCategory } from '../services/categories';
+import { getCategory, isTours } from '../services/categories';
+import { ACTIVITY_TYPES, countByType, sectionsOn, typeCountLabel, typePlural } from '../services/activityTypes';
 import HeroArt from '../components/HeroArt';
 import Gallery from '../components/Gallery';
 import { buildWhatsAppLink, buildCallLink, buildMapsLink, formatMXN } from '../services/format';
@@ -46,16 +47,26 @@ const Home: React.FC = () => {
   const hasLocations = locations.length > 0;
   const whatsappInfoLink = buildWhatsAppLink(business, 'Hola, me gustaría tener más información sobre sus servicios.');
 
-  // Plan Básica: la portada muestra los servicios con precio (en la Completa, el cliente los ve al reservar)
+  // Secciones Clases, Servicios y Talleres (#28): solo si el negocio las tiene prendidas; si no, la portada es la de antes
+  const sections = sectionsOn(business, isTours(business.category));
+
+  // Plan Básica: la portada muestra los servicios con precio (en la Completa, el cliente los ve al reservar).
+  // Con las secciones prendidas también se leen, para contar los de cada sección; en la Completa sin ellas no se pide nada.
   const [services, setServices] = useState<Service[]>([]);
+  // Lista de las secciones: null mientras se lee o si la lectura falla, así la sección no se pinta (R2.5)
+  const [sectionServices, setSectionServices] = useState<Service[] | null>(null);
   useEffect(() => {
-    if (hasAgenda) return;
+    if (hasAgenda && !sections) return;
     let cancelled = false;
     getServices(business.id)
-      .then(list => { if (!cancelled) setServices(list); })
+      .then(list => {
+        if (cancelled) return;
+        if (sections) setSectionServices(list);
+        else setServices(list);
+      })
       .catch(() => { /* sin lista de servicios; el resto de la página sigue igual */ });
     return () => { cancelled = true; };
-  }, [business.id, hasAgenda]);
+  }, [business.id, hasAgenda, sections]);
 
   // Tarjeta de lealtad (R2.4): solo con agenda y si el negocio la tiene. Si la lectura falla, no se pinta nada.
   const [loyalty, setLoyalty] = useState<LoyaltyProgram | null>(null);
@@ -154,6 +165,37 @@ const Home: React.FC = () => {
             <MessageCircle size={20} />
             ¿Dudas? Escríbenos por WhatsApp
           </a>
+
+          {/* Secciones (#28): cada una abre Reservar con su tipo; sin actividades dice "Pronto" y no abre nada.
+              El tipo sale de la lista fija, nunca de la dirección (R6.3) */}
+          {sections && sectionServices !== null && (
+            <section aria-labelledby="secciones-titulo" className="mt-10 w-full max-w-md">
+              <h2 id="secciones-titulo" className="font-display uppercase tracking-wide text-2xl text-white">¿Qué buscas?</h2>
+              <ul className="mt-4 grid grid-cols-3 gap-3">
+                {ACTIVITY_TYPES.map(tipo => {
+                  const n = countByType(sectionServices, locations.map(l => l.id))[tipo];
+                  return (
+                    <li key={tipo}>
+                      {n > 0 ? (
+                        <Link
+                          to={path('/booking?tipo=' + tipo)}
+                          className="flex h-20 flex-col items-center justify-center gap-1 rounded-lg border-2 border-slate-700 bg-slate-900 text-slate-200 transition-colors hover:border-amber-500 hover:text-white"
+                        >
+                          <span className="font-semibold">{typePlural(tipo)}</span>
+                          <span className="text-xs text-amber-500">{typeCountLabel(tipo, n)}</span>
+                        </Link>
+                      ) : (
+                        <div className="flex h-20 flex-col items-center justify-center gap-1 rounded-lg border-2 border-slate-800 bg-slate-900/50 text-slate-400">
+                          <span className="font-semibold">{typePlural(tipo)}</span>
+                          <span className="text-xs text-slate-300">{typeCountLabel(tipo, n)}</span>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
         </>
       ) : (
         <a

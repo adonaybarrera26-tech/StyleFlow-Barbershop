@@ -1,3 +1,5 @@
+import type { ActivityType } from './services/activityTypes';
+
 export interface Service {
   id: string;
   title: string;
@@ -15,6 +17,7 @@ export interface Service {
   descriptionEn?: string; // descripción en inglés
   stops?: string[]; // lugares que se visitan, en orden
   photoUrl?: string; // foto de portada del tour
+  activityType?: ActivityType | null; // sección (#28): clase, servicio o taller; vacía = cuenta como Clase
 }
 
 // Salida de un tour: el recorrido en una fecha y hora fijas, con su cupo
@@ -119,6 +122,7 @@ export interface Business {
   taglineEn: string; // frase de la portada en inglés (en blanco = la de español)
   allowReschedule?: boolean; // si el cliente puede reagendar su cita (false = solo el negocio la mueve desde su panel); sin dato = sí
   commitsPayment?: boolean; // si apartar compromete el pago aunque el cliente cancele o no asista (muestra el aviso); sin dato = no
+  activitySections?: boolean; // si el inicio, Reservar y el panel muestran las secciones Clases, Servicios y Talleres (#28; la fija Balam Logic); sin dato = no
 }
 
 // Estado de una cita: la confirma el negocio desde el panel

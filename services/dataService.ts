@@ -4,6 +4,7 @@ import type { NewClassTime } from './classes';
 import { INITIAL_SERVICES, DEFAULT_SETTINGS, ADMIN_CREDENTIALS, DEMO_BUSINESS } from '../constants';
 import { lastTenDigits } from './format';
 import { serviceBody } from './serviceForm';
+import { toActivityType } from './activityTypes';
 import { isSupabaseEnabled, supabaseRequest, signIn, signOut, getAccessToken, checkIsAdmin } from './supabase';
 
 // La app tiene dos modos:
@@ -64,6 +65,8 @@ const mapService = (row: any): Service => ({
   capacity: row.capacity ?? null,
   professionalId: row.professional_id ?? null,
   whatsapp: row.whatsapp ?? null,
+  // Sección (#28): vacía sigue vacía hasta que el dueño la guarde; un valor desconocido se lee como Clase
+  activityType: row.activity_type == null ? null : toActivityType(row.activity_type),
   // Datos de los tours: solo si la base ya tiene esas columnas (así la app sigue funcionando sin ellas)
   ...(row.stops !== undefined
     ? {
@@ -189,7 +192,8 @@ const mapBusiness = (row: any): Business => ({
   english: row.english === true,
   taglineEn: row.tagline_en || '',
   allowReschedule: row.allow_reschedule !== false,
-  commitsPayment: row.commits_payment === true
+  commitsPayment: row.commits_payment === true,
+  activitySections: row.activity_sections === true
 });
 
 // Cambios (PATCH / DELETE): si no se modificó ninguna fila, algo falló (por ejemplo, falta de permisos)
@@ -277,9 +281,10 @@ export const getServices = async (businessId: string): Promise<Service[]> => {
 
 // classFields: si el formulario mostró los campos de clase (services/serviceForm.ts). Sin ellos no se mandan
 // cupo, maestro ni WhatsApp, así no se borran. Es obligatorio a propósito: quien guarda tiene que decidirlo.
-export const saveService = async (businessId: string, service: Service, classFields: boolean): Promise<void> => {
+// sectionField: si el formulario mostró el campo "Sección" (#28); sin él no se manda activity_type. También obligatorio.
+export const saveService = async (businessId: string, service: Service, classFields: boolean, sectionField: boolean): Promise<void> => {
   if (isSupabaseEnabled()) {
-    const body = serviceBody(service, classFields);
+    const body = serviceBody(service, classFields, sectionField);
 
     if (isUuid(service.id)) {
       await mutate(`/rest/v1/services?id=eq.${service.id}&business_id=eq.${businessId}`, 'PATCH', body);
