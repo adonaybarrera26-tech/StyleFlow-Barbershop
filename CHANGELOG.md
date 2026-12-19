@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.4.1](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/compare/styleflow-barbershop-v1.4.0...styleflow-barbershop-v1.4.1) (2026-12-19)
+
+
+### Correcciones
+
+* el check de dependencias detecta todas las alertas (R1.1, R1.2, R1.3, R3.1) ([8b92d9b](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/8b92d9b2aba83f75f84a7f15651b4c531c53af44))
+* react-router 7.18.7, sin la alerta alta (R2.3, R3.1, R3.3) ([32cea02](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/32cea02bf24079001c5db49ffe173ac3bb0a9c9f))
+* react-router sin alertas y un check que sí las detecta ([7270474](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/7270474338c6d85f5196aa8904d105b590b1d9fa))
+
 ## [1.4.0](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/compare/styleflow-barbershop-v1.3.0...styleflow-barbershop-v1.4.0) (2026-12-19)
 
 
