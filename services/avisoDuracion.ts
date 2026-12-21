@@ -23,7 +23,8 @@ const breakLabel = (n: EndNotice): string =>
 export const endNoticeLabel = (n: EndNotice): string => `termina ${formatTime(n.end)}`;
 
 // Aviso completo (debajo de las horas, en el resumen y en el ticket)
-export const endNoticeText = (n: EndNotice, options: { rescheduling?: boolean } = {}): string => {
+// confirmLabel: cómo se ve el botón de confirmar en el ticket (en inglés dice "Confirm on WhatsApp")
+export const endNoticeText = (n: EndNotice, options: { rescheduling?: boolean; confirmLabel?: string } = {}): string => {
   const when = `${w('Tu cita')} terminaría ${atTime(n.end)}${n.nextDay ? ' del día siguiente' : ''}`;
   let first: string;
   if (n.closeTime && n.breakRange) {
@@ -33,7 +34,7 @@ export const endNoticeText = (n: EndNotice, options: { rescheduling?: boolean } 
   } else {
     first = `${when} y se cruza con ${breakLabel(n)}.`;
   }
-  const button = options.rescheduling ? 'Avisar por WhatsApp' : 'Confirmar por WhatsApp';
+  const button = options.rescheduling ? 'Avisar por WhatsApp' : options.confirmLabel ?? 'Confirmar por WhatsApp';
   const second =
     `Si se puede o no depende del negocio: escríbele por WhatsApp con el botón «${button}» de tu ticket ` +
     'para acordarlo (pueden aceptarla, proponerte otra hora o cobrar un extra).';

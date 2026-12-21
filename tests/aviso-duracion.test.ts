@@ -206,38 +206,38 @@ const cita: MyBooking = {
   id: 'x',
   date: '2027-01-12T12:00:00',
   timeSlot: '18:30',
-  services: [{ id: 's1', title: 'Pestañas volumen', price: 650, durationMinutes: 120 } as MyBooking['services'][number]],
+  services: [{ id: 's1', title: 'Circuito de spa', price: 650, durationMinutes: 120 } as MyBooking['services'][number]],
   totalPrice: 650,
   totalDuration: 120,
-  folio: 'RDRY',
+  folio: 'TEST',
 };
 
 test('R2.3, R3.2 — el mensaje de confirmar lleva la línea antes de "Quedo atento"', () => {
   setBookingNoun('cita');
-  const sin = buildConfirmMessage(cita, 'Veika Estudio', 'Ana');
-  const con = buildConfirmMessage(cita, 'Veika Estudio', 'Ana', aviso());
+  const sin = buildConfirmMessage(cita, 'Sereno Spa', 'Ana');
+  const con = buildConfirmMessage(cita, 'Sereno Spa', 'Ana', aviso());
   assert.equal(con, sin.replace('Quedo atento', '• Termina: 8:30 p.m. (después del cierre). ¿Se puede?\nQuedo atento'));
 });
 
 test('R2.3 — el mensaje de reagendar lleva la línea antes de "Quedo atento"', () => {
   setBookingNoun('cita');
   const antes = { date: '2027-01-11T12:00:00', timeSlot: '12:00' };
-  const sin = buildRescheduleMessage(cita, 'Veika Estudio', antes, 'Ana');
-  const con = buildRescheduleMessage(cita, 'Veika Estudio', antes, 'Ana', aviso());
+  const sin = buildRescheduleMessage(cita, 'Sereno Spa', antes, 'Ana');
+  const con = buildRescheduleMessage(cita, 'Sereno Spa', antes, 'Ana', aviso());
   assert.equal(con, sin.replace('Quedo atento', '• Termina: 8:30 p.m. (después del cierre). ¿Se puede?\nQuedo atento'));
 });
 
 test('R2.4 — sin aviso, los mensajes quedan idénticos a hoy', () => {
   setBookingNoun('cita');
-  assert.equal(buildConfirmMessage(cita, 'Veika Estudio', 'Ana', null), buildConfirmMessage(cita, 'Veika Estudio', 'Ana'));
-  assert.doesNotMatch(buildConfirmMessage(cita, 'Veika Estudio', 'Ana'), /Termina/);
+  assert.equal(buildConfirmMessage(cita, 'Sereno Spa', 'Ana', null), buildConfirmMessage(cita, 'Sereno Spa', 'Ana'));
+  assert.doesNotMatch(buildConfirmMessage(cita, 'Sereno Spa', 'Ana'), /Termina/);
   assert.equal(
-    buildConfirmMessage(cita, 'Veika Estudio', 'Ana'),
-    'Hola, soy Ana. Acabo de reservar una cita en Veika Estudio:\n' +
-      '• Folio: RDRY\n' +
+    buildConfirmMessage(cita, 'Sereno Spa', 'Ana'),
+    'Hola, soy Ana. Acabo de reservar una cita en Sereno Spa:\n' +
+      '• Folio: TEST\n' +
       '• Fecha: Martes, 12 de enero de 2027\n' +
       '• Hora: 6:30 p.m.\n' +
-      '• Servicios: Pestañas volumen\n' +
+      '• Servicios: Circuito de spa\n' +
       '• Total: $650\n' +
       'Quedo atento a su confirmación. ¡Gracias!'
   );
@@ -352,7 +352,7 @@ test('R2.3 — el aviso viaja al ticket al reservar y al reagendar', () => {
 test('R2.3, R2.4 — el ticket muestra el aviso solo cuando viene, justo antes del botón de WhatsApp', () => {
   const codigo = leerPagina('SuccessPage.tsx');
   assert.match(codigo, /const \{ ticket, phone, customerName, rescheduled, previous, endNotice \} = state;/);
-  const caja = codigo.indexOf('{endNotice && <EndNoticeBox text={endNoticeText(endNotice, { rescheduling: Boolean(rescheduled) })} />}');
+  const caja = codigo.indexOf('{endNotice && <EndNoticeBox text={endNoticeText(endNotice, { rescheduling: Boolean(rescheduled),');
   const whatsapp = codigo.indexOf('{/* Confirmar (o avisar del cambio) por WhatsApp */}');
   assert.ok(caja > -1, 'el ticket no muestra el aviso cuando viene');
   assert.ok(caja < whatsapp, 'el aviso no está antes del botón de WhatsApp');
@@ -374,7 +374,7 @@ test('R3.3 — el aviso se pinta como texto de React, sin HTML armado a mano', (
   for (const [nombre, codigo] of [['EndNoticeBox.tsx', caja], ['BookingPage.tsx', pagina()], ['SuccessPage.tsx', leerPagina('SuccessPage.tsx')]]) {
     assert.doesNotMatch(codigo, /dangerouslySetInnerHTML/, `${nombre} usa dangerouslySetInnerHTML`);
   }
-  assert.match(caja, /<p>\{text\}<\/p>/, 'la caja no pinta el texto como texto');
+  assert.match(caja, /<p className="text-slate-200">\{text\}<\/p>/, 'la caja no pinta el texto como texto');
 });
 
 test('R3.1 — el aviso no entra en el armado de horas ni en los lugares libres', () => {
@@ -394,4 +394,42 @@ test('R3.2 — la línea de WhatsApp no lleva nombre ni celular de la clienta y 
   assert.doesNotMatch(linea, /\d{10}|Ana/);
   const ticket = leerPagina('SuccessPage.tsx');
   assert.match(ticket, /href=\{buildWhatsAppLink\(\s*business,\s*rescheduled\s*\?\s*buildRescheduleMessage\(/);
+});
+
+// ---------- Revisión en frío del PR #80 ----------
+
+test('R1.2 — el aviso se lee en todos los temas: texto de cuerpo slate y nada del acento por debajo de 500', () => {
+  const caja = fs.readFileSync(path.resolve('components', 'EndNoticeBox.tsx'), 'utf8');
+  assert.doesNotMatch(caja, /text-amber-(50|100|200|300|400)\b/, 'usa un paso claro del acento como color de texto');
+  assert.match(caja, /<p className="text-slate-200">\{text\}<\/p>/, 'el texto no usa el color de texto de los temas');
+  assert.match(caja, /role="status"/, 'el lector de pantalla no anuncia el aviso');
+});
+
+test('R1.1 — en el botón elegido la línea "termina" hereda el color del botón', () => {
+  const botones = botonesDeHora(pagina());
+  const linea = botones.slice(botones.indexOf('{notice && ('), botones.indexOf('{endNoticeLabel(notice)}'));
+  assert.match(linea, /selectedTime === time \? 'opacity-80' : 'text-amber-400'/);
+});
+
+test('R1.4 — reservar y reagendar no se detienen por el aviso', () => {
+  const codigo = pagina();
+  for (const nombre of ['const handleBooking', 'const handleReschedule']) {
+    const inicio = codigo.indexOf(nombre);
+    assert.ok(inicio > -1, `no encontré ${nombre}`);
+    // Hasta la siguiente declaración del componente (las funciones no cierran todas con la misma sangría)
+    const resto = codigo.slice(inicio + nombre.length);
+    const fin = resto.search(/\n  (const|if|return|useEffect)\b/);
+    const cuerpo = resto.slice(0, fin);
+    const usos = cuerpo.match(/selectedNotice/g) ?? [];
+    const enElTicket = cuerpo.match(/\.\.\.\(selectedNotice \? \{ endNotice: selectedNotice \} : \{\}\)/g) ?? [];
+    assert.equal(usos.length, enElTicket.length * 2, `${nombre} usa el aviso para algo más que mandarlo al ticket`);
+    assert.equal(enElTicket.length, 1, `${nombre} no manda el aviso al ticket`);
+  }
+});
+
+test('R1.8 — en el ticket el aviso nombra el botón como se ve (también en inglés)', () => {
+  setBookingNoun('cita');
+  assert.ok(endNoticeText(aviso(), { confirmLabel: 'Confirm on WhatsApp' }).includes('con el botón «Confirm on WhatsApp» de tu ticket'));
+  const ticket = leerPagina('SuccessPage.tsx');
+  assert.match(ticket, /endNoticeText\(endNotice, \{ rescheduling: Boolean\(rescheduled\), confirmLabel: tr\('Confirmar por WhatsApp', 'Confirm on WhatsApp'\) \}\)/);
 });

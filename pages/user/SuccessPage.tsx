@@ -225,7 +225,7 @@ const SuccessPage: React.FC = () => {
         {note && <p className="text-slate-400 text-sm text-center" role="status">{note}</p>}
 
         {/* La cita termina después del cierre o cruza el descanso: se acuerda por WhatsApp (solo en español, R1.8) */}
-        {endNotice && <EndNoticeBox text={endNoticeText(endNotice, { rescheduling: Boolean(rescheduled) })} />}
+        {endNotice && <EndNoticeBox text={endNoticeText(endNotice, { rescheduling: Boolean(rescheduled), confirmLabel: tr('Confirmar por WhatsApp', 'Confirm on WhatsApp') })} />}
 
         {/* Confirmar (o avisar del cambio) por WhatsApp */}
         <a

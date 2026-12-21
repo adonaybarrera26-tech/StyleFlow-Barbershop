@@ -1019,7 +1019,7 @@ const BookingPage: React.FC = () => {
                                     <span className="block text-[11px] font-normal opacity-70 truncate">{fixedClass ? `con ${pro.name.split(/\s+/)[0]}` : pro.name.split(/\s+/)[0]}</span>
                                 )}
                                 {notice && (
-                                    <span className={`block text-[11px] font-semibold ${selectedTime === time ? 'text-amber-700' : 'text-amber-400'}`}>{endNoticeLabel(notice)}</span>
+                                    <span className={`block text-[11px] font-semibold ${selectedTime === time ? 'opacity-80' : 'text-amber-400'}`}>{endNoticeLabel(notice)}</span>
                                 )}
                             </button>
                         ))}

@@ -13,7 +13,7 @@ Issue: adonaybarrera26-tech/balam-logic#35 · Requisitos en `requirements.md`. R
 |---|---|
 | `services/slots.ts` | `endNotice(...)`: el cálculo (función pura). |
 | `services/avisoDuracion.ts` (nuevo) | Funciones puras que regresan los textos como strings: `endNoticeLabel` (botón), `endNoticeText` (aviso) y `endNoticeWhatsAppLine` (WhatsApp). Pasan por `w()` y manejan "a la"/"a las". |
-| `components/EndNoticeBox.tsx` (nuevo) | La caja ámbar del aviso. Recibe el texto ya armado y lo pinta como texto de React. La usan `BookingPage` y `SuccessPage`. |
+| `components/EndNoticeBox.tsx` (nuevo) | La caja del aviso. Recibe el texto ya armado y lo pinta como texto de React, con colores que se leen en todos los temas (`slate-200` para el texto, `amber-500` para el ícono) y `role="status"`. La usan `BookingPage` y `SuccessPage`. |
 | `pages/user/BookingPage.tsx` | Línea en los botones, aviso bajo las horas y en el resumen, asignación de R1.7 y `endNotice` en el estado del ticket. |
 | `pages/user/SuccessPage.tsx` | Aviso en el ticket y línea en los dos mensajes de WhatsApp. |
 | `services/ticket.ts` | `buildConfirmMessage` y `buildRescheduleMessage` aceptan el aviso opcional. |
@@ -26,7 +26,7 @@ export interface EndNotice {
   end: string;            // hora de fin del reloj, "20:30" (con fin % 1440)
   nextDay: boolean;       // true si la hora de fin pasa de medianoche
   closeTime: string | null;                          // cierre o salida que rige, si termina tarde
-  proName: string | null;                            // primer nombre del profesional, si el horario es suyo
+  proName: string | null;                            // primer nombre del profesional, siempre que la cita es con alguien
   breakRange: { start: string; end: string } | null; // descanso, si lo cruza
 }
 
@@ -59,7 +59,7 @@ Primera frase del aviso, según el caso:
 4. Las dos, sin profesional: "Tu cita terminaría a las 8:30 p.m., se cruza con el descanso (2:00 p.m. a 3:00 p.m.) y pasa de la hora de cierre (7:00 p.m.)."
 5. Las dos, con profesional: "Tu cita terminaría a las 8:30 p.m., se cruza con el descanso (2:00 p.m. a 3:00 p.m.) y pasa de la hora de salida de Marco (8:00 p.m.)."
 
-Segunda frase, siempre: "Si se puede o no depende del negocio: escríbele por WhatsApp con el botón «Confirmar por WhatsApp» de tu ticket para acordarlo (pueden aceptarla, proponerte otra hora o cobrar un extra)." Al reagendar, el botón se llama «Avisar por WhatsApp» y la frase lo nombra así.
+Segunda frase, siempre: "Si se puede o no depende del negocio: escríbele por WhatsApp con el botón «Confirmar por WhatsApp» de tu ticket para acordarlo (pueden aceptarla, proponerte otra hora o cobrar un extra)." Al reagendar, el botón se llama «Avisar por WhatsApp» y la frase lo nombra así; en el ticket de un negocio con inglés activo nombra «Confirm on WhatsApp», como se ve el botón (cambios hechos después de la aprobación, avisados en el PR).
 
 Botón: "termina 8:30 p.m." (sin "del día siguiente", por espacio).
 
