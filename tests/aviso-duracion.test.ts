@@ -346,3 +346,23 @@ test('R2.3 — el aviso viaja al ticket al reservar y al reagendar', () => {
     assert.match(estado, /\.\.\.\(selectedNotice \? \{ endNotice: selectedNotice \} : \{\}\)/, 'un estado del ticket no lleva el aviso');
   }
 });
+
+// ---------- Tarea 5: ticket ----------
+
+test('R2.3, R2.4 — el ticket muestra el aviso solo cuando viene, justo antes del botón de WhatsApp', () => {
+  const codigo = leerPagina('SuccessPage.tsx');
+  assert.match(codigo, /const \{ ticket, phone, customerName, rescheduled, previous, endNotice \} = state;/);
+  const caja = codigo.indexOf('{endNotice && <EndNoticeBox text={endNoticeText(endNotice, { rescheduling: Boolean(rescheduled) })} />}');
+  const whatsapp = codigo.indexOf('{/* Confirmar (o avisar del cambio) por WhatsApp */}');
+  assert.ok(caja > -1, 'el ticket no muestra el aviso cuando viene');
+  assert.ok(caja < whatsapp, 'el aviso no está antes del botón de WhatsApp');
+  // En la vista de cita cancelada no aparece
+  const cancelada = codigo.slice(codigo.indexOf('if (cancelled) {'), codigo.indexOf('  return (', codigo.indexOf('if (cancelled) {') + 40));
+  assert.doesNotMatch(cancelada, /EndNoticeBox/);
+});
+
+test('R2.3 — el ticket pasa el aviso a los dos mensajes de WhatsApp', () => {
+  const codigo = leerPagina('SuccessPage.tsx');
+  assert.match(codigo, /buildRescheduleMessage\(ticket, business\.name, previous, customerName, endNotice\)/);
+  assert.match(codigo, /buildConfirmMessage\(ticket, business\.name, customerName, endNotice\)/);
+});
