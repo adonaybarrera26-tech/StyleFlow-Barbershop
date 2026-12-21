@@ -176,6 +176,16 @@ export interface MyBooking {
   partySize?: number; // tours: personas en total (cada una ocupa un lugar)
 }
 
+// Aviso de que la cita termina después del cierre (o de la salida del profesional) o se cruza con el descanso.
+// No se bloquea: depende del negocio y se acuerda por WhatsApp. Spec: .kiro/specs/35-aviso-duracion/
+export interface EndNotice {
+  end: string; // hora de fin del reloj, "20:30" (después de medianoche, "01:00")
+  nextDay: boolean; // true si la hora de fin pasa de medianoche
+  closeTime: string | null; // cierre o salida que rige, solo si termina después
+  proName: string | null; // primer nombre del profesional, si la cita es con alguien
+  breakRange: { start: string; end: string } | null; // descanso, solo si lo cruza
+}
+
 // Lo que viaja a la pantalla del ticket (y de ahí a reagendar o cancelar)
 export interface TicketState {
   ticket: MyBooking;
@@ -183,6 +193,7 @@ export interface TicketState {
   customerName?: string;
   rescheduled?: boolean; // true cuando la persona acaba de reagendar
   previous?: { date: string; timeSlot: string }; // día y hora que tenía la cita antes de reagendar
+  endNotice?: EndNotice; // la cita termina después del cierre o cruza el descanso (solo justo al reservar o reagendar)
 }
 
 // Lo que viaja a la pantalla de reservar cuando se reagenda una cita

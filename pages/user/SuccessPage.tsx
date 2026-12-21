@@ -16,6 +16,8 @@ import {
 } from '../../services/ticket';
 import { CancelConfirmModal, CancelledNotice } from '../../components/CancelDialogs';
 import StatusChip from '../../components/StatusChip';
+import EndNoticeBox from '../../components/EndNoticeBox';
+import { endNoticeText } from '../../services/avisoDuracion';
 import { useLanguage } from '../../services/LanguageContext';
 import { canReschedule, policyNotice } from '../../services/policy';
 import { w } from '../../services/words';
@@ -45,7 +47,7 @@ const SuccessPage: React.FC = () => {
 
   if (!state || !state.ticket) return null;
 
-  const { ticket, phone, customerName, rescheduled, previous } = state;
+  const { ticket, phone, customerName, rescheduled, previous, endNotice } = state;
   // Reserva de un tour: dice cuántas personas van, el punto de encuentro y no se reagenda (se cancela y se aparta otra salida)
   const isTour = !!ticket.departureId;
   const en = language === 'en';
@@ -222,13 +224,16 @@ const SuccessPage: React.FC = () => {
         </div>
         {note && <p className="text-slate-400 text-sm text-center" role="status">{note}</p>}
 
+        {/* La cita termina después del cierre o cruza el descanso: se acuerda por WhatsApp (solo en español, R1.8) */}
+        {endNotice && <EndNoticeBox text={endNoticeText(endNotice, { rescheduling: Boolean(rescheduled), confirmLabel: tr('Confirmar por WhatsApp', 'Confirm on WhatsApp') })} />}
+
         {/* Confirmar (o avisar del cambio) por WhatsApp */}
         <a
           href={buildWhatsAppLink(
             business,
             rescheduled
-              ? buildRescheduleMessage(ticket, business.name, previous, customerName)
-              : buildConfirmMessage(ticket, business.name, customerName),
+              ? buildRescheduleMessage(ticket, business.name, previous, customerName, endNotice)
+              : buildConfirmMessage(ticket, business.name, customerName, endNotice),
             ticket.services
           )}
           target="_blank"

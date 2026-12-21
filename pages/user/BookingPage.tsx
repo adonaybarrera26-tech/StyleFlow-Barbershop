@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { Service, Booking, BusinessLocation, BusinessSettings, ClassCancellation, ClassTime, MyBooking, Professional, RescheduleState, TicketState } from '../../types';
+import { Service, Booking, BusinessLocation, BusinessSettings, ClassCancellation, ClassTime, EndNotice, MyBooking, Professional, RescheduleState, TicketState } from '../../types';
 import { getServices, createBooking, rescheduleMyBooking, getTakenSlots, getBusinessSettings, getProfessionals, getClassTimes, getClassCancellations, getMyBookings } from '../../services/dataService';
 import { activeLocationIds, isClassBusiness, classSlotsFor, classLocationOf, mexicoNow, teacherBusyWithClass, canAddService, hasFixedTimes, classErrorMessage } from '../../services/classes';
 import { useBusiness } from '../../services/BusinessContext';
@@ -9,8 +9,10 @@ import { getCategory } from '../../services/categories';
 import { DEFAULT_SETTINGS, DEFAULT_WAIVER_TEXT } from '../../constants';
 import { formatMXN, formatDateShort, formatTime, isValidMexicanPhone, dateToNoonIso } from '../../services/format';
 import { ticketDateText } from '../../services/ticket';
-import { effectiveSchedule, generateTimeSlots, freeSpotsForServices, hasClassCapacity, toMinutes } from '../../services/slots';
+import { effectiveSchedule, endNotice, generateTimeSlots, freeSpotsForServices, hasClassCapacity, mergeSlots, toMinutes } from '../../services/slots';
 import ProAvatar from '../../components/ProAvatar';
+import EndNoticeBox from '../../components/EndNoticeBox';
+import { endNoticeLabel, endNoticeText } from '../../services/avisoDuracion';
 import Captcha, { CaptchaHandle } from '../../components/Captcha';
 import { isCaptchaEnabled } from '../../services/turnstile';
 import { policyNotice } from '../../services/policy';
@@ -85,7 +87,8 @@ const BookingPage: React.FC = () => {
   const [tabTouched, setTabTouched] = useState(false);
 
   // Horarios disponibles y configuración
-  const [availableSlots, setAvailableSlots] = useState<{ time: string; free: number; pro: Professional | null }[]>([]);
+  // notice: la cita terminaría después del cierre o cruzaría el descanso (se avisa, no se bloquea)
+  const [availableSlots, setAvailableSlots] = useState<{ time: string; free: number; pro: Professional | null; notice: EndNotice | null }[]>([]);
   const [allBookings, setAllBookings] = useState<Booking[]>([]);
   const [settings, setSettings] = useState<BusinessSettings>(DEFAULT_SETTINGS);
   const [loadingData, setLoadingData] = useState(true);
@@ -150,6 +153,10 @@ const BookingPage: React.FC = () => {
       whatsapp: current ? current.whatsapp ?? null : s.whatsapp ?? null
     };
   });
+
+  // Duración con la que la base guarda la cita: la actual de cada servicio (al reagendar, la copia de la cita puede
+  // traer una duración vieja). Con ella se avisa si la cita termina después del cierre o cruza el descanso (R2.2)
+  const noticeMinutes = selectedServices.reduce((sum, s) => sum + (services.find(x => x.id === s.id)?.durationMinutes ?? s.durationMinutes), 0);
 
   // Clase con horario fijo: se aparta sola, a sus horas y con el maestro de cada hora (R5.1, R5.3)
   const fixedClass: Service | null = chosenServices.length === 1
@@ -234,7 +241,7 @@ const BookingPage: React.FC = () => {
                     b.timeSlot === c.timeSlot &&
                     (b.serviceIds ?? []).includes(fixedClass.id)
                 ).length;
-                return { time: c.timeSlot, free: capacity - taken, pro: professionals.find(p => p.id === c.professionalId) ?? null };
+                return { time: c.timeSlot, free: capacity - taken, pro: professionals.find(p => p.id === c.professionalId) ?? null, notice: null };
             })
             .filter(slot => slot.free > 0);
         setAvailableSlots(fixedFree);
@@ -269,7 +276,9 @@ const BookingPage: React.FC = () => {
             .map(time => ({
                 time,
                 free: freeSpotsForServices(toMinutes(time), neededMinutes, sch, chosenServices, dayBookings, sch.slotInterval),
-                pro
+                pro,
+                // Solo avisa: la hora se sigue ofreciendo (R1.1)
+                notice: endNotice(time, noticeMinutes, sch, pro ? pro.name.split(/\s+/)[0] : null)
             }))
             .filter(slot => slot.free > 0)
             .filter(slot => !(pro && teacherBusyWithClass(pro.id, keyOf(selectedDate), slot.time, bookingMinutes, classTimes, services, classCancellations)));
@@ -286,14 +295,9 @@ const BookingPage: React.FC = () => {
     }
     setIsDayOff(false);
 
-    // Cada horario aparece una vez; si varios profesionales lo tienen libre, se asigna el primero
-    const merged = new Map<string, { time: string; free: number; pro: Professional | null }>();
-    for (const result of perCandidate) {
-        for (const slot of result ?? []) {
-            if (!merged.has(slot.time)) merged.set(slot.time, slot);
-        }
-    }
-    let free = Array.from(merged.values()).sort((a, b) => toMinutes(a.time) - toMinutes(b.time));
+    // Cada horario aparece una vez; si varios profesionales lo tienen libre, se asigna el primero con el que la cita
+    // termina a tiempo y, si con ninguno, el primero libre (R1.7)
+    let free = mergeSlots(perCandidate);
 
     // Al reagendar no tiene caso ofrecer el mismo horario que ya tiene
     if (isOwnDay && reschedule) free = free.filter(slot => slot.time !== reschedule.ticket.timeSlot);
@@ -328,6 +332,9 @@ const BookingPage: React.FC = () => {
 
   // Con quién quedó la cita: el profesional elegido o, con "cualquiera", el que tiene lugar a esa hora
   const assignedPro: Professional | null = selectedPro ?? availableSlots.find(slot => slot.time === selectedTime)?.pro ?? null;
+
+  // ¿La hora elegida termina después del cierre o cruza el descanso? Se avisa y se deja continuar (R1.2, R1.4)
+  const selectedNotice = availableSlots.find(slot => slot.time === selectedTime)?.notice ?? null;
 
   // Elegir (o cambiar) la sucursal: los servicios que no se ofrecen ahí se quitan y la hora se vuelve a elegir
   const chooseLocation = (location: BusinessLocation) => {
@@ -451,7 +458,12 @@ const BookingPage: React.FC = () => {
             professionalId: savedProId,
             professionalName: savedProName
         };
-        const ticketState: TicketState = { ticket, phone: customerPhone.trim(), customerName: customerName.trim() };
+        const ticketState: TicketState = {
+          ticket,
+          phone: customerPhone.trim(),
+          customerName: customerName.trim(),
+          ...(selectedNotice ? { endNotice: selectedNotice } : {})
+        };
         navigate(path('/success'), { state: ticketState });
 
       } catch (e) {
@@ -582,7 +594,8 @@ const BookingPage: React.FC = () => {
           phone: reschedule.phone,
           customerName: reschedule.customerName,
           rescheduled: true,
-          previous: { date: reschedule.ticket.date, timeSlot: reschedule.ticket.timeSlot }
+          previous: { date: reschedule.ticket.date, timeSlot: reschedule.ticket.timeSlot },
+          ...(selectedNotice ? { endNotice: selectedNotice } : {})
         };
         navigate(path('/success'), { state: ticketState, replace: true });
       } catch (e) {
@@ -988,7 +1001,7 @@ const BookingPage: React.FC = () => {
                     </div>
                 ) : (
                     <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
-                        {availableSlots.map(({ time, free, pro }) => (
+                        {availableSlots.map(({ time, free, pro, notice }) => (
                             <button
                                 key={time}
                                 onClick={() => { setSelectedTime(time); setFormError(''); }}
@@ -1005,8 +1018,17 @@ const BookingPage: React.FC = () => {
                                 {(anyPro || fixedClass) && pro && (
                                     <span className="block text-[11px] font-normal opacity-70 truncate">{fixedClass ? `con ${pro.name.split(/\s+/)[0]}` : pro.name.split(/\s+/)[0]}</span>
                                 )}
+                                {notice && (
+                                    <span className={`block text-[11px] font-semibold ${selectedTime === time ? 'opacity-80' : 'text-amber-400'}`}>{endNoticeLabel(notice)}</span>
+                                )}
                             </button>
                         ))}
+                    </div>
+                )}
+
+                {selectedNotice && (
+                    <div className="mt-4">
+                        <EndNoticeBox text={endNoticeText(selectedNotice, { rescheduling: Boolean(reschedule) })} />
                     </div>
                 )}
             </div>
@@ -1100,6 +1122,7 @@ const BookingPage: React.FC = () => {
              )}
              <SummaryRow label="Servicios" value={selectedServices.map(s => s.title).join(', ')} onChange={() => changeStep('services')} />
              <SummaryRow label="Fecha y hora" value={`${formatDateShort(selectedDate)}, ${formatTime(selectedTime)}`} onChange={() => changeStep('time')} />
+             {selectedNotice && <EndNoticeBox text={endNoticeText(selectedNotice)} />}
              <div className="flex justify-between text-sm">
                  <span className="text-slate-400">Duración:</span>
                  <span className="font-medium text-slate-200">{totalDuration} min</span>
