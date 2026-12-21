@@ -1,4 +1,4 @@
-import { BusinessLocation, BusinessSettings, Professional } from '../types';
+import { BusinessLocation, BusinessSettings, EndNotice, Professional } from '../types';
 
 // Horario, días de descanso y lugares por horario que rigen en una cita.
 // Manda lo del profesional; lo que no define usa lo de la sucursal y, si tampoco, lo de la configuración general
@@ -69,6 +69,37 @@ export const generateTimeSlots = (schedule: Schedule): string[] => {
     t += schedule.slotInterval;
   }
   return slots;
+};
+
+const toClock = (minutes: number): string =>
+  `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+
+// ¿La cita termina después del cierre (o de la salida del profesional) o se cruza con el descanso?
+// No quita horas: solo dice si hay que avisar (depende del negocio y se acuerda por WhatsApp).
+// Terminar justo al cierre o justo al empezar el descanso no cuenta. null = termina a tiempo.
+export const endNotice = (
+  start: string,
+  durationMinutes: number,
+  schedule: Schedule,
+  proName: string | null = null
+): EndNotice | null => {
+  if (!(durationMinutes > 0)) return null;
+  const from = toMinutes(start);
+  const end = from + durationMinutes;
+
+  const pastClose = end > toMinutes(schedule.workEndTime);
+  const hasBreak = Boolean(schedule.breakStartTime && schedule.breakEndTime);
+  const breakStart = hasBreak ? toMinutes(schedule.breakStartTime as string) : null;
+  const crossesBreak = breakStart !== null && from < breakStart && end > breakStart;
+  if (!pastClose && !crossesBreak) return null;
+
+  return {
+    end: toClock(end % 1440),
+    nextDay: end >= 1440,
+    closeTime: pastClose ? schedule.workEndTime : null,
+    proName: proName || null,
+    breakRange: crossesBreak ? { start: schedule.breakStartTime as string, end: schedule.breakEndTime as string } : null,
+  };
 };
 
 // Lugares que quedan libres si alguien reserva de `start` a `start + needed` minutos.
