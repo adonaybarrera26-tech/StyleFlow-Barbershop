@@ -366,3 +366,32 @@ test('R2.3 — el ticket pasa el aviso a los dos mensajes de WhatsApp', () => {
   assert.match(codigo, /buildRescheduleMessage\(ticket, business\.name, previous, customerName, endNotice\)/);
   assert.match(codigo, /buildConfirmMessage\(ticket, business\.name, customerName, endNotice\)/);
 });
+
+// ---------- Tarea 6: seguridad ----------
+
+test('R3.3 — el aviso se pinta como texto de React, sin HTML armado a mano', () => {
+  const caja = fs.readFileSync(path.resolve('components', 'EndNoticeBox.tsx'), 'utf8');
+  for (const [nombre, codigo] of [['EndNoticeBox.tsx', caja], ['BookingPage.tsx', pagina()], ['SuccessPage.tsx', leerPagina('SuccessPage.tsx')]]) {
+    assert.doesNotMatch(codigo, /dangerouslySetInnerHTML/, `${nombre} usa dangerouslySetInnerHTML`);
+  }
+  assert.match(caja, /<p>\{text\}<\/p>/, 'la caja no pinta el texto como texto');
+});
+
+test('R3.1 — el aviso no entra en el armado de horas ni en los lugares libres', () => {
+  const slots = fs.readFileSync(path.resolve('services', 'slots.ts'), 'utf8');
+  const armado = slots.slice(slots.indexOf('export const generateTimeSlots'), slots.indexOf('const toClock'));
+  const lugares = slots.slice(slots.indexOf('export const freeSpots ='));
+  assert.ok(armado.length > 0 && lugares.length > 0);
+  assert.doesNotMatch(armado, /notice/i, 'generateTimeSlots usa el aviso');
+  assert.doesNotMatch(lugares, /notice/i, 'freeSpots o freeSpotsForServices usan el aviso');
+  // En la página, el aviso no filtra horas: solo se agrega como dato de cada una
+  const efecto = pagina().slice(pagina().indexOf('const slotsFor = '), pagina().indexOf('setAvailableSlots(free)'));
+  assert.doesNotMatch(efecto, /\.filter\([^)]*notice/, 'la página quita horas por el aviso');
+});
+
+test('R3.2 — la línea de WhatsApp no lleva nombre ni celular de la clienta y va por buildWhatsAppLink', () => {
+  const linea = endNoticeWhatsAppLine(aviso({ proName: 'Marco', closeTime: '20:00' }));
+  assert.doesNotMatch(linea, /\d{10}|Ana/);
+  const ticket = leerPagina('SuccessPage.tsx');
+  assert.match(ticket, /href=\{buildWhatsAppLink\(\s*business,\s*rescheduled\s*\?\s*buildRescheduleMessage\(/);
+});
