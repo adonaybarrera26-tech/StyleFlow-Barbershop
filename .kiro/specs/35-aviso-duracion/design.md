@@ -59,7 +59,7 @@ Primera frase del aviso, según el caso:
 4. Las dos, sin profesional: "Tu cita terminaría a las 8:30 p.m., se cruza con el descanso (2:00 p.m. a 3:00 p.m.) y pasa de la hora de cierre (7:00 p.m.)."
 5. Las dos, con profesional: "Tu cita terminaría a las 8:30 p.m., se cruza con el descanso (2:00 p.m. a 3:00 p.m.) y pasa de la hora de salida de Marco (8:00 p.m.)."
 
-Segunda frase, siempre: "Si se puede o no depende del negocio: escríbele por WhatsApp con el botón «Confirmar por WhatsApp» de tu ticket para acordarlo (pueden aceptarla, proponerte otra hora o cobrar un extra)."
+Segunda frase, siempre: "Si se puede o no depende del negocio: escríbele por WhatsApp con el botón «Confirmar por WhatsApp» de tu ticket para acordarlo (pueden aceptarla, proponerte otra hora o cobrar un extra)." Al reagendar, el botón se llama «Avisar por WhatsApp» y la frase lo nombra así.
 
 Botón: "termina 8:30 p.m." (sin "del día siguiente", por espacio).
 
