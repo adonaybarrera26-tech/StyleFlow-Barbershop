@@ -176,7 +176,6 @@ export interface MyBooking {
   partySize?: number; // tours: personas en total (cada una ocupa un lugar)
 }
 
-// Lo que viaja a la pantalla del ticket (y de ahí a reagendar o cancelar)
 // Aviso de que la cita termina después del cierre (o de la salida del profesional) o se cruza con el descanso.
 // No se bloquea: depende del negocio y se acuerda por WhatsApp. Spec: .kiro/specs/35-aviso-duracion/
 export interface EndNotice {
@@ -187,6 +186,7 @@ export interface EndNotice {
   breakRange: { start: string; end: string } | null; // descanso, solo si lo cruza
 }
 
+// Lo que viaja a la pantalla del ticket (y de ahí a reagendar o cancelar)
 export interface TicketState {
   ticket: MyBooking;
   phone: string; // celular con el que se reservó: con ese mismo se reagenda o cancela
