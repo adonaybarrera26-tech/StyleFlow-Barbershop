@@ -102,3 +102,143 @@ test('R3.1 — lo que ya funciona: una cita de 3 h a las 9:00 bloquea 10:00 y 11
   // Una cita de 2 h a las 8:00 también choca (terminaría a las 10:00)
   assert.equal(freeSpots(toMinutes('08:00'), 120, 1, citas, 30), 0);
 });
+
+// ---------- Tarea 2: textos ----------
+
+import { endNoticeLabel, endNoticeText, endNoticeWhatsAppLine } from '../services/avisoDuracion';
+import { buildConfirmMessage, buildRescheduleMessage } from '../services/ticket';
+import { setBookingNoun } from '../services/words';
+import type { EndNotice, MyBooking } from '../types';
+
+const aviso = (cambios: Partial<EndNotice> = {}): EndNotice => ({
+  end: '20:30',
+  nextDay: false,
+  closeTime: '19:00',
+  proName: null,
+  breakRange: null,
+  ...cambios,
+});
+const DESCANSO = { start: '14:00', end: '15:00' };
+const SEGUNDA =
+  'Si se puede o no depende del negocio: escríbele por WhatsApp con el botón «Confirmar por WhatsApp» de tu ticket para acordarlo (pueden aceptarla, proponerte otra hora o cobrar un extra).';
+
+test('R1.2 — termina tarde, sin profesional', () => {
+  setBookingNoun('cita');
+  assert.equal(endNoticeText(aviso()), `Tu cita terminaría a las 8:30 p.m., después de la hora de cierre (7:00 p.m.). ${SEGUNDA}`);
+});
+
+test('R1.2 — termina tarde, con profesional: nombra su hora de salida', () => {
+  setBookingNoun('cita');
+  assert.equal(
+    endNoticeText(aviso({ closeTime: '20:00', proName: 'Marco' })),
+    `Tu cita terminaría a las 8:30 p.m., después de la hora de salida de Marco (8:00 p.m.). ${SEGUNDA}`
+  );
+});
+
+test('R1.3 — cruza el descanso', () => {
+  setBookingNoun('cita');
+  assert.equal(
+    endNoticeText(aviso({ end: '14:30', closeTime: null, breakRange: DESCANSO })),
+    `Tu cita terminaría a las 2:30 p.m. y se cruza con el descanso (2:00 p.m. a 3:00 p.m.). ${SEGUNDA}`
+  );
+});
+
+test('R1.3 — cruza el descanso y termina tarde, sin y con profesional', () => {
+  setBookingNoun('cita');
+  assert.equal(
+    endNoticeText(aviso({ breakRange: DESCANSO })),
+    `Tu cita terminaría a las 8:30 p.m., se cruza con el descanso (2:00 p.m. a 3:00 p.m.) y pasa de la hora de cierre (7:00 p.m.). ${SEGUNDA}`
+  );
+  assert.equal(
+    endNoticeText(aviso({ closeTime: '20:00', proName: 'Marco', breakRange: DESCANSO })),
+    `Tu cita terminaría a las 8:30 p.m., se cruza con el descanso (2:00 p.m. a 3:00 p.m.) y pasa de la hora de salida de Marco (8:00 p.m.). ${SEGUNDA}`
+  );
+});
+
+test('R1.8 — "a la" con la 1 y "a las" con las demás', () => {
+  setBookingNoun('cita');
+  assert.match(endNoticeText(aviso({ end: '13:30', closeTime: null, breakRange: { start: '13:00', end: '14:00' } })), /^Tu cita terminaría a la 1:30 p\.m\. y/);
+  assert.match(endNoticeText(aviso({ end: '12:30', closeTime: null, breakRange: { start: '12:00', end: '13:00' } })), /^Tu cita terminaría a las 12:30 p\.m\. y/);
+  assert.match(endNoticeText(aviso()), /^Tu cita terminaría a las 8:30 p\.m\.,/);
+});
+
+test('R1.5 — después de medianoche: "del día siguiente" en el aviso, pero no en el botón', () => {
+  setBookingNoun('cita');
+  const tarde = aviso({ end: '01:00', nextDay: true, closeTime: '23:00' });
+  assert.match(endNoticeText(tarde), /^Tu cita terminaría a la 1:00 a\.m\. del día siguiente, después de la hora de cierre \(11:00 p\.m\.\)\./);
+  assert.equal(endNoticeLabel(tarde), 'termina 1:00 a.m.');
+});
+
+test('R1.1 — texto del botón', () => {
+  assert.equal(endNoticeLabel(aviso()), 'termina 8:30 p.m.');
+  assert.equal(endNoticeLabel(aviso({ end: '14:30', closeTime: null, breakRange: DESCANSO })), 'termina 2:30 p.m.');
+});
+
+test('R1.8 — un negocio de clases dice "clase"', () => {
+  setBookingNoun('clase');
+  try {
+    assert.match(endNoticeText(aviso()), /^Tu clase terminaría a las 8:30 p\.m\./);
+  } finally {
+    setBookingNoun('cita');
+  }
+});
+
+test('R2.2 — al reagendar, el aviso nombra el botón «Avisar por WhatsApp»', () => {
+  setBookingNoun('cita');
+  assert.ok(endNoticeText(aviso(), { rescheduling: true }).endsWith(
+    'Si se puede o no depende del negocio: escríbele por WhatsApp con el botón «Avisar por WhatsApp» de tu ticket para acordarlo (pueden aceptarla, proponerte otra hora o cobrar un extra).'
+  ));
+});
+
+test('R2.3 — línea de WhatsApp según el motivo', () => {
+  assert.equal(endNoticeWhatsAppLine(aviso()), '• Termina: 8:30 p.m. (después del cierre). ¿Se puede?');
+  assert.equal(endNoticeWhatsAppLine(aviso({ closeTime: '20:00', proName: 'Marco' })), '• Termina: 8:30 p.m. (después de la salida de Marco). ¿Se puede?');
+  assert.equal(endNoticeWhatsAppLine(aviso({ end: '14:30', closeTime: null, breakRange: DESCANSO })), '• Termina: 2:30 p.m. (se cruza con el descanso). ¿Se puede?');
+  assert.equal(endNoticeWhatsAppLine(aviso({ breakRange: DESCANSO })), '• Termina: 8:30 p.m. (se cruza con el descanso y pasa del cierre). ¿Se puede?');
+  assert.equal(
+    endNoticeWhatsAppLine(aviso({ closeTime: '20:00', proName: 'Marco', breakRange: DESCANSO })),
+    '• Termina: 8:30 p.m. (se cruza con el descanso y pasa de la salida de Marco). ¿Se puede?'
+  );
+  assert.equal(endNoticeWhatsAppLine(aviso({ end: '01:00', nextDay: true, closeTime: '23:00' })), '• Termina: 1:00 a.m. del día siguiente (después del cierre). ¿Se puede?');
+});
+
+const cita: MyBooking = {
+  id: 'x',
+  date: '2027-01-12T12:00:00',
+  timeSlot: '18:30',
+  services: [{ id: 's1', title: 'Pestañas volumen', price: 650, durationMinutes: 120 } as MyBooking['services'][number]],
+  totalPrice: 650,
+  totalDuration: 120,
+  folio: 'RDRY',
+};
+
+test('R2.3, R3.2 — el mensaje de confirmar lleva la línea antes de "Quedo atento"', () => {
+  setBookingNoun('cita');
+  const sin = buildConfirmMessage(cita, 'Veika Estudio', 'Ana');
+  const con = buildConfirmMessage(cita, 'Veika Estudio', 'Ana', aviso());
+  assert.equal(con, sin.replace('Quedo atento', '• Termina: 8:30 p.m. (después del cierre). ¿Se puede?\nQuedo atento'));
+});
+
+test('R2.3 — el mensaje de reagendar lleva la línea antes de "Quedo atento"', () => {
+  setBookingNoun('cita');
+  const antes = { date: '2027-01-11T12:00:00', timeSlot: '12:00' };
+  const sin = buildRescheduleMessage(cita, 'Veika Estudio', antes, 'Ana');
+  const con = buildRescheduleMessage(cita, 'Veika Estudio', antes, 'Ana', aviso());
+  assert.equal(con, sin.replace('Quedo atento', '• Termina: 8:30 p.m. (después del cierre). ¿Se puede?\nQuedo atento'));
+});
+
+test('R2.4 — sin aviso, los mensajes quedan idénticos a hoy', () => {
+  setBookingNoun('cita');
+  assert.equal(buildConfirmMessage(cita, 'Veika Estudio', 'Ana', null), buildConfirmMessage(cita, 'Veika Estudio', 'Ana'));
+  assert.doesNotMatch(buildConfirmMessage(cita, 'Veika Estudio', 'Ana'), /Termina/);
+  assert.equal(
+    buildConfirmMessage(cita, 'Veika Estudio', 'Ana'),
+    'Hola, soy Ana. Acabo de reservar una cita en Veika Estudio:\n' +
+      '• Folio: RDRY\n' +
+      '• Fecha: Martes, 12 de enero de 2027\n' +
+      '• Hora: 6:30 p.m.\n' +
+      '• Servicios: Pestañas volumen\n' +
+      '• Total: $650\n' +
+      'Quedo atento a su confirmación. ¡Gracias!'
+  );
+});

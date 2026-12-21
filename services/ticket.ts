@@ -1,4 +1,5 @@
-import { Booking, MyBooking } from '../types';
+import { Booking, EndNotice, MyBooking } from '../types';
+import { endNoticeWhatsAppLine } from './avisoDuracion';
 import { formatMXN, formatTime, getDateParts } from './format';
 import { partyText } from './tours';
 import { w } from './words';
@@ -45,7 +46,13 @@ export const relativeDayText = (t: MyBooking, now: Date = new Date()): string =>
 };
 
 // Mensajes de WhatsApp para el negocio (no llevan el nombre: la persona ya escribe desde su WhatsApp)
-export const buildConfirmMessage = (t: MyBooking, businessName: string, customerName?: string): string => {
+// endNotice: si la cita termina después del cierre o cruza el descanso, agrega la línea "Termina: … ¿Se puede?"
+export const buildConfirmMessage = (
+  t: MyBooking,
+  businessName: string,
+  customerName?: string,
+  endNotice?: EndNotice | null
+): string => {
   const { weekday, full } = getDateParts(ticketDay(t));
   return (
     `Hola${customerName ? `, soy ${customerName}` : ''}. Acabo de reservar ${t.departureId ? 'un tour' : w('una cita')} en ${businessName}:\n` +
@@ -56,6 +63,7 @@ export const buildConfirmMessage = (t: MyBooking, businessName: string, customer
     `• Hora: ${formatTime(t.timeSlot)}\n` +
     whatLines(t) +
     `• Total: ${formatMXN(t.totalPrice)}\n` +
+    (endNotice ? `${endNoticeWhatsAppLine(endNotice)}\n` : '') +
     `Quedo atento a su confirmación. ¡Gracias!`
   );
 };
@@ -153,7 +161,8 @@ export const buildRescheduleMessage = (
   t: MyBooking,
   businessName: string,
   previous?: { date: string; timeSlot: string },
-  customerName?: string
+  customerName?: string,
+  endNotice?: EndNotice | null
 ): string => {
   const when = (date: Date, timeSlot: string) => {
     const { weekday, full } = getDateParts(date);
@@ -167,6 +176,7 @@ export const buildRescheduleMessage = (
     (previous ? `• Antes: ${when(dayFromIso(previous.date), previous.timeSlot)}\n` : '') +
     `• Ahora: ${when(ticketDay(t), t.timeSlot)}\n` +
     whatLines(t) +
+    (endNotice ? `${endNoticeWhatsAppLine(endNotice)}\n` : '') +
     `Quedo atento a su confirmación. ¡Gracias!`
   );
 };
