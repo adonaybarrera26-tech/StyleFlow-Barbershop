@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.5.0](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/compare/styleflow-barbershop-v1.4.2...styleflow-barbershop-v1.5.0) (2026-12-21)
+
+
+### Novedades
+
+* avisa cuando la cita termina después del cierre o cruza el descanso ([6fc2e87](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/6fc2e87992c9ee03f10162b00ccb7be31fea201a))
+* calcula si la cita termina después del cierre o cruza el descanso (R1.1, R1.3, R1.5) ([5cbee52](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/5cbee52542ca2d7a966e00e424392e7cf26f15d0))
+* con "Cualquiera disponible" la hora se asigna a quien termina a tiempo (R1.7) ([3b381a8](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/3b381a8955a0b19ba87fb1fde71d7a649f78e2aa))
+* el ticket muestra el aviso y lo agrega al mensaje de WhatsApp (R2.3) ([27bdc6a](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/27bdc6a9a7e95d47a39e1050255425cecdc6f5ca))
+* la página de reservas avisa cuando la cita termina después del cierre o cruza el descanso (R1.1, R1.2, R1.4, R1.6, R2.1, R2.2) ([46bad70](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/46bad70da11b68246313b05e6c645dbe8e40c5bf))
+* textos del aviso y línea de WhatsApp cuando la cita termina tarde (R1.2, R1.3, R1.8, R2.3) ([160471d](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/160471d84a2501d34bceb18038e42989b75f739c))
+
+
+### Correcciones
+
+* el aviso se lee en todos los temas y nombra el botón como se ve (R1.1, R1.2, R1.4, R1.8) ([8ba5296](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/8ba529604fe8aca3820b5072aaf3d3684ae3e803))
+
 ## [1.4.2](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/compare/styleflow-barbershop-v1.4.1...styleflow-barbershop-v1.4.2) (2026-12-19)
 
 
