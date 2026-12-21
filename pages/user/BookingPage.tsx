@@ -11,6 +11,8 @@ import { formatMXN, formatDateShort, formatTime, isValidMexicanPhone, dateToNoon
 import { ticketDateText } from '../../services/ticket';
 import { effectiveSchedule, endNotice, generateTimeSlots, freeSpotsForServices, hasClassCapacity, mergeSlots, toMinutes } from '../../services/slots';
 import ProAvatar from '../../components/ProAvatar';
+import EndNoticeBox from '../../components/EndNoticeBox';
+import { endNoticeLabel, endNoticeText } from '../../services/avisoDuracion';
 import Captcha, { CaptchaHandle } from '../../components/Captcha';
 import { isCaptchaEnabled } from '../../services/turnstile';
 import { policyNotice } from '../../services/policy';
@@ -331,6 +333,9 @@ const BookingPage: React.FC = () => {
   // Con quién quedó la cita: el profesional elegido o, con "cualquiera", el que tiene lugar a esa hora
   const assignedPro: Professional | null = selectedPro ?? availableSlots.find(slot => slot.time === selectedTime)?.pro ?? null;
 
+  // ¿La hora elegida termina después del cierre o cruza el descanso? Se avisa y se deja continuar (R1.2, R1.4)
+  const selectedNotice = availableSlots.find(slot => slot.time === selectedTime)?.notice ?? null;
+
   // Elegir (o cambiar) la sucursal: los servicios que no se ofrecen ahí se quitan y la hora se vuelve a elegir
   const chooseLocation = (location: BusinessLocation) => {
     setSelectedLocation(location);
@@ -453,7 +458,12 @@ const BookingPage: React.FC = () => {
             professionalId: savedProId,
             professionalName: savedProName
         };
-        const ticketState: TicketState = { ticket, phone: customerPhone.trim(), customerName: customerName.trim() };
+        const ticketState: TicketState = {
+          ticket,
+          phone: customerPhone.trim(),
+          customerName: customerName.trim(),
+          ...(selectedNotice ? { endNotice: selectedNotice } : {})
+        };
         navigate(path('/success'), { state: ticketState });
 
       } catch (e) {
@@ -584,7 +594,8 @@ const BookingPage: React.FC = () => {
           phone: reschedule.phone,
           customerName: reschedule.customerName,
           rescheduled: true,
-          previous: { date: reschedule.ticket.date, timeSlot: reschedule.ticket.timeSlot }
+          previous: { date: reschedule.ticket.date, timeSlot: reschedule.ticket.timeSlot },
+          ...(selectedNotice ? { endNotice: selectedNotice } : {})
         };
         navigate(path('/success'), { state: ticketState, replace: true });
       } catch (e) {
@@ -990,7 +1001,7 @@ const BookingPage: React.FC = () => {
                     </div>
                 ) : (
                     <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
-                        {availableSlots.map(({ time, free, pro }) => (
+                        {availableSlots.map(({ time, free, pro, notice }) => (
                             <button
                                 key={time}
                                 onClick={() => { setSelectedTime(time); setFormError(''); }}
@@ -1007,8 +1018,17 @@ const BookingPage: React.FC = () => {
                                 {(anyPro || fixedClass) && pro && (
                                     <span className="block text-[11px] font-normal opacity-70 truncate">{fixedClass ? `con ${pro.name.split(/\s+/)[0]}` : pro.name.split(/\s+/)[0]}</span>
                                 )}
+                                {notice && (
+                                    <span className={`block text-[11px] font-semibold ${selectedTime === time ? 'text-amber-700' : 'text-amber-400'}`}>{endNoticeLabel(notice)}</span>
+                                )}
                             </button>
                         ))}
+                    </div>
+                )}
+
+                {selectedNotice && (
+                    <div className="mt-4">
+                        <EndNoticeBox text={endNoticeText(selectedNotice, { rescheduling: Boolean(reschedule) })} />
                     </div>
                 )}
             </div>
@@ -1102,6 +1122,7 @@ const BookingPage: React.FC = () => {
              )}
              <SummaryRow label="Servicios" value={selectedServices.map(s => s.title).join(', ')} onChange={() => changeStep('services')} />
              <SummaryRow label="Fecha y hora" value={`${formatDateShort(selectedDate)}, ${formatTime(selectedTime)}`} onChange={() => changeStep('time')} />
+             {selectedNotice && <EndNoticeBox text={endNoticeText(selectedNotice)} />}
              <div className="flex justify-between text-sm">
                  <span className="text-slate-400">Duración:</span>
                  <span className="font-medium text-slate-200">{totalDuration} min</span>

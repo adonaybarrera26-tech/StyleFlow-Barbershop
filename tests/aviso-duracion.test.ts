@@ -291,3 +291,58 @@ test('R1.7 — la página junta los horarios con mergeSlots y cada hora trae su 
   assert.doesNotMatch(efecto, /new Map</, 'sigue juntando a mano');
   assert.match(efecto, /notice: endNotice\(time, noticeMinutes, sch,/, 'cada hora no calcula su aviso con el horario de su profesional');
 });
+
+// ---------- Tarea 4: página de reservas, resumen y reagendar ----------
+
+const pagina = () => leerPagina('BookingPage.tsx');
+const botonesDeHora = (codigo: string) =>
+  codigo.slice(codigo.indexOf('{availableSlots.map(('), codigo.indexOf('{needsWaiverNow && waiverBlock}'));
+
+test('R1.1 — el botón de una hora con aviso dice "termina …"; las demás quedan igual', () => {
+  const botones = botonesDeHora(pagina());
+  assert.match(botones, /availableSlots\.map\(\(\{ time, free, pro, notice \}\)/, 'los botones no leen el aviso de cada hora');
+  assert.match(botones, /\{notice && \(\s*<span[^>]*>\{endNoticeLabel\(notice\)\}<\/span>/, 'el botón no muestra endNoticeLabel solo cuando hay aviso');
+});
+
+test('R1.2, R1.3, R1.4 — el aviso sale debajo de las horas y no cambia ningún botón deshabilitado', () => {
+  const codigo = pagina();
+  const paso = botonesDeHora(codigo);
+  assert.match(paso, /\{selectedNotice && \(\s*<div[^>]*>\s*<EndNoticeBox text=\{endNoticeText\(selectedNotice, \{ rescheduling: Boolean\(reschedule\) \}\)\} \/>/, 'no hay aviso bajo las horas');
+  assert.match(codigo, /const selectedNotice = availableSlots\.find\(slot => slot\.time === selectedTime\)\?\.notice \?\? null;/);
+  // Los botones de continuar, confirmar y reagendar no dependen del aviso
+  for (const disabled of codigo.match(/disabled=\{[^}]*\}/g) ?? []) {
+    assert.doesNotMatch(disabled, /notice/i, `un botón se deshabilita por el aviso: ${disabled}`);
+  }
+});
+
+test('R2.1 — el resumen muestra el aviso debajo de "Fecha y hora"', () => {
+  const codigo = pagina();
+  const resumen = codigo.slice(codigo.indexOf("{w('Resumen de tu cita')}"), codigo.indexOf('Total a pagar en el local'));
+  const fecha = resumen.indexOf('label="Fecha y hora"');
+  const caja = resumen.indexOf('<EndNoticeBox text={endNoticeText(selectedNotice)} />');
+  assert.ok(fecha > -1 && caja > fecha, 'el aviso no está en el resumen después de "Fecha y hora"');
+  assert.match(resumen, /\{selectedNotice && <EndNoticeBox/);
+});
+
+test('R1.6 — en una clase fija las horas no traen aviso', () => {
+  const codigo = pagina();
+  const fija = codigo.slice(codigo.indexOf('if (fixedClass) {'), codigo.indexOf('setAvailableSlots(fixedFree)'));
+  assert.match(fija, /notice: null/);
+  assert.doesNotMatch(fija, /endNotice\(/);
+});
+
+test('R2.2 — al reagendar se usa la duración actual de cada servicio', () => {
+  assert.match(
+    pagina(),
+    /const noticeMinutes = selectedServices\.reduce\(\(sum, s\) => sum \+ \(services\.find\(x => x\.id === s\.id\)\?\.durationMinutes \?\? s\.durationMinutes\), 0\);/
+  );
+});
+
+test('R2.3 — el aviso viaja al ticket al reservar y al reagendar', () => {
+  const codigo = pagina();
+  const estados = codigo.match(/const ticketState: TicketState = \{[\s\S]*?\};/g) ?? [];
+  assert.equal(estados.length, 2, 'se esperaban los dos estados del ticket (reservar y reagendar)');
+  for (const estado of estados) {
+    assert.match(estado, /\.\.\.\(selectedNotice \? \{ endNotice: selectedNotice \} : \{\}\)/, 'un estado del ticket no lleva el aviso');
+  }
+});

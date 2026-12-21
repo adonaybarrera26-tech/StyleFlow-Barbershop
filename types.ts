@@ -193,6 +193,7 @@ export interface TicketState {
   customerName?: string;
   rescheduled?: boolean; // true cuando la persona acaba de reagendar
   previous?: { date: string; timeSlot: string }; // día y hora que tenía la cita antes de reagendar
+  endNotice?: EndNotice; // la cita termina después del cierre o cruza el descanso (solo justo al reservar o reagendar)
 }
 
 // Lo que viaja a la pantalla de reservar cuando se reagenda una cita
