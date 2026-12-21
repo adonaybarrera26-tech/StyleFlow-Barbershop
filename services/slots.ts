@@ -102,6 +102,20 @@ export const endNotice = (
   };
 };
 
+// Junta los horarios de cada profesional ("Cualquiera disponible"): cada hora una vez y en orden.
+// A cada hora le toca el primero (en el orden de la lista) con el que la cita termina a tiempo; si con
+// ninguno termina a tiempo, el primero que la tiene libre, como antes. null = ese profesional descansa.
+export const mergeSlots = <T extends { time: string; notice?: EndNotice | null }>(perCandidate: (T[] | null)[]): T[] => {
+  const merged = new Map<string, T>();
+  for (const result of perCandidate) {
+    for (const slot of result ?? []) {
+      const current = merged.get(slot.time);
+      if (!current || (current.notice && !slot.notice)) merged.set(slot.time, slot);
+    }
+  }
+  return Array.from(merged.values()).sort((a, b) => toMinutes(a.time) - toMinutes(b.time));
+};
+
 // Lugares que quedan libres si alguien reserva de `start` a `start + needed` minutos.
 // Se revisa el inicio y el inicio de cada cita que empieza durante esa franja:
 // el peor momento decide (igual que lo valida la base de datos). 0 o menos = no hay lugar.

@@ -242,3 +242,52 @@ test('R2.4 — sin aviso, los mensajes quedan idénticos a hoy', () => {
       'Quedo atento a su confirmación. ¡Gracias!'
   );
 });
+
+// ---------- Tarea 3: "Cualquiera disponible" ----------
+
+import { mergeSlots } from '../services/slots';
+
+type Hora = { time: string; pro: string; notice: EndNotice | null };
+const hora = (time: string, pro: string, tarde = false): Hora => ({ time, pro, notice: tarde ? aviso() : null });
+
+test('R1.7 — si el primero tendría aviso y otro no, la hora se asigna al que sí alcanza', () => {
+  const dani = [hora('16:00', 'Dani'), hora('17:00', 'Dani', true)];
+  const luis = [hora('16:00', 'Luis'), hora('17:00', 'Luis')];
+  const juntas = mergeSlots([dani, luis]);
+  assert.deepEqual(juntas.map(s => `${s.time} ${s.pro}`), ['16:00 Dani', '17:00 Luis']);
+  assert.equal(juntas[1].notice, null);
+});
+
+test('R1.7 — entre varios que alcanzan, gana el primero en el orden de hoy', () => {
+  const juntas = mergeSlots([[hora('17:00', 'Dani', true)], [hora('17:00', 'Luis')], [hora('17:00', 'Marco')]]);
+  assert.deepEqual(juntas.map(s => s.pro), ['Luis']);
+});
+
+test('R1.7 — si con ninguno termina a tiempo, queda el primero libre (como hoy) con su aviso', () => {
+  const juntas = mergeSlots([[hora('19:00', 'Dani', true)], [hora('19:00', 'Luis', true)]]);
+  assert.deepEqual(juntas.map(s => s.pro), ['Dani']);
+  assert.ok(juntas[0].notice);
+});
+
+test('R1.7, R3.1 — las horas que salen son las mismas, sin repetir y en orden (días de descanso = null)', () => {
+  const dani = [hora('12:00', 'Dani'), hora('10:00', 'Dani', true)];
+  const luis = [hora('11:00', 'Luis'), hora('10:00', 'Luis'), hora('09:30', 'Luis')];
+  const juntas = mergeSlots([dani, null, luis]);
+  assert.deepEqual(juntas.map(s => s.time), ['09:30', '10:00', '11:00', '12:00']);
+  assert.deepEqual(mergeSlots([null, null]), []);
+  // Sin profesionales (un solo candidato) todo queda igual
+  assert.deepEqual(mergeSlots([[hora('10:00', 'x', true)]]).map(s => s.time), ['10:00']);
+});
+
+// Las pruebas de pantalla leen el código (no hay pruebas de React en este repo)
+import fs from 'node:fs';
+import path from 'node:path';
+const leerPagina = (archivo: string): string => fs.readFileSync(path.resolve('pages', 'user', archivo), 'utf8');
+
+test('R1.7 — la página junta los horarios con mergeSlots y cada hora trae su aviso', () => {
+  const pagina = leerPagina('BookingPage.tsx');
+  const efecto = pagina.slice(pagina.indexOf('const slotsFor = '), pagina.indexOf('setAvailableSlots(free)'));
+  assert.match(efecto, /mergeSlots\(perCandidate\)/, 'no junta con mergeSlots');
+  assert.doesNotMatch(efecto, /new Map</, 'sigue juntando a mano');
+  assert.match(efecto, /notice: endNotice\(time, noticeMinutes, sch,/, 'cada hora no calcula su aviso con el horario de su profesional');
+});
