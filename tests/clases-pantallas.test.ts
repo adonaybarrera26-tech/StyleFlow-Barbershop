@@ -112,7 +112,8 @@ test('R5.8, R5.12, R1.4, R5.7 — la página pide las clases fijas solo en negoc
   assert.match(reservas, /classSlotsFor\(/);
   assert.match(reservas, /mexicoNow\(new Date\(\)\)/);
   assert.match(reservas, /classLocationOf\(/);
-  assert.match(reservas, /teacherBusyWithClass\(/);
+  // R5.7 (no se cruzan con clases fijas del maestro) se prueba con casos en tests/disponibilidad.test.ts
+  assert.match(reservas, /openDaySlots\(\{[\s\S]*?classTimes,\s+cancellations: classCancellations,/);
 });
 
 test('R5.1, R5.4 — en la tira de fechas, los días sin clase fija dicen "Sin clase"', () => {

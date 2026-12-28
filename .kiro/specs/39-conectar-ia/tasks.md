@@ -2,7 +2,7 @@
 
 Cada tarea empieza con su prueba que falla, sigue con el código mínimo y termina con un commit. Tres PRs: la puerta, las reglas de horarios y el conector.
 
-- [ ] 0. Prueba previa, sin tocar producción
+- [ ] 0. Prueba previa. El 28 dic Adonay autorizó hacerla en la app en vivo, solo con `demo-pole`, con la puerta ya encendida (el plan gratis no permite otro proyecto)
   - En un proyecto de Supabase aparte y vacío (se borra al final; Adonay autoriza crearlo y se confirma antes que no cueste): encender OAuth, un cliente público, una cuenta de prueba y la puerta; además, una tabla con RLS por correo publicada en Realtime y un archivo privado, para que R1.6 pruebe algo de verdad.
   - Con el pase y con su token de renovación, intentar cada camino de R1.5 (incluye pedir una sesión por `/auth/v1/token`) y R1.6.
   - Confirmar: direcciones para ver, permitir y no permitir; que `GET /auth/v1/user` acepta el pase y lo rechaza al cerrar la sesión; que Claude acepta el ID sin secreto; si la dirección de regreso es solo la de `claude.ai` o también la de `claude.com` (si es así, se ajustan R2.4 y R5.6); y que cerrar la sesión usada para autorizar no corta la de Claude.
@@ -12,7 +12,7 @@ Cada tarea empieza con su prueba que falla, sigue con el código mínimo y termi
 
 **PR 1: la puerta**
 
-- [ ] 1. Puerta para los pases de IA
+- [x] 1. Puerta para los pases de IA
   - Prueba: `supabase/pruebas/39-conectar-ia.sql` y `tests/ia-base.test.ts`
   - Código: migración `ia_puerta`. En vivo, con Adonay presente: aplicar, y en el mismo minuto revisar portada, horarios, reserva de prueba y panel de `demo-pole`. Si algo falla, regreso.
   - _Requisitos: R1.1–R1.3_
@@ -23,7 +23,7 @@ Cada tarea empieza con su prueba que falla, sigue con el código mínimo y termi
 
 **PR 2: reglas de horarios, sin cambiar lo que ve nadie**
 
-- [ ] 2b. Sacar las reglas de `BookingPage.tsx` a `services/disponibilidad.ts`, pasar las pruebas existentes a la función y revisar reservar y reagendar en la vista previa. _Base de R4.2 y R4.3_
+- [x] 2b. Sacar las reglas de `BookingPage.tsx` a `services/disponibilidad.ts`, pasar las pruebas existentes a la función y revisar reservar y reagendar en la vista previa. _Base de R4.2 y R4.3_
 
 **PR 3: el conector**
 

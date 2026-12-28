@@ -284,13 +284,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 const leerPagina = (archivo: string): string => fs.readFileSync(path.resolve('pages', 'user', archivo), 'utf8');
 
-test('R1.7 — la página junta los horarios con mergeSlots y cada hora trae su aviso', () => {
-  const pagina = leerPagina('BookingPage.tsx');
-  const efecto = pagina.slice(pagina.indexOf('const slotsFor = '), pagina.indexOf('setAvailableSlots(free)'));
-  assert.match(efecto, /mergeSlots\(perCandidate\)/, 'no junta con mergeSlots');
-  assert.doesNotMatch(efecto, /new Map</, 'sigue juntando a mano');
-  assert.match(efecto, /notice: endNotice\(time, noticeMinutes, sch,/, 'cada hora no calcula su aviso con el horario de su profesional');
-});
+// R1.7 (cada hora con su aviso, juntando a varios profesionales) se prueba con casos en tests/disponibilidad.test.ts
 
 // ---------- Tarea 4: página de reservas, resumen y reagendar ----------
 
@@ -324,12 +318,7 @@ test('R2.1 — el resumen muestra el aviso debajo de "Fecha y hora"', () => {
   assert.match(resumen, /\{selectedNotice && <EndNoticeBox/);
 });
 
-test('R1.6 — en una clase fija las horas no traen aviso', () => {
-  const codigo = pagina();
-  const fija = codigo.slice(codigo.indexOf('if (fixedClass) {'), codigo.indexOf('setAvailableSlots(fixedFree)'));
-  assert.match(fija, /notice: null/);
-  assert.doesNotMatch(fija, /endNotice\(/);
-});
+// R1.6 (las clases fijas no traen aviso) se prueba con casos en tests/disponibilidad.test.ts
 
 test('R2.2 — al reagendar se usa la duración actual de cada servicio', () => {
   assert.match(
@@ -384,9 +373,9 @@ test('R3.1 — el aviso no entra en el armado de horas ni en los lugares libres'
   assert.ok(armado.length > 0 && lugares.length > 0);
   assert.doesNotMatch(armado, /notice/i, 'generateTimeSlots usa el aviso');
   assert.doesNotMatch(lugares, /notice/i, 'freeSpots o freeSpotsForServices usan el aviso');
-  // En la página, el aviso no filtra horas: solo se agrega como dato de cada una
-  const efecto = pagina().slice(pagina().indexOf('const slotsFor = '), pagina().indexOf('setAvailableSlots(free)'));
-  assert.doesNotMatch(efecto, /\.filter\([^)]*notice/, 'la página quita horas por el aviso');
+  // Al armar el día, el aviso no filtra horas: solo se agrega como dato de cada una
+  const dia = fs.readFileSync(path.resolve('services', 'disponibilidad.ts'), 'utf8');
+  assert.doesNotMatch(dia, /\.filter\([^)]*notice/i, 'se quitan horas por el aviso');
 });
 
 test('R3.2 — la línea de WhatsApp no lleva nombre ni celular de la clienta y va por buildWhatsAppLink', () => {
