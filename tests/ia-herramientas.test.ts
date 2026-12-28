@@ -272,7 +272,16 @@ test('R4.2 — cuando una clase fija no tiene horas, dice el motivo de verdad', 
   const b = crearBase();
   const por = async (args: object) => (await b.usar('horarios_disponibles', { servicio: 'pole', ...args })).datos.resultados[0].mensaje;
   assert.equal(await por({ fecha: '2027-01-05' }), 'Sin clase ese día. Se da en: lunes, jueves.');
-  assert.equal(await por({ fecha: '2027-01-07', con: 'sarah' }), 'Ese día la da Nayeli.');
+  assert.equal(await por({ fecha: '2027-01-07', con: 'sarah' }), 'Sarahí no tiene clase disponible ese día. Hay a las 7:00 a.m. con Nayeli.');
+  // Cancelada, aunque se pregunte por otra persona
+  b.tablas.class_cancellations.push({ id: 'x2', business_id: b.tablas.settings[0].business_id, class_time_id: 'c2', class_date: '2027-01-07' });
+  assert.equal(await por({ fecha: '2027-01-07', con: 'sarah' }), 'La clase de ese día está cancelada.');
+  b.tablas.class_cancellations.pop();
+  // Hoy la de Nayeli ya empezó, pero queda la de Sarahí
+  b.tablas.class_times.push({ ...b.tablas.class_times[0], id: 'c9', professional_id: 'p-sarahi' });
+  b.tablas.class_times[0].time_slot = '10:00';
+  assert.equal(await por({ fecha: '2027-01-04', con: 'naye' }), 'Nayeli no tiene clase disponible ese día. Hay a las 7:00 p.m. con Sarahí.');
+  b.tablas.class_times.pop();
   b.tablas.class_times[0].time_slot = '10:00'; // hoy, y ya son las 12:00
   assert.equal(await por({ fecha: '2027-01-04' }), 'Las clases de hoy ya empezaron.');
   b.tablas.professionals[0].active = false;

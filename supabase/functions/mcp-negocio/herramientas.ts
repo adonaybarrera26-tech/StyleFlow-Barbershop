@@ -183,11 +183,15 @@ const porQueNoHay = (s: Service, dia: Dia, pro: Professional | undefined, dias: 
   const atienden = new Set(prosAt(dia.equipo, donde.ok ? donde.locationId : null).map(p => p.id));
   const conMaestra = deEseDia.filter(c => atienden.has(c.professionalId));
   if (conMaestra.length === 0) return 'Hay clase ese día, pero su maestra está oculta o atiende en otra sucursal: la página no la ofrece.';
-  if (pro && !conMaestra.some(c => c.professionalId === pro.id)) {
-    const quien = [...new Set(conMaestra.map(c => limpio(dia.equipo.find(p => p.id === c.professionalId)?.name)))];
-    return `Ese día la da ${quien.join(' y ')}.`;
-  }
-  return 'Las clases de hoy ya empezaron.';
+  const sinCancelar = conMaestra.filter(c => !dia.canceladas.some(x => x.classTimeId === c.id && x.classDate === dia.fecha));
+  if (sinCancelar.length === 0) return 'La clase de ese día está cancelada.';
+  // Las que todavía se pueden tomar: las de otro día, o las de hoy que no han empezado
+  const minutos = (hora: string) => Number(hora.slice(0, 2)) * 60 + Number(hora.slice(3, 5));
+  const quedan = sinCancelar.filter(c => dia.fecha > dia.ahora.todayKey || minutos(c.timeSlot) > dia.ahora.nowMinutes);
+  if (quedan.length === 0) return 'Las clases de hoy ya empezaron.';
+  // Si se llega aquí es porque se preguntó por una persona que no da las que quedan
+  const otras = quedan.map(c => `${esTime(c.timeSlot)} con ${limpio(dia.equipo.find(p => p.id === c.professionalId)?.name)}`);
+  return `${pro ? limpio(pro.name) : 'Esa persona'} no tiene clase disponible ese día. Hay a las ${otras.join(' y a las ')}.`;
 };
 
 const horasLibres = (s: Service, dia: Dia, pro: Professional | undefined, sucursal: BusinessLocation | null) => {

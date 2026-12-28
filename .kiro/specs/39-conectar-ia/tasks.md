@@ -6,7 +6,7 @@ Cada tarea empieza con su prueba que falla, sigue con el código mínimo y termi
   - Con una cuenta de prueba que solo tiene acceso a `demo-pole` y que se borra al final, como dice el issue #39. No se crean tablas ni archivos: en producción Realtime no publica ninguna tabla, Storage está vacío y GraphQL no está instalado, así que R1.6 se comprueba viendo que con el pase no regresan nada.
   - Se hace como parte de la tarea 8, antes de unir el PR 3 y de encender a cualquier cliente.
   - Con el pase y con su token de renovación, intentar cada camino de R1.5 (incluye pedir una sesión por `/auth/v1/token`) y R1.6.
-  - Confirmar: direcciones para ver, permitir y no permitir; que `GET /auth/v1/user` acepta el pase y lo rechaza al cerrar la sesión; que Claude acepta el ID sin secreto; si la dirección de regreso es solo la de `claude.ai` o también la de `claude.com` (si es así, se ajustan R2.4 y R5.6); y que cerrar la sesión usada para autorizar no corta la de Claude.
+  - Confirmar: direcciones para ver, permitir y no permitir; que `GET /auth/v1/oauth/userinfo` acepta el pase y lo rechaza al cerrar la sesión; que Claude acepta el ID sin secreto; si la dirección de regreso es solo la de `claude.ai` o también la de `claude.com` (si es así, se ajustan R2.4 y R5.6); y que cerrar la sesión usada para autorizar no corta la de Claude.
   - Borrar la fila de `auth.sessions` por `oauth_client_id` como lo hará `desactivar-ia.sql`: que haya permiso, que el pase y su renovación mueran, y qué pantalla sale al volver a conectar.
   - Resultado anotado en `design.md`. Si R1.5 o R1.6 fallan, se detiene.
   - _Requisitos: R1.5, R1.6, y supuestos de R2 y R3_
@@ -24,7 +24,7 @@ Cada tarea empieza con su prueba que falla, sigue con el código mínimo y termi
 
 **PR 2: reglas de horarios, sin cambiar lo que ve nadie**
 
-- [ ] 2b. Sacar las reglas de `BookingPage.tsx` a `services/disponibilidad.ts`, pasar las pruebas existentes a la función y revisar reservar y reagendar en la vista previa. _Base de R4.2 y R4.3_
+- [x] 2b. Sacar las reglas de `BookingPage.tsx` a `services/disponibilidad.ts`, pasar las pruebas existentes a la función y revisar reservar y reagendar en la vista previa. _Base de R4.2 y R4.3_
 
 **PR 3: el conector**
 

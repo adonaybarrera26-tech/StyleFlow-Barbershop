@@ -8,7 +8,7 @@
 // - Ese pase no sirve para la API de datos: la base lo rechaza (bloquear_pases_de_ia en schema.sql).
 // - Se publica SIN verificación JWT de Supabase porque la hace aquí y porque Claude necesita leer /metadata sin sesión.
 //
-// Se empaca con "node scripts/empacar-mcp.mjs" (usa las mismas reglas de horarios que la página) y se publica ese archivo.
+// Se empaca con "node scripts/empacar-mcp.mjs" (usa las mismas reglas de horarios que la página) y se publican todos los archivos de dist-mcp.
 import { IA_CLIENT_ID } from '../../../services/iaCliente';
 import { crearLector, llamar, ToolError, type Entorno } from './base';
 import { HERRAMIENTAS } from './herramientas';
