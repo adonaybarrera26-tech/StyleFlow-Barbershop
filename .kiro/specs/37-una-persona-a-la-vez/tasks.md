@@ -13,6 +13,6 @@ Cada tarea empieza con su prueba (que debe fallar), sigue con el código mínimo
   - Código: `services/slots.ts`, `pages/user/BookingPage.tsx`, `pages/admin/AdminReschedule.tsx`.
   - _Requisitos: R2.1–R2.5_
 
-- [ ] 3. Cierre
+- [x] 3. Cierre
   - `npm run checar` en verde, PR con la plantilla y revisión en frío.
   - Vista previa (lo autoriza el issue): poner temporalmente "1 lugar" en "Corte de cabello" y "Arreglo de barba" de `demo-barberia` y una cita de prueba de Corte con Luis a las 12:00 de un día próximo; comprobar que "Arreglo de barba" con Luis ya no ofrece las 12:00 y sí las 12:30, y con "Cualquiera disponible" sí la ofrece con otro barbero. Después quitar la cita y los lugares (dejar los servicios como estaban). Nunca se crean citas en Cami; si Violeta quiere probar en su app, lo hace ella.

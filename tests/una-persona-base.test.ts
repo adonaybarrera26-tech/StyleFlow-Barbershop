@@ -64,14 +64,76 @@ test('R1.1, R1.5, R1.6, R1.7 — la regla: con profesional, fuera de clase fija,
   const r = regla().replace(/\s+/g, ' ');
   assert.match(r, /if not v_clase_fija and v_pro\.id is not null and exists \(/);
   assert.match(r, /b\.business_id = p_business and b\.booking_date = p_date and b\.professional_id = v_pro\.id and /);
-  assert.doesNotMatch(r, /location_id/, 'la regla no debe filtrar por sucursal (R1.5)');
+  // Las citas que cuenta no se filtran por sucursal (R1.5); la sucursal solo decide si es la misma clase
+  assert.doesNotMatch(r.slice(r.indexOf('where'), r.indexOf('and ( b.time_slot')), /location_id/, 'la regla no debe filtrar por sucursal (R1.5)');
   assert.match(r, /public\.class_slot_minutes\(b\.time_slot\) < v_end and public\.class_slot_minutes\(b\.time_slot\) \+ b\.total_duration > v_start/);
   assert.match(r, /raise exception 'slot_taken';/);
 });
 
-test('R1.1, R1.3 — misma clase = mismos servicios (sin orden) y misma hora', () => {
+test('R1.1, R1.3, R1.5 — misma clase = mismos servicios (sin orden), misma hora y misma sucursal', () => {
   const r = regla().replace(/\s+/g, ' ');
-  assert.match(r, /b\.time_slot <> p_time_slot or array\( select distinct e ->> 'id'/);
+  assert.match(r, /b\.time_slot <> p_time_slot or b\.location_id is distinct from v_location -- y en la misma sucursal or array\( select distinct e ->> 'id'/);
   assert.match(r, /\) is distinct from array\(select distinct e ->> 'id' from jsonb_array_elements\(v_services\) e order by 1\)/);
   assert.equal(veces(r, 'order by 1'), 2, 'los dos lados se comparan ordenados');
+});
+
+// ---------- Revisión en frío del PR #82 ----------
+
+// Segundo do del bloque: agrega la sucursal a "misma clase" sobre la función ya parchada en vivo
+const segundo = (): string => {
+  const sql = bloque();
+  const desde = sql.indexOf('do $p37b$');
+  assert.ok(desde >= 0, 'falta el segundo do ($p37b$) del bloque');
+  return sql.slice(desde, sql.indexOf('$p37b$;', desde));
+};
+const constante = (sql: string, nombre: string): string => {
+  const m = sql.match(new RegExp(`${nombre} constant text := \\$t\\$([\\s\\S]*?)\\$t\\$;`));
+  assert.ok(m, `falta ${nombre}`);
+  return m[1];
+};
+
+test('R1.5, R3.2 — el segundo do agrega la sucursal solo sobre la función de la primera migración', () => {
+  const sql = segundo();
+  assert.match(sql, /v_md5_v1 constant text := 'a881bf9b00cf3f827ee7659232e7b694';/);
+  assert.match(sql, /if position\(v_new_frag in v_def\) > 0 then\s+return;/, 'no se salta si ya tiene la sucursal');
+  assert.match(sql, /if md5\(v_def\) <> v_md5_v1 then\s+raise exception/, 'no exige el md5 de la primera migración');
+  assert.match(sql, /v_new := replace\(v_def, v_old_frag, v_new_frag\);/);
+  const viejo = constante(sql, 'v_old_frag');
+  const nuevo = constante(sql, 'v_new_frag');
+  assert.equal(nuevo.replace('        or b.location_id is distinct from v_location  -- y en la misma sucursal\n', ''), viejo, 'el fragmento nuevo solo agrega la línea de la sucursal');
+  assert.doesNotMatch(sql.toLowerCase(), /\bgrant\b|\brevoke\b|\bpolicy\b|alter table/);
+  assert.match(sql, /has_function_privilege\('anon', v_sig, 'execute'\) <> v_anon/);
+  assert.match(sql, /prosecdef and p\.proconfig = array\['search_path=public'\]/);
+});
+
+test('R3.2 — base nueva y base en vivo terminan con la misma función', () => {
+  const cuerpo = RESPALDO.slice(RESPALDO.indexOf('CREATE OR REPLACE FUNCTION public.create_booking('), RESPALDO.lastIndexOf('\n;')) + '\n';
+  const anchor = '  -- Cupo general: se revisa el momento de inicio';
+  const final = regla();
+  const lineaSucursal = '        or b.location_id is distinct from v_location  -- y en la misma sucursal\n';
+  assert.equal(veces(final, lineaSucursal), 1);
+  // En vivo: la primera migración (regla sin la sucursal) dio el md5 a881bf9b…
+  const v1 = cuerpo.replace(anchor, final.replace(lineaSucursal, '') + anchor);
+  assert.equal(crypto.createHash('md5').update(v1).digest('hex'), 'a881bf9b00cf3f827ee7659232e7b694');
+  // … y el segundo do le agrega la sucursal
+  const sql = segundo();
+  const enVivo = v1.replace(constante(sql, 'v_old_frag'), constante(sql, 'v_new_frag'));
+  // Base nueva: el primer do ya inserta la regla completa
+  const nueva = cuerpo.replace(anchor, final + anchor);
+  assert.equal(enVivo, nueva);
+});
+
+test('R3.1 — la regla va dentro de create_booking, la función que valida en el servidor', () => {
+  assert.match(bloque(), /v_sig constant text := 'public\.create_booking\(uuid,text,text,uuid\[\],date,text,uuid,boolean,uuid\)';/);
+  assert.equal(veces(segundo(), "v_sig constant text := 'public.create_booking(uuid,text,text,uuid[],date,text,uuid,boolean,uuid)';"), 1);
+});
+
+test('R3.4 — el parche solo agrega la regla: no quita el freno de abuso ni el límite por celular', () => {
+  const sql = bloque();
+  assert.match(sql, /v_new := replace\(v_def, v_anchor, v_rule \|\| v_anchor\);/);
+  assert.doesNotMatch(regla(), /rate_limited|too_many_bookings|max_bookings_per_phone/);
+  assert.match(sql, /position\('rate_limited' in v_def\) = 0/);
+  assert.match(sql, /position\('too_many_bookings' in v_def\) = 0/);
+  assert.match(segundo(), /position\('rate_limited' in v_def\) = 0/);
+  assert.match(segundo(), /position\('too_many_bookings' in v_def\) = 0/);
 });

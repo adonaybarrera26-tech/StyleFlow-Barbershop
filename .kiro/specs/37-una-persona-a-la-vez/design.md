@@ -29,6 +29,7 @@ Lo nuevo, justo antes de "-- Cupo general" (ya se tomaron los candados `bookings
       and public.class_slot_minutes(b.time_slot) + b.total_duration > v_start
       and (
         b.time_slot <> p_time_slot
+        or b.location_id is distinct from v_location  -- y en la misma sucursal
         or array(
              select distinct e ->> 'id'
              from jsonb_array_elements(case when jsonb_typeof(b.services) = 'array' then b.services else '[]'::jsonb end) e
@@ -40,7 +41,8 @@ Lo nuevo, justo antes de "-- Cupo general" (ya se tomaron los candados `bookings
   end if;
 ```
 
-- **Misma clase** = mismo conjunto de ids (de `v_services`, lo que de verdad se guarda) **y** misma hora de inicio (R1.1, R1.3). Una cita vieja sin ids cuenta como otra (bloquea).
+- **Misma clase** = mismo conjunto de ids (de `v_services`, lo que de verdad se guarda), misma hora de inicio **y** misma sucursal (R1.1, R1.3, R1.5). Una cita vieja sin ids cuenta como otra (bloquea).
+- La sucursal se agregó después de la primera migración (la revisión del PR #82 la encontró). Por eso el bloque tiene un segundo `do`: sobre la función ya parchada (md5 `a881bf9b00cf3f827ee7659232e7b694`) agrega la línea `or b.location_id is distinct from v_location`. En una base nueva, el primer `do` ya inserta la regla con esa línea y el segundo no hace nada; las dos rutas dejan la misma función (lo revisa `tests/una-persona-base.test.ts`).
 - Filtra solo por profesional, no por sucursal (R1.5).
 - No corre sin profesional (R1.6) ni en clase fija (R1.7). Las citas que quedan apartadas en una clase fija cancelada siguen en `bookings` con su maestro, así que bloquean (R1.8), como ya hacía el cupo general con los servicios sin lugares.
 - Reagendar (`reschedule_booking_core` y `reschedule_my_booking`) borra la cita vieja en la misma transacción antes de llamar a `create_booking`: la cita que se mueve no se bloquea sola, y si `create_booking` falla, todo se revierte y la original queda igual (R1.2).
@@ -75,6 +77,7 @@ Cada caso se corre en el orden de la tabla. La columna "Antes" dice lo que darí
 | 15 | {G2, G} a las 14:00 con Ana, con el `sort_order` de G y G2 cambiado antes de la llamada (mismos servicios en otro orden) | ok | ok | R1.3 |
 | 16 | {G} a las 14:00 con Ana (existe {G, G2}) | ok | `slot_taken` | R1.1 |
 | 17 | S a las 18:00 con Ana en la sucursal 1, luego A a las 18:00 con Ana en la sucursal 2 | ok, ok | ok, `slot_taken` | R1.5 |
+| 17c | G2 a las 10:00 con Ana en la sucursal 1, luego G2 a las 10:00 con Ana en la sucursal 2 (misma clase, otra sucursal), luego otra G2 a las 10:00 en la sucursal 1 | ok, ok, ok | ok, `slot_taken`, ok | R1.5, R1.3 |
 | 18 | Clase fija F del día cancelada (`class_cancellations`) con una cita apartada antes de cancelar; luego A a las 19:00 con Ana | ok | `slot_taken` | R1.8 |
 | 19 | Reagendar desde el panel (`reschedule_booking_core`) la B de las 12:30 a las 12:00 | ok | `slot_taken` y la cita sigue a las 12:30 | R1.2 |
 | 20 | Reagendar desde "Mis reservas" (`reschedule_my_booking`) la B de las 11:00 a las 11:30 (11:30–12:30, solo se cruza con A) | ok | `slot_taken` y la cita sigue a las 11:00 | R1.2 |
@@ -100,10 +103,10 @@ if (onePerson) {
 }
 ```
 
-`isSameClass(b, start, services)` = misma hora de inicio (`toMinutes(b.timeSlot) === start`) y mismos ids (`serviceIds` o `selectedServices`, sin orden ni repetidos). Una cita sin ids cuenta como otra, igual que la base.
+`isSameClass(b, start, services, locationId)` = misma hora de inicio (`toMinutes(b.timeSlot) === start`), misma sucursal (`b.locationId ?? null`) y mismos ids (`serviceIds` o `selectedServices`, sin orden ni repetidos). Una cita sin ids cuenta como otra, igual que la base.
 
-- `pages/user/BookingPage.tsx`: `freeSpotsForServices(..., Boolean(pro))`. "Cualquiera disponible" ya calcula por profesional, así que la hora sale si otro la tiene libre (R2.1). En clase fija no se usa esta función (R2.5). La cita que se reagenda ya se quita de `dayBookings` (R2.3).
-- `pages/admin/AdminReschedule.tsx`: `freeSpotsForServices(..., Boolean(selectedPro))` (R2.2). La cita que se mueve ya se excluye.
+- `pages/user/BookingPage.tsx`: `freeSpotsForServices(..., Boolean(pro), selectedLocation?.id ?? null)`. "Cualquiera disponible" ya calcula por profesional, así que la hora sale si otro la tiene libre (R2.1). En clase fija no se usa esta función (R2.5). La cita que se reagenda ya se quita de `dayBookings` (R2.3).
+- `pages/admin/AdminReschedule.tsx`: `freeSpotsForServices(..., Boolean(selectedPro), booking.locationId ?? null)` (R2.2). La cita que se mueve ya se excluye.
 
 ## Qué puede salir mal y qué lo evita
 
@@ -122,6 +125,7 @@ if (onePerson) {
 - Una clase con horario fijo se sigue aceptando aunque el maestro tenga una cita libre encimada que se apartó antes de crear la clase fija (spec 22, R1.6 y R2.6); y el cambio de maestro de una clase fija pasa sus citas al maestro nuevo sin esta regla. Lo cuida quien arma los horarios.
 - Tours (`create_tour_booking`) no tienen profesional y no cambian. El plan Básica no tiene agenda.
 - Solo compara citas de la misma fecha: una cita que pasa de medianoche no bloquea las del día siguiente (ya pasa así con el cupo general).
+- La pantalla calcula con la duración redondeada al intervalo del horario (`max(duración, intervalo)`), como ya hacía; la base usa la duración real. Con un servicio de 30 min y horario cada 60, la pantalla puede ocultar una hora que la base aceptaría. Se equivoca hacia el lado seguro (nunca deja apartar dos citas encimadas).
 
 ## Fuera de este issue
 

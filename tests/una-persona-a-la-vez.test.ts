@@ -76,12 +76,12 @@ const leer = (...partes: string[]): string => fs.readFileSync(path.resolve(...pa
 
 test('R2.1 — la página de reservas usa la regla con el profesional de cada horario', () => {
   const pagina = leer('pages', 'user', 'BookingPage.tsx');
-  assert.match(pagina, /freeSpotsForServices\(toMinutes\(time\), neededMinutes, sch, chosenServices, dayBookings, sch\.slotInterval, Boolean\(pro\)\)/);
+  assert.match(pagina, /freeSpotsForServices\(toMinutes\(time\), neededMinutes, sch, chosenServices, dayBookings, sch\.slotInterval, Boolean\(pro\), /);
 });
 
 test('R2.2 — el reagendar del panel usa la regla con el profesional elegido', () => {
   const panel = leer('pages', 'admin', 'AdminReschedule.tsx');
-  assert.match(panel, /freeSpotsForServices\(toMinutes\(t\), needed, schedule, bookingServices, dayBookings, schedule\.slotInterval, Boolean\(selectedPro\)\)/);
+  assert.match(panel, /freeSpotsForServices\(toMinutes\(t\), needed, schedule, bookingServices, dayBookings, schedule\.slotInterval, Boolean\(selectedPro\), /);
 });
 
 test('R2.3 — al reagendar, la cita que se mueve no bloquea sus propias horas', () => {
@@ -98,4 +98,25 @@ test('R2.5 — las clases con horario fijo no usan esta regla', () => {
   assert.doesNotMatch(fija, /freeSpotsForServices/);
   const panel = leer('pages', 'admin', 'AdminReschedule.tsx');
   assert.match(panel, /if \(fixedClass\) return \{ slots: fixedSlots\.map\(x => x\.time\), dayOff: false \};/);
+});
+
+// ---------- Revisión en frío del PR #82: la sucursal ----------
+
+const citaEn = (timeSlot: string, totalDuration: number, serviceIds: string[], locationId: string | null) =>
+  ({ timeSlot, totalDuration, serviceIds, locationId });
+
+test('R1.5 — la misma clase a la misma hora en otra sucursal cierra la hora (la persona no puede estar en dos)', () => {
+  const citas = [citaEn('16:00', 60, ['g'], 'l1')];
+  assert.equal(freeSpotsForServices(toMinutes('16:00'), 60, horario, [G], citas, 30, true, 'l2'), 0);
+  // En la misma sucursal sigue siendo la misma clase: quedan 3 lugares
+  assert.equal(freeSpotsForServices(toMinutes('16:00'), 60, horario, [G], citas, 30, true, 'l1'), 3);
+  // Sin sucursales (las dos sin sucursal) también es la misma clase
+  assert.equal(freeSpotsForServices(toMinutes('16:00'), 60, horario, [G], [citaEn('16:00', 60, ['g'], null)], 30, true, null), 3);
+});
+
+test('R1.5 — las páginas pasan la sucursal de la cita', () => {
+  const pagina = leer('pages', 'user', 'BookingPage.tsx');
+  assert.match(pagina, /sch\.slotInterval, Boolean\(pro\), selectedLocation\?\.id \?\? null\)/);
+  const panel = leer('pages', 'admin', 'AdminReschedule.tsx');
+  assert.match(panel, /schedule\.slotInterval, Boolean\(selectedPro\), booking\.locationId \?\? null\)/);
 });

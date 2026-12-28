@@ -113,6 +113,7 @@ begin
   -- 0) El parche está aplicado
   v_def := pg_get_functiondef('public.create_booking(uuid,text,text,uuid[],date,text,uuid,boolean,uuid)'::regprocedure);
   perform pg_temp.v('0 R3.2 create_booking tiene la regla 37', position('-- 37: una persona del equipo' in v_def) > 0);
+  perform pg_temp.v('0 R1.5 la regla 37 compara la sucursal', position('or b.location_id is distinct from v_location' in v_def) > 0);
 
   -- 1) a 8): una persona, servicios distintos con 1 lugar
   perform pg_temp.c('1 A a las 12:00 con Ana', 'ok', pg_temp.r(e, array[sa], v_dia, '12:00', l1, ana, '5537000001'));
@@ -146,6 +147,10 @@ begin
   -- 17) el profesional en todas las sucursales
   perform pg_temp.c('17a S a las 18:00 con Ana en la sucursal 1', 'ok', pg_temp.r(e, array[ss], v_dia, '18:00', l1, ana, '5537000019'));
   perform pg_temp.c('17b R1.5 A a las 18:00 con Ana en la sucursal 2', 'slot_taken', pg_temp.r(e, array[sa], v_dia, '18:00', l2, ana, '5537000020'));
+  -- 17c) la misma clase grupal a la misma hora, pero en otra sucursal: Ana no puede estar en las dos
+  perform pg_temp.c('17c R1.5 G2 a las 10:00 con Ana en la sucursal 1', 'ok', pg_temp.r(e, array[sg2], v_dia, '10:00', l1, ana, '5537000025'));
+  perform pg_temp.c('17c R1.5 G2 a las 10:00 con Ana en la sucursal 2 (misma clase, otra sucursal)', 'slot_taken', pg_temp.r(e, array[sg2], v_dia, '10:00', l2, ana, '5537000026'));
+  perform pg_temp.c('17c R1.3 G2 a las 10:00 con Ana en la sucursal 1 otra vez (2 de 4)', 'ok', pg_temp.r(e, array[sg2], v_dia, '10:00', l1, ana, '5537000027'));
 
   -- 18) clase fija cancelada con una cita que sigue apartada
   perform pg_temp.c('18a cita en la clase fija F a las 19:00', 'ok', pg_temp.r(e, array[sf], v_dia, '19:00', l1, null, '5537000021'));
@@ -163,13 +168,15 @@ begin
     format('select public.reschedule_booking_core(%L, %L, %L::date, %L, null, %L)', e, b_1230, v_dia, '12:45', 'por la prueba'));
   perform pg_temp.v('21 … quedó a las 12:45 con Ana',
     exists (select 1 from public.bookings where business_id = e and customer_phone = '5537000005' and time_slot = '12:45' and professional_id = ana));
+  -- Reagendar deja app.skip_notify en '0': se vuelve a apagar para lo que sigue (R3.3)
+  perform set_config('app.skip_notify', '1', true);
 
   -- 22) negocio sin profesionales
   perform pg_temp.c('22a R1.6 sin equipo: A a las 12:00', 'ok', pg_temp.r(sinpro, array[na], v_dia, '12:00', null, null, '5537000023'));
   perform pg_temp.c('22b R1.6 sin equipo: B a las 12:00', 'ok', pg_temp.r(sinpro, array[nb], v_dia, '12:00', null, null, '5537000024'));
 
   -- 23) seguridad: permisos, security definer y search_path
-  perform pg_temp.v('23 R3.2 create_booking sin permiso para anon ni authenticated',
+  perform pg_temp.v('23 R3.1, R3.2 create_booking sin permiso para anon ni authenticated',
     not has_function_privilege('anon', 'public.create_booking(uuid,text,text,uuid[],date,text,uuid,boolean,uuid)', 'execute')
     and not has_function_privilege('authenticated', 'public.create_booking(uuid,text,text,uuid[],date,text,uuid,boolean,uuid)', 'execute'));
   perform pg_temp.v('23 R3.2 create_booking sigue con security definer y search_path=public',
