@@ -2,14 +2,15 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Service, Booking, BusinessLocation, BusinessSettings, ClassCancellation, ClassTime, EndNotice, MyBooking, Professional, RescheduleState, TicketState } from '../../types';
 import { getServices, createBooking, rescheduleMyBooking, getTakenSlots, getBusinessSettings, getProfessionals, getClassTimes, getClassCancellations, getMyBookings } from '../../services/dataService';
-import { activeLocationIds, isClassBusiness, classSlotsFor, classLocationOf, mexicoNow, teacherBusyWithClass, canAddService, hasFixedTimes, classErrorMessage } from '../../services/classes';
+import { activeLocationIds, isClassBusiness, classSlotsFor, classLocationOf, mexicoNow, canAddService, hasFixedTimes, classErrorMessage } from '../../services/classes';
 import { useBusiness } from '../../services/BusinessContext';
 import { ACTIVITY_TYPES, ActivityType, chosenNote, parseTypeParam, pickTab, pickedByType, removedNote, sectionsOn, servicesForTab, typeTab, typeTitle, typesAt } from '../../services/activityTypes';
 import { getCategory } from '../../services/categories';
 import { DEFAULT_SETTINGS, DEFAULT_WAIVER_TEXT } from '../../constants';
 import { formatMXN, formatDateShort, formatTime, isValidMexicanPhone, dateToNoonIso } from '../../services/format';
 import { ticketDateText } from '../../services/ticket';
-import { effectiveSchedule, endNotice, generateTimeSlots, freeSpotsForServices, hasClassCapacity, mergeSlots, toMinutes } from '../../services/slots';
+import { effectiveSchedule, hasClassCapacity } from '../../services/slots';
+import { fixedDaySlots, openDaySlots, prosAt } from '../../services/disponibilidad';
 import ProAvatar from '../../components/ProAvatar';
 import EndNoticeBox from '../../components/EndNoticeBox';
 import { endNoticeLabel, endNoticeText } from '../../services/avisoDuracion';
@@ -140,7 +141,7 @@ const BookingPage: React.FC = () => {
   }, []);
 
   // Profesionales que atienden en la sucursal elegida (los que no tienen sucursal atienden en todas)
-  const visiblePros = professionals.filter(p => p.active && (!p.locationId || p.locationId === selectedLocation?.id));
+  const visiblePros = prosAt(professionals, selectedLocation?.id ?? null);
   const hasPros = visiblePros.length > 0;
 
   // Lo que eligió, con los lugares, el maestro y el WhatsApp que tiene hoy cada servicio (al reagendar, la cita guarda una copia)
@@ -212,110 +213,47 @@ const BookingPage: React.FC = () => {
   useEffect(() => {
     if (loadingData) return;
 
-    const dateString = selectedDate.toDateString();
-    const dayOfWeek = selectedDate.getDay(); // 0 (domingo) a 6 (sábado)
-
-    // Con profesionales se revisa la agenda de cada uno ("cualquiera" junta las de todos); sin ellos, la de la sucursal
-    const candidates: (Professional | null)[] = hasPros ? (selectedPro ? [selectedPro] : visiblePros) : [null];
-
-    // La duración de lo que el cliente eligió también cuenta: un servicio de 2 horas
-    // no debe caber en un hueco de 30 minutos.
-    const neededMinutes = Math.max(
-        selectedServices.reduce((sum, s) => sum + s.durationMinutes, 0),
-        schedule.slotInterval
-    );
-
+    const dateKey = keyOf(selectedDate);
+    const bookings = allBookings.map(b => ({ ...b, dateKey: keyOf(new Date(b.date)) }));
     // Al reagendar, la cita actual se va a quitar: su horario no debe contar como ocupado
-    const isOwnDay = !!reschedule && new Date(reschedule.ticket.date).toDateString() === dateString;
+    const moving = reschedule
+        ? { dateKey: keyOf(new Date(reschedule.ticket.date)), timeSlot: reschedule.ticket.timeSlot, serviceIds: reschedule.ticket.services.map(s => s.id) }
+        : null;
 
-    // Clase con horario fijo: solo sus horas, con su maestro. No se usa el horario del negocio ni el día de descanso (R5.6).
-    // Los lugares cuentan todas las citas de esa clase a esa hora, sin importar el maestro (R5.2).
+    // Clase con horario fijo: solo sus horas, con su maestro (R5.2, R5.6)
     if (fixedClass) {
         setIsDayOff(false);
-        const capacity = fixedClass.capacity ?? 1;
-        const fixedFree = fixedSlotsOn(selectedDate)
-            .filter(c => !(isOwnDay && reschedule && c.timeSlot === reschedule.ticket.timeSlot))
-            .map(c => {
-                const taken = allBookings.filter(b =>
-                    new Date(b.date).toDateString() === dateString &&
-                    b.timeSlot === c.timeSlot &&
-                    (b.serviceIds ?? []).includes(fixedClass.id)
-                ).length;
-                return { time: c.timeSlot, free: capacity - taken, pro: professionals.find(p => p.id === c.professionalId) ?? null, notice: null };
-            })
-            .filter(slot => slot.free > 0);
+        const fixedFree = fixedDaySlots({ dateKey, service: fixedClass, classSlots: fixedSlotsOn(selectedDate), bookings, professionals, moving });
         setAvailableSlots(fixedFree);
         if (selectedTime && !fixedFree.some(slot => slot.time === selectedTime)) setSelectedTime('');
         return;
     }
 
-    // Minutos de la cita, para no ofrecer horas que se cruzan con una clase fija del profesional (R5.7)
-    const bookingMinutes = selectedServices.reduce((sum, s) => sum + s.durationMinutes, 0);
-
-    // Horarios libres de un día para un profesional (null = día de descanso)
-    const slotsFor = (pro: Professional | null) => {
-        const sch = effectiveSchedule(selectedLocation, settings, pro);
-        if (sch.offDays.includes(dayOfWeek)) return null;
-
-        // Citas del día: las del profesional o, si no hay profesionales, las de la sucursal
-        let dayBookings = allBookings.filter(b =>
-            new Date(b.date).toDateString() === dateString &&
-            (pro ? b.professionalId === pro.id : (b.locationId ?? null) === (selectedLocation?.id ?? null))
-        );
-        if (isOwnDay && reschedule) {
-            // La cita que se mueve: a esa hora, la que tiene los mismos servicios (si no hay otra, la primera)
-            const ownIds = reschedule.ticket.services.map(s => s.id);
-            const atThatTime = dayBookings.map((b, i) => ({ b, i })).filter(x => x.b.timeSlot === reschedule.ticket.timeSlot);
-            const own = (atThatTime.find(x => ownIds.every(id => x.b.serviceIds?.includes(id))) ?? atThatTime[0])?.i ?? -1;
-            if (own >= 0) dayBookings = dayBookings.filter((_, i) => i !== own);
-        }
-
-        // Un horario sigue disponible mientras queden lugares: en cada momento de la cita
-        // puede haber hasta "capacity" citas a la vez (con un profesional es una a la vez).
-        return generateTimeSlots(sch)
-            .map(time => ({
-                time,
-                free: freeSpotsForServices(toMinutes(time), neededMinutes, sch, chosenServices, dayBookings, sch.slotInterval, Boolean(pro), selectedLocation?.id ?? null),
-                pro,
-                // Solo avisa: la hora se sigue ofreciendo (R1.1)
-                notice: endNotice(time, noticeMinutes, sch, pro ? pro.name.split(/\s+/)[0] : null)
-            }))
-            .filter(slot => slot.free > 0)
-            .filter(slot => !(pro && teacherBusyWithClass(pro.id, keyOf(selectedDate), slot.time, bookingMinutes, classTimes, services, classCancellations)));
-    };
-
-    const perCandidate = candidates.map(slotsFor);
+    // Con profesionales se revisa la agenda de cada uno ("cualquiera" junta las de todos); sin ellos, la de la sucursal
+    const now = new Date();
+    const free = openDaySlots({
+        dateKey,
+        now: { todayKey: keyOf(now), nowMinutes: now.getHours() * 60 + now.getMinutes() },
+        location: selectedLocation,
+        settings,
+        professionals: hasPros ? (selectedPro ? [selectedPro] : visiblePros) : null,
+        chosenServices,
+        noticeMinutes,
+        bookings,
+        services,
+        classTimes,
+        cancellations: classCancellations,
+        moving
+    });
 
     // ¿Es día de descanso? (con "cualquiera", solo si nadie atiende ese día)
-    if (perCandidate.every(r => r === null)) {
+    if (free === null) {
         setIsDayOff(true);
         setAvailableSlots([]);
         setSelectedTime('');
         return;
     }
     setIsDayOff(false);
-
-    // Cada horario aparece una vez; si varios profesionales lo tienen libre, se asigna el primero con el que la cita
-    // termina a tiempo y, si con ninguno, el primero libre (R1.7)
-    let free = mergeSlots(perCandidate);
-
-    // Al reagendar no tiene caso ofrecer el mismo horario que ya tiene
-    if (isOwnDay && reschedule) free = free.filter(slot => slot.time !== reschedule.ticket.timeSlot);
-
-    // Si la fecha es hoy, quitar los horarios que ya pasaron
-    const now = new Date();
-    if (selectedDate.toDateString() === now.toDateString()) {
-        const currentHour = now.getHours();
-        const currentMinute = now.getMinutes();
-
-        free = free.filter(slot => {
-            const [h, m] = slot.time.split(':').map(Number);
-            if (h < currentHour) return false;
-            if (h === currentHour && m <= currentMinute) return false;
-            return true;
-        });
-    }
-
     setAvailableSlots(free);
 
     // Limpiar la hora elegida si ya no está disponible

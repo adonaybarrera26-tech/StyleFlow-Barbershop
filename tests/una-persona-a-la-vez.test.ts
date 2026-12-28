@@ -74,10 +74,7 @@ test('R2.5 — sin la regla (sin profesional) todo queda igual que antes', () =>
 // Las pruebas de pantalla leen el código (no hay pruebas de React en este repo)
 const leer = (...partes: string[]): string => fs.readFileSync(path.resolve(...partes), 'utf8');
 
-test('R2.1 — la página de reservas usa la regla con el profesional de cada horario', () => {
-  const pagina = leer('pages', 'user', 'BookingPage.tsx');
-  assert.match(pagina, /freeSpotsForServices\(toMinutes\(time\), neededMinutes, sch, chosenServices, dayBookings, sch\.slotInterval, Boolean\(pro\), /);
-});
+// En la página, estas reglas se prueban con casos en tests/disponibilidad.test.ts (#37 R1.5, R2.1, R2.3 y R2.5)
 
 test('R2.2 — el reagendar del panel usa la regla con el profesional elegido', () => {
   const panel = leer('pages', 'admin', 'AdminReschedule.tsx');
@@ -85,17 +82,11 @@ test('R2.2 — el reagendar del panel usa la regla con el profesional elegido', 
 });
 
 test('R2.3 — al reagendar, la cita que se mueve no bloquea sus propias horas', () => {
-  const pagina = leer('pages', 'user', 'BookingPage.tsx');
-  assert.match(pagina, /if \(own >= 0\) dayBookings = dayBookings\.filter\(\(_, i\) => i !== own\);/);
   const panel = leer('pages', 'admin', 'AdminReschedule.tsx');
   assert.match(panel, /const dayBookings = bookings\.filter\(b =>\s+b\.id !== booking\.id && sameDay\(b\)/);
 });
 
 test('R2.5 — las clases con horario fijo no usan esta regla', () => {
-  const pagina = leer('pages', 'user', 'BookingPage.tsx');
-  const fija = pagina.slice(pagina.indexOf('if (fixedClass) {'), pagina.indexOf('setAvailableSlots(fixedFree)'));
-  assert.ok(fija.length > 0, 'no encontré el camino de clase fija en BookingPage');
-  assert.doesNotMatch(fija, /freeSpotsForServices/);
   const panel = leer('pages', 'admin', 'AdminReschedule.tsx');
   assert.match(panel, /if \(fixedClass\) return \{ slots: fixedSlots\.map\(x => x\.time\), dayOff: false \};/);
 });
@@ -114,9 +105,7 @@ test('R1.5 — la misma clase a la misma hora en otra sucursal cierra la hora (l
   assert.equal(freeSpotsForServices(toMinutes('16:00'), 60, horario, [G], [citaEn('16:00', 60, ['g'], null)], 30, true, null), 3);
 });
 
-test('R1.5 — las páginas pasan la sucursal de la cita', () => {
-  const pagina = leer('pages', 'user', 'BookingPage.tsx');
-  assert.match(pagina, /sch\.slotInterval, Boolean\(pro\), selectedLocation\?\.id \?\? null\)/);
+test('R1.5 — el reagendar del panel pasa la sucursal de la cita', () => {
   const panel = leer('pages', 'admin', 'AdminReschedule.tsx');
   assert.match(panel, /schedule\.slotInterval, Boolean\(selectedPro\), bookingLocationId\)/);
   // Una cita vieja sin sucursal en un negocio con una sola sucursal activa es de esa, como en la base

@@ -2,8 +2,9 @@
 
 Cada tarea empieza con su prueba que falla, sigue con el código mínimo y termina con un commit. Tres PRs: la puerta, las reglas de horarios y el conector.
 
-- [ ] 0. Prueba previa, sin tocar producción
-  - En un proyecto de Supabase aparte y vacío (se borra al final; Adonay autoriza crearlo y se confirma antes que no cueste): encender OAuth, un cliente público, una cuenta de prueba y la puerta; además, una tabla con RLS por correo publicada en Realtime y un archivo privado, para que R1.6 pruebe algo de verdad.
+- [ ] 0. Prueba previa. El 28 dic Adonay autorizó hacerla en la app en vivo, solo con `demo-pole`, con la puerta ya encendida (el plan gratis no permite otro proyecto)
+  - Con una cuenta de prueba que solo tiene acceso a `demo-pole` y que se borra al final, como dice el issue #39. No se crean tablas ni archivos: en producción Realtime no publica ninguna tabla, Storage está vacío y GraphQL no está instalado, así que R1.6 se comprueba viendo que con el pase no regresan nada.
+  - Se hace como parte de la tarea 8, antes de unir el PR 3 y de encender a cualquier cliente.
   - Con el pase y con su token de renovación, intentar cada camino de R1.5 (incluye pedir una sesión por `/auth/v1/token`) y R1.6.
   - Confirmar: direcciones para ver, permitir y no permitir; que `GET /auth/v1/user` acepta el pase y lo rechaza al cerrar la sesión; que Claude acepta el ID sin secreto; si la dirección de regreso es solo la de `claude.ai` o también la de `claude.com` (si es así, se ajustan R2.4 y R5.6); y que cerrar la sesión usada para autorizar no corta la de Claude.
   - Borrar la fila de `auth.sessions` por `oauth_client_id` como lo hará `desactivar-ia.sql`: que haya permiso, que el pase y su renovación mueran, y qué pantalla sale al volver a conectar.
@@ -12,7 +13,7 @@ Cada tarea empieza con su prueba que falla, sigue con el código mínimo y termi
 
 **PR 1: la puerta**
 
-- [ ] 1. Puerta para los pases de IA
+- [x] 1. Puerta para los pases de IA
   - Prueba: `supabase/pruebas/39-conectar-ia.sql` y `tests/ia-base.test.ts`
   - Código: migración `ia_puerta`. En vivo, con Adonay presente: aplicar, y en el mismo minuto revisar portada, horarios, reserva de prueba y panel de `demo-pole`. Si algo falla, regreso.
   - _Requisitos: R1.1–R1.3_
