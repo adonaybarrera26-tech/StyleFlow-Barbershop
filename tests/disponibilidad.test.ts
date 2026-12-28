@@ -129,12 +129,50 @@ test('#39 R4.3 — prosAt: los activos de esa sucursal y los que no tienen sucur
   assert.deepEqual(prosAt(lista, null).map(p => p.id), ['a']);
 });
 
-test('#39 tarea 2b — la página usa estas funciones y ya no calcula las horas por su cuenta', () => {
+test('#37 R1.5 — con sucursal, la misma clase ahí se junta y en otra sucursal cierra la hora', () => {
+  const g = serv('g', 60, 4);
+  const r = { location: { ...pro('l1'), capacity: null, slotInterval: null } as any, professionals: [pro('p1')], chosenServices: [g] };
+  const misma = cita('10:00', { professionalId: 'p1', serviceIds: ['g'], locationId: 'l1' });
+  assert.equal(pedir({ ...r, bookings: [misma] })?.find(s => s.time === '10:00')?.free, 3);
+  assert.ok(!horas(pedir({ ...r, bookings: [{ ...misma, locationId: 'l2' }] }))?.includes('10:00'));
+});
+
+test('#35 R1.1, R2.2 — el aviso usa noticeMinutes y no la duración con la que se buscan huecos', () => {
+  const ultima = (noticeMinutes: number) => pedir({ noticeMinutes })?.find(s => s.time === '12:00')?.notice ?? null;
+  assert.equal(ultima(60), null);
+  assert.equal(ultima(90)?.end, '13:30');
+  // Y al revés: un servicio largo con aviso corto no avisa
+  assert.equal(pedir({ chosenServices: [serv('a', 120)], noticeMinutes: 30 })?.find(s => s.time === '12:00')?.notice, null);
+});
+
+test('#39 R4.3 — un servicio más corto que el intervalo ocupa el intervalo completo, salvo contra las clases fijas', () => {
+  const corto = { chosenServices: [serv('a', 30)] };
+  assert.deepEqual(horas(pedir({ ...corto, bookings: [cita('10:30', { totalDuration: 30 })] })), ['09:00', '11:00', '12:00']);
+  const classTimes: any[] = [{ id: 'c1', serviceId: 'z', weekday: 1, timeSlot: '10:30', professionalId: 'p1' }];
+  assert.deepEqual(
+    horas(pedir({ ...corto, professionals: [pro('p1')], classTimes, services: [serv('a'), serv('z')] })),
+    ['09:00', '10:00', '12:00']
+  );
+});
+
+test('#39 tarea 2b y #37 R2.1, R2.3 — la página manda todos sus datos a estas funciones y ya no calcula horas por su cuenta', () => {
   const pagina = fs.readFileSync(path.resolve('pages', 'user', 'BookingPage.tsx'), 'utf8');
-  assert.match(pagina, /openDaySlots\(\{/);
-  assert.match(pagina, /fixedDaySlots\(\{/);
+  const junto = pagina.replace(/\s+/g, ' ');
+  const incluye = (parte: string) => assert.ok(junto.includes(parte), `falta en la página: ${parte}`);
+  incluye('const visiblePros = prosAt(professionals, selectedLocation?.id ?? null);');
+  incluye('const dateKey = keyOf(selectedDate);');
+  incluye('const bookings = allBookings.map(b => ({ ...b, dateKey: keyOf(new Date(b.date)) }));');
+  incluye(
+    'const moving = reschedule ? { dateKey: keyOf(new Date(reschedule.ticket.date)), timeSlot: reschedule.ticket.timeSlot, ' +
+      'serviceIds: reschedule.ticket.services.map(s => s.id) } : null;'
+  );
+  incluye('fixedDaySlots({ dateKey, service: fixedClass, classSlots: fixedSlotsOn(selectedDate), bookings, professionals, moving });');
+  incluye('const now = new Date();');
+  incluye(
+    'openDaySlots({ dateKey, now: { todayKey: keyOf(now), nowMinutes: now.getHours() * 60 + now.getMinutes() }, ' +
+      'location: selectedLocation, settings, professionals: hasPros ? (selectedPro ? [selectedPro] : visiblePros) : null, ' +
+      'chosenServices, noticeMinutes, bookings, services, classTimes, cancellations: classCancellations, moving });'
+  );
   assert.match(pagina, /classSlotsFor\(/);
-  assert.match(pagina, /professionals: hasPros \? \(selectedPro \? \[selectedPro\] : visiblePros\) : null,/);
-  assert.match(pagina, /location: selectedLocation,/);
   assert.doesNotMatch(pagina, /freeSpotsForServices|generateTimeSlots|mergeSlots|teacherBusyWithClass/);
 });
