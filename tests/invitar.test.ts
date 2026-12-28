@@ -57,3 +57,15 @@ test('R2.1 — si la base acepta al Maestro, se crea su cuenta y sale su correo'
   assert.deepEqual(await res.json(), { ok: true, email: 'maestra@prueba.test', role: 'teacher', accountCreated: true, emailSent: true, professionalId: ficha });
   assert.deepEqual(llamadas, ['/rest/v1/rpc/add_business_admin', '/auth/v1/admin/users', '/auth/v1/recover']);
 });
+
+// Spec: .kiro/specs/39-conectar-ia/. La base contesta 403 a un pase de IA (función bloquear_pases_de_ia).
+test('R1.3 — con un pase de IA, invite-admin lo manda tal cual a la base y no crea accesos ni cuentas', async () => {
+  const llamadas: { ruta: string; sesion: string | null }[] = [];
+  const atender = cargar((async (url: string, init?: RequestInit) => {
+    llamadas.push({ ruta: new URL(url).pathname, sesion: new Headers(init?.headers).get('Authorization') });
+    return new Response(JSON.stringify({ code: 'PT403', message: 'ai_token_not_allowed' }), { status: 403 });
+  }) as unknown as typeof fetch);
+  const res = await atender(pedido());
+  assert.ok(res.status >= 400, `respondió ${res.status}`);
+  assert.deepEqual(llamadas, [{ ruta: '/rest/v1/rpc/add_business_admin', sesion: 'Bearer sesion-de-prueba' }]);
+});

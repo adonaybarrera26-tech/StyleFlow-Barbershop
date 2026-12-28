@@ -86,7 +86,7 @@ Migración B, `ia_conexiones`:
 | Requisito | Prueba |
 |---|---|
 | R1.1, R1.2 | `supabase/pruebas/39-conectar-ia.sql` (claims con y sin `client_id`, vacíos y nulos) y peticiones reales a `/rest/v1/` con pase de IA, sesión normal y sin sesión |
-| R1.3 | Petición real a `invite-admin` con pase de IA en `demo-pole`; `tests/ia-base.test.ts` revisa que siga pasando por `/rest/v1/` |
+| R1.3 | Petición real a `invite-admin` con pase de IA en `demo-pole`; `tests/invitar.test.ts` revisa que use la sesión de quien llama y se detenga |
 | R1.4–R1.6 | Tarea 0 con un pase real en el proyecto aparte; en vivo, antes de encender, la prueba SQL de la puerta. Se repite con el pase real en la tarea 8 |
 | R2.1, R3.1–R3.7, R6.2 | `tests/ia-conector.test.ts` con Supabase simulado: cada caso de rechazo y que no se lea nada antes de autorizar |
 | R2.2–R2.7 | `tests/ia-pantalla.test.ts` (lógica y textos) y prueba a mano en la vista previa |

@@ -40,10 +40,4 @@ test('R1.2 — los permisos se dan antes de encender la puerta, para que la app 
   assert.ok(sql.indexOf('grant execute') < sql.indexOf('alter role authenticator'));
 });
 
-test('R1.3 — invite-admin pide el permiso a la base con la sesión de quien llama antes de crear la cuenta', () => {
-  const fn = leer('supabase', 'functions', 'invite-admin', 'index.ts');
-  const permiso = fn.indexOf("await callAsCaller('add_business_admin', token");
-  const cuenta = fn.indexOf('/auth/v1/admin/users');
-  assert.ok(permiso > 0 && cuenta > permiso, 'la cuenta se crearía sin pasar por la puerta');
-  assert.match(fn.slice(permiso, cuenta), /if \(!added\.ok\) \{[\s\S]*?return json\(status/);
-});
+// R1.3 (invite-admin con un pase de IA) está en tests/invitar.test.ts, con la función real y la base simulada.

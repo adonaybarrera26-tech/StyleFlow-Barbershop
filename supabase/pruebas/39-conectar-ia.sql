@@ -44,9 +44,13 @@ begin
 
   -- La puerta está encendida: el ajuste está en el rol con el que entra la API
   v_n := v_n + 1;
-  if exists (
-    select 1 from pg_db_role_setting s join pg_roles r on r.oid = s.setrole
-    where r.rolname = 'authenticator' and 'pgrst.db_pre_request=public.bloquear_pases_de_ia' = any (s.setconfig)
+  -- para todas las bases, y esta base no tiene otro valor propio (que ganaría sobre el general)
+  if (
+    select count(*) filter (where s.setdatabase = 0 and c = 'pgrst.db_pre_request=public.bloquear_pases_de_ia') = 1
+       and count(*) filter (where s.setdatabase <> 0) = 0
+    from pg_db_role_setting s join pg_roles r on r.oid = s.setrole cross join unnest(s.setconfig) c
+    where r.rolname = 'authenticator' and c like 'pgrst.db_pre_request=%'
+      and s.setdatabase in (0, (select oid from pg_database where datname = current_database()))
   ) then
     v_bien := v_bien + 1;
   else
