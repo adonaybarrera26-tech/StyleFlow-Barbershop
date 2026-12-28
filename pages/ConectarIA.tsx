@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, Loader2, Sparkles, X } from 'lucide-react';
 import PasswordInput from '../components/PasswordInput';
-import { IA_CLIENT_ID, SUPABASE_CONFIG } from '../constants';
+import { SUPABASE_CONFIG } from '../constants';
+import { IA_CLIENT_ID } from '../services/iaCliente';
 import { createAIAuth, readAuthorizationId } from '../services/conectarIA';
 
 // Autorizar a Claude a consultar el negocio. Supabase manda aquí con ?authorization_id=... Spec: .kiro/specs/39-conectar-ia/

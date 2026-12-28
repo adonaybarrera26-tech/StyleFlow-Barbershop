@@ -66,7 +66,7 @@ Migración B, `ia_conexiones`:
 - No importa nada de `mcp-demo` (R6.3); se copian y prueban las utilidades de fecha.
 - Horarios: parte de las reglas está hoy dentro de `pages/user/BookingPage.tsx` (lugares de clase fija, qué profesionales cuentan, horas pasadas, sucursal). Primero se sacan, sin cambiar lo que hace la página, a una función pura en `services/disponibilidad.ts`. El conector importa esa misma función (no una copia): se empaca en un solo archivo antes de publicarlo. Las fechas canceladas se agregan después, aparte (R4.2). Las pruebas que hoy buscan esas reglas en el texto de la página (`una-persona-a-la-vez`, `clases-pantallas`, `aviso-duracion`) pasan a probar la función con casos reales, sin perder ningún requisito. Va en su propio PR porque toca la página donde reservan las clientas de todos los negocios.
 - Clientas: mismas reglas que `services/customers.ts` (R4.8), no las de `mcp-demo`, que agrupa y cuenta distinto.
-- `IA_CLIENT_ID` es público: va en la configuración de la app y como variable de la función. Si falta, la pantalla y el conector contestan que no está disponible. La llave de servicio ya la da Supabase.
+- `IA_CLIENT_ID` es público: va en `services/iaCliente.ts`, que usan la app y la función. Si falta, la pantalla y el conector contestan que no está disponible. La llave de servicio ya la da Supabase.
 
 ### Pantalla `/conectar-ia` (`pages/ConectarIA.tsx`)
 

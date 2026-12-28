@@ -9,6 +9,7 @@
 // - Se publica SIN verificación JWT de Supabase porque la hace aquí y porque Claude necesita leer /metadata sin sesión.
 //
 // Se empaca con "node scripts/empacar-mcp.mjs" (usa las mismas reglas de horarios que la página) y se publica ese archivo.
+import { IA_CLIENT_ID } from '../../../services/iaCliente';
 import { crearLector, llamar, ToolError, type Entorno } from './base';
 import { HERRAMIENTAS } from './herramientas';
 
@@ -203,7 +204,7 @@ if (deno?.serve) {
     crearAtender({
       url: v('SUPABASE_URL').replace(/\/+$/, ''),
       serviceKey: v('SUPABASE_SERVICE_ROLE_KEY'),
-      clientId: v('IA_CLIENT_ID'),
+      clientId: IA_CLIENT_ID,
       fetch: (...args: Parameters<typeof fetch>) => fetch(...args),
       ahora: () => new Date()
     })

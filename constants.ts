@@ -138,7 +138,3 @@ export const SUPABASE_CONFIG = {
 // (secreto TURNSTILE_SECRET_KEY de la función supabase/functions/reservar).
 // Vacía = sin CAPTCHA: la reserva llama directo a la base de datos, como antes.
 export const TURNSTILE_SITE_KEY = '0x4AAAAAAGbXadbFRXxn1oOi';
-
-// App "Claude" registrada en Supabase › Authentication › OAuth Apps (spec #39). Es pública: la dueña la pega en su Claude.
-// Vacía = la pantalla /conectar-ia dice que todavía no está disponible.
-export const IA_CLIENT_ID = '94b4f642-f385-4bed-a8a0-70b431226840';

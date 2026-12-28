@@ -31,7 +31,7 @@ export type AuthorizationResult =
 export interface AIAuthConfig {
   url: string; // proyecto de Supabase
   anonKey: string; // llave pública
-  clientId: string; // app "Claude" registrada (constants.ts › IA_CLIENT_ID)
+  clientId: string; // app "Claude" registrada (services/iaCliente.ts)
 }
 
 export const createAIAuth = (config: AIAuthConfig, request: typeof fetch = (...args) => fetch(...args)) => {
