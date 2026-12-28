@@ -23,6 +23,7 @@ import {
 import { BusinessSettings, Departure, MyBooking, Service, TicketState } from '../../types';
 import CitySkyline from '../../components/CitySkyline';
 import Captcha, { CaptchaHandle } from '../../components/Captcha';
+import PrivacyNotice from '../../components/PrivacyNotice';
 import { isCaptchaEnabled } from '../../services/turnstile';
 
 // Reservar un tour: recorrido -> fecha de salida -> boletos (adultos y niños) -> datos.
@@ -555,6 +556,8 @@ const TourBookingPage: React.FC = () => {
             <Camera size={14} className="mt-0.5 shrink-0 text-amber-500" aria-hidden="true" />
             {tr('El pago se acuerda por WhatsApp con el organizador. Al reservar apartas tus lugares.', 'Payment is arranged on WhatsApp with the organizer. Booking holds your spots.')}
           </p>
+
+          <PrivacyNotice language={language === 'en' ? 'en' : 'es'} />
 
           {isCaptchaEnabled() && <Captcha ref={captchaRef} language={language === 'en' ? 'en' : 'es'} />}
 
