@@ -150,6 +150,15 @@ export interface BookedSpan {
 const bookedHasService = (b: BookedSpan, serviceId: string): boolean =>
   Boolean(b.serviceIds?.includes(serviceId) || b.selectedServices?.some(s => s.id === serviceId));
 
+// ¿La cita apartada es la misma clase que lo que se quiere apartar? Mismos servicios (sin importar el orden) y misma
+// hora de inicio. Una cita sin ids cuenta como otra, igual que en la base (bloque 37 de schema.sql).
+const isSameClass = (b: BookedSpan, start: number, services: { id: string }[]): boolean => {
+  if (toMinutes(b.timeSlot) !== start) return false;
+  const ids = (list: string[]) => Array.from(new Set(list)).sort().join(',');
+  const booked = b.serviceIds ?? b.selectedServices?.map(s => s.id) ?? [];
+  return ids(booked) === ids(services.map(s => s.id));
+};
+
 // ¿Algún servicio elegido tiene sus propios lugares (clase o sesión con cupo)?
 export const hasClassCapacity = (services: { capacity?: number | null }[]): boolean =>
   services.some(s => s.capacity != null);
@@ -159,14 +168,22 @@ export const hasClassCapacity = (services: { capacity?: number | null }[]): bool
 // - Si todos los servicios tienen lugares, no cuenta el cupo general del horario (varias personas pueden tomar la
 //   misma clase con el mismo maestro).
 // - Si se mezcla uno con lugares y uno sin ellos, valen las dos reglas y manda la más estricta.
+// - onePerson (hay profesional): una persona atiende una sola actividad a la vez. Cualquier otra cita suya que se cruce
+//   cierra la hora, salvo que sea la misma clase (mismos servicios y misma hora). Solo cierra la hora: no cambia
+//   cuántos lugares quedan. Spec: .kiro/specs/37-una-persona-a-la-vez/
 export const freeSpotsForServices = (
   start: number,
   needed: number,
   schedule: Schedule,
   services: { id: string; capacity?: number | null }[],
   booked: BookedSpan[],
-  fallbackDuration: number
+  fallbackDuration: number,
+  onePerson = false
 ): number => {
+  if (onePerson) {
+    const others = booked.filter(b => !isSameClass(b, start, services));
+    if (freeSpots(start, needed, 1, others, fallbackDuration) <= 0) return 0;
+  }
   const withCapacity = services.filter(s => s.capacity != null);
   const allClasses = services.length > 0 && withCapacity.length === services.length;
   let free = allClasses ? Number.POSITIVE_INFINITY : freeSpots(start, needed, schedule.capacity, booked, fallbackDuration);

@@ -134,7 +134,7 @@ const AdminReschedule: React.FC<Props> = ({
       (selectedPro?.id ?? null) === (booking.professionalId ?? null);
 
     const free = generateTimeSlots(schedule).filter(t =>
-      freeSpotsForServices(toMinutes(t), needed, schedule, bookingServices, dayBookings, schedule.slotInterval) > 0 &&
+      freeSpotsForServices(toMinutes(t), needed, schedule, bookingServices, dayBookings, schedule.slotInterval, Boolean(selectedPro)) > 0 &&
       !(dateKey === todayKey && toMinutes(t) <= nowMinutes) &&
       !sameAsNow(t) &&
       // Una cita libre no se cruza con una clase fija de su maestro (R5.7)
