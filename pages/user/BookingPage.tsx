@@ -15,6 +15,7 @@ import ProAvatar from '../../components/ProAvatar';
 import EndNoticeBox from '../../components/EndNoticeBox';
 import { endNoticeLabel, endNoticeText } from '../../services/avisoDuracion';
 import Captcha, { CaptchaHandle } from '../../components/Captcha';
+import PrivacyNotice from '../../components/PrivacyNotice';
 import { isCaptchaEnabled } from '../../services/turnstile';
 import { policyNotice } from '../../services/policy';
 import { w } from '../../services/words';
@@ -1070,6 +1071,8 @@ const BookingPage: React.FC = () => {
                  <span className="font-bold text-xl text-amber-500">{formatMXN(totalPrice)}</span>
              </div>
         </div>
+
+        <PrivacyNotice />
 
         {isCaptchaEnabled() && <Captcha ref={captchaRef} />}
 
