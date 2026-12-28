@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.5.1](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/compare/styleflow-barbershop-v1.5.0...styleflow-barbershop-v1.5.1) (2026-12-28)
+
+
+### Correcciones
+
+* el panel toma la sucursal de una cita vieja como la base (R1.5) ([b556e94](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/b556e941969e7e45382fc0312f291c800d013315))
+* la base no acepta dos citas encimadas con la misma persona aunque sean servicios distintos (R1.1–R1.8, R3.1–R3.4) ([924e486](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/924e486bdc14d03010c7ccfbb369fe7c986a2c61))
+* la misma clase en otra sucursal también cuenta como otra actividad de la persona (R1.5, R3.1, R3.4) ([bf93597](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/bf9359738a3607adb3f2433e0dd21c5082b94573))
+* la página no ofrece horas en que la misma persona ya tiene otra cita (R2.1–R2.5) ([c571111](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/c5711111d0d4964a25339326f431e2f69f3de72e))
+* una persona del equipo no tiene dos citas a la misma hora aunque sean servicios distintos ([9d13c82](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/9d13c8269e467d1b583384e5c066551b7bb0d15f))
+
 ## [1.5.0](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/compare/styleflow-barbershop-v1.4.2...styleflow-barbershop-v1.5.0) (2026-12-21)
 
 
