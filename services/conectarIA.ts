@@ -35,7 +35,7 @@ export interface AIAuthConfig {
 }
 
 export const createAIAuth = (config: AIAuthConfig, request: typeof fetch = (...args) => fetch(...args)) => {
-  const call = (path: string, init: { method: string; token?: string; body?: unknown }): Promise<Response> =>
+  const call = (path: string, init: { method: string; token?: string; body?: unknown }, maxMs = 15000): Promise<Response> =>
     request(`${config.url.replace(/\/+$/, '')}/auth/v1/${path}`, {
       method: init.method,
       headers: {
@@ -43,7 +43,8 @@ export const createAIAuth = (config: AIAuthConfig, request: typeof fetch = (...a
         ...(init.token ? { Authorization: `Bearer ${init.token}` } : {}),
         ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {})
       },
-      ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {})
+      ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
+      signal: AbortSignal.timeout(maxMs)
     });
   const retryable = (res: Response): boolean => res.status >= 500 || res.status === 429;
 
@@ -61,9 +62,10 @@ export const createAIAuth = (config: AIAuthConfig, request: typeof fetch = (...a
       }
     },
 
-    // Cierra la sesión de esta pantalla. Si falla no pasa nada: el token nunca se guardó y vence solo.
+    // Cierra la sesión de esta pantalla. Si falla no pasa nada: el token nunca se guardó y vence solo. Con poco tiempo,
+    // porque la persona está esperando para regresar a Claude.
     endSession: async (token: string): Promise<void> => {
-      await call('logout?scope=local', { method: 'POST', token }).catch(() => undefined);
+      await call('logout?scope=local', { method: 'POST', token }, 3000).catch(() => undefined);
     },
 
     // Qué se está pidiendo autorizar. Cualquier cosa que no sea la app "Claude" registrada se trata como enlace vencido (R2.5).

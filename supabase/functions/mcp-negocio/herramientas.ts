@@ -31,7 +31,10 @@ export const limpio = (v: unknown, largo = 80): string => {
   return letras.length <= largo ? t : letras.slice(0, largo - 1).join('') + '…';
 };
 // Nombre de una clienta. Si alguien escribió ahí un celular, también se tapa (R5.1)
-const persona = (v: unknown): string => limpio(String(v ?? '').replace(/\d(?:[^\p{L}\d]*\d){7,}/gu, m => `…${m.replace(/\D/g, '').slice(-4)}`));
+const persona = (v: unknown): string => limpio(
+  // NFKC convierte los dígitos "anchos" o con adornos en dígitos normales
+  String(v ?? '').normalize('NFKC').replace(/\p{Nd}(?:[^\p{L}\p{Nd}]*\p{Nd}){7,}/gu, m => `…${m.replace(/[^\p{Nd}]/gu, '').slice(-4)}`)
+);
 const largo = (v: unknown): string | undefined => limpio(v, 300) || undefined;
 const norm = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const ultimos4 = (celular: string): string => `termina en ${celular.replace(/\D/g, '').slice(-4)}`;
@@ -170,6 +173,21 @@ const horasDeClase = (s: Service, dia: Dia, pro?: Professional) => {
     })),
     canceladas: canceladas.map(c => ({ hora: esTime(c.timeSlot), con: maestro(c.professionalId), estado: 'cancelada ese día' }))
   };
+};
+
+// Por qué una clase fija no tiene horas ese día. Cada motivo se dice distinto: "sin clase" solo si de verdad no cae ese día.
+const porQueNoHay = (s: Service, dia: Dia, pro: Professional | undefined, dias: string[]): string => {
+  const deEseDia = dia.clases.filter(c => c.serviceId === s.id && c.weekday === weekdayOf(dia.fecha));
+  if (deEseDia.length === 0) return `Sin clase ese día. Se da en: ${dias.join(', ')}.`;
+  const donde = classLocationOf(s, dia.sucursales.map(l => l.id));
+  const atienden = new Set(prosAt(dia.equipo, donde.ok ? donde.locationId : null).map(p => p.id));
+  const conMaestra = deEseDia.filter(c => atienden.has(c.professionalId));
+  if (conMaestra.length === 0) return 'Hay clase ese día, pero su maestra está oculta o atiende en otra sucursal: la página no la ofrece.';
+  if (pro && !conMaestra.some(c => c.professionalId === pro.id)) {
+    const quien = [...new Set(conMaestra.map(c => limpio(dia.equipo.find(p => p.id === c.professionalId)?.name)))];
+    return `Ese día la da ${quien.join(' y ')}.`;
+  }
+  return 'Las clases de hoy ya empezaron.';
 };
 
 const horasLibres = (s: Service, dia: Dia, pro: Professional | undefined, sucursal: BusinessLocation | null) => {
@@ -412,16 +430,20 @@ export const HERRAMIENTAS: Herramienta[] = [
         clienta: persona(c.name), celular: ultimos4(c.phone), visitas: c.pastCount,
         ultima_visita: c.lastPastDay ? fechaLarga(c.lastPastDay) : undefined
       });
-      if (halladas.length > 1 && !fin) {
+      // Varias: la lista para elegir. Solo si ya vienen el nombre y la terminación se dan todas, cada una por separado.
+      if (halladas.length > 1 && !(q && fin)) {
         return {
           encontradas: halladas.length, clientas: halladas.slice(0, 30).map(breve),
-          mensaje: 'Hay varias. Pregunta cuál es y busca otra vez con "terminacion".'
+          mensaje:
+            'Hay varias. Pregunta cuál es y busca otra vez con "nombre" y "terminacion".' +
+            (halladas.length > 30 ? ' Aquí van solo 30: pide un nombre más completo.' : '')
         };
       }
       const x = await contexto(db, hoy);
       return {
         encontradas: halladas.length,
-        // Con la misma terminación puede haber más de una: cada una con su historial, sin mezclarlos
+        mensaje: halladas.length > 5 ? 'Aquí van solo 5: pide un nombre más completo.' : undefined,
+        // Con el mismo nombre y terminación puede haber más de una: cada una con su historial, sin mezclarlos
         clientas: halladas.slice(0, 5).map(c => {
           const suyas = citas.filter(b => claveDe(b.celular) === c.key);
           const veces = new Map<string, number>();
@@ -498,7 +520,7 @@ export const HERRAMIENTAS: Herramienta[] = [
           const dias = [...new Set(sortClassTimes(dia.clases).filter(c => c.serviceId === s.id).map(c => DIAS[c.weekday]))];
           return {
             ...base, ...r, canceladas: r.canceladas.length ? r.canceladas : undefined,
-            mensaje: r.horarios.length || r.canceladas.length ? undefined : `Sin clase ese día. Se da en: ${dias.join(', ')}.`
+            mensaje: r.horarios.length || r.canceladas.length ? undefined : porQueNoHay(s, dia, pro, dias)
           };
         }
         if (!sucursal && dia.sucursales.length > 1) {

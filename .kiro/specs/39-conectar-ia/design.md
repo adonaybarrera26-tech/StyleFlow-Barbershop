@@ -50,16 +50,16 @@ Migración B, `ia_conexiones`:
 - `ai_access_log (id bigint identity pk, business_id → businesses on delete cascade, user_id uuid, tool text, result text check (result in ('error','ok','limit','inactive')) default 'error', created_at timestamptz default now())`, índice `(business_id, created_at)`.
 - RLS encendida sin políticas y `revoke all ... from anon, authenticated` en las dos.
 - `ai_begin_call(p_business uuid, p_user uuid, p_tool text) returns jsonb`, `security definer`, `search_path` fijo, solo `service_role`: toma un candado por negocio, cuenta las llamadas de 10 minutos que no fueron rechazadas por límite, inserta la fila y regresa `{id, permitido}`. Se llama siempre primero; si la conexión no está activa, se cierra con `inactive`. Si además se pasó del límite, gana el mensaje del límite. Con el candado, dos llamadas a la vez no se saltan el límite. `ai_end_call(p_id, p_result)` guarda el resultado.
-- `ai_check_access(p_business_slug text, p_email text) returns jsonb`, mismas reglas: compara con `lower()` y regresa `business_id`, nivel, plan, si está activo, categoría y si la conexión está vigente. Hace falta porque `my_admin_role` lee la sesión, y el conector usa la llave de servicio. El correo va en el cuerpo, nunca en la dirección.
+- `ai_check_access(p_slug text, p_email text) returns jsonb`, mismas reglas: compara con `lower()` y, solo si es Dueño o Gerencia de un negocio activo, regresa `businessId` y `connected` (plan Completa, no tours y conexión vigente); si no, null. Hace falta porque `my_admin_role` lee la sesión, y el conector usa la llave de servicio. El correo va en el cuerpo, nunca en la dirección.
 - Las tres con `revoke all ... from public, anon, authenticated` y `grant execute ... to service_role`.
 - Borrado a 90 días: tarea diaria con `pg_cron`. La extensión no está encendida hoy en el proyecto (comprobado el 28 dic); la migración B la enciende.
 - Encender: `supabase/activar-ia.sql` llama a `ai_enable(slug)`: un año desde hoy; se niega con tours, inactivos o plan Básica (R6.1).
-- Apagar: `supabase/desactivar-ia.sql` llama a `ai_disable(slug)`: primero apaga la conexión y después, cada paso por separado, borra las sesiones con `oauth_client_id` y las autorizaciones a medias de las personas de ese negocio, y revoca su permiso (si no, Supabase aprueba solo la siguiente vez). Si algo de eso falla, la conexión queda apagada y el resultado dice qué faltó (R6.4). Las dos funciones solo se corren a mano.
+- Apagar: `supabase/desactivar-ia.sql` llama a `ai_disable(slug)`: primero apaga la conexión y después, cada paso por separado, borra las autorizaciones a medias de las personas de ese negocio, revoca su permiso (si no, Supabase aprueba solo la siguiente vez) y borra sus sesiones con `oauth_client_id`. Si algo de eso falla, la conexión queda apagada y el resultado dice qué faltó (R6.4). Las dos funciones solo se corren a mano.
 - `conectar-ia` se agrega a los slugs reservados del `check` de `businesses.slug`.
 
 ### Función `supabase/functions/mcp-negocio/`
 
-- `index.ts`: rutas, 401/403, JSON-RPC. `auth.ts`: comprobar pase, nivel y conexión. `herramientas.ts`: las 10 consultas. `horarios.ts`: cálculo de lugares.
+- `index.ts`: rutas, pase, nivel, conexión y JSON-RPC. `base.ts`: lectura ya amarrada a un negocio. `herramientas.ts`: las 10 consultas; los horarios salen de `services/disponibilidad.ts`.
 - Rutas: `POST /<slug>` (MCP) y `GET /<slug>/metadata` (JSON de R2.1, sin datos del negocio y sin decir si existe). `<slug>` se valida con `^[a-z0-9][a-z0-9-]{0,79}$`. Se publica sin verificación JWT de Supabase porque ella hace la suya.
 - Orden: slug válido → pase (401) → nivel (403) → `tools/list` y `initialize` contestan aquí → en `tools/call`: límite y registro → conexión activa y plan → leer → guardar resultado. Tiempo máximo de 8 segundos por llamada externa (R3.7).
 - `resource` y `authorization_servers` se arman con una dirección fija, no con la que llega en la petición: `https://hiyxtvjgcycltbmusfem.supabase.co/functions/v1/mcp-negocio/<slug>` y `https://hiyxtvjgcycltbmusfem.supabase.co/auth/v1`.
@@ -90,7 +90,7 @@ Migración B, `ia_conexiones`:
 | R1.4–R1.6 | Tarea 0 con un pase real en el proyecto aparte; en vivo, antes de encender, la prueba SQL de la puerta. Se repite con el pase real en la tarea 8 |
 | R2.1, R3.1–R3.7, R6.2 | `tests/ia-conector.test.ts` con Supabase simulado: cada caso de rechazo y que no se lea nada antes de autorizar |
 | R2.2–R2.7 | `tests/ia-pantalla.test.ts` (lógica y textos) y prueba a mano en la vista previa |
-| R4.1–R4.8 | `tests/ia-herramientas.test.ts` y `tests/ia-horarios.test.ts` |
+| R4.1–R4.8 | `tests/ia-herramientas.test.ts` y `tests/disponibilidad.test.ts` |
 | R5.1–R5.4, R5.7 | `tests/ia-conector.test.ts`; límite y registro también en SQL |
 | R3.2, R3.3, R3.5, R5.3–R5.5, R6.1, R6.2, R6.4 | `supabase/pruebas/39-conexiones-ia.sql` y asesores de seguridad de Supabase |
 | R5.6 | Consulta de solo lectura a `auth.oauth_clients` y petición de registro que debe fallar |

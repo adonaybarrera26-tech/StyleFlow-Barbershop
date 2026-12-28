@@ -5729,11 +5729,7 @@ begin
   exception when others then
     return 'Conexión apagada. FALTÓ cerrar las sesiones de IA: ' || sqlerrm;
   end;
-  begin
-    delete from auth.sessions where user_id = any (v_users) and oauth_client_id is not null;
-  exception when others then
-    v_pending := v_pending || ' sesiones (' || sqlerrm || ')';
-  end;
+  -- En este orden: sin autorizaciones a medias ni permisos, ya no puede nacer una sesión después de borrarlas
   begin
     delete from auth.oauth_authorizations where user_id = any (v_users);
   exception when others then
@@ -5743,6 +5739,11 @@ begin
     update auth.oauth_consents set revoked_at = now() where user_id = any (v_users) and revoked_at is null;
   exception when others then
     v_pending := v_pending || ' permisos (' || sqlerrm || ')';
+  end;
+  begin
+    delete from auth.sessions where user_id = any (v_users) and oauth_client_id is not null;
+  exception when others then
+    v_pending := v_pending || ' sesiones (' || sqlerrm || ')';
   end;
   return case when v_pending = '' then 'Conexión apagada y sesiones de IA cerradas.'
     else 'Conexión apagada. FALTÓ cerrar:' || v_pending end;

@@ -169,10 +169,14 @@ export const crearLector = (env: Entorno, businessId: string) => {
         );
       }
       const filas = primera.filas;
-      while (filas.length < primera.total) {
-        const { filas: mas } = await leer(`${ruta}&id=gt.${filas[filas.length - 1].id}`);
-        if (mas.length === 0) break; // se cancelaron mientras se leía
-        filas.push(...mas);
+      // Si no cupieron en la primera, se sigue hasta una página vacía (no hasta juntar el total: puede cambiar mientras se lee)
+      if (filas.length < primera.total) {
+        for (;;) {
+          const { filas: mas } = await leer(`${ruta}&id=gt.${filas[filas.length - 1].id}`);
+          if (mas.length === 0) break;
+          filas.push(...mas);
+          if (filas.length > MAX_CITAS) throw new ToolError('Son demasiadas citas para dar una respuesta completa.');
+        }
       }
       const orden = (c: Cita) => `${c.fecha} ${c.hora} ${c.id}`;
       return filas.map(aCita).sort((a, b) => (orden(a) < orden(b) ? -1 : 1));

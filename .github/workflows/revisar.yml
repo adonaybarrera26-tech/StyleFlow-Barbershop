@@ -26,6 +26,8 @@ jobs:
       - run: npm ci
       # tsc revisa los tipos y Vite construye la app
       - run: npm run build
+      # Tipos y empaque del conector de IA (supabase/functions/mcp-negocio)
+      - run: npm run mcp
       # Pruebas de tests/ y la del Worker de vistas previas (worker/probar.mjs)
       - run: npm test
 

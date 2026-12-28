@@ -91,7 +91,21 @@ test('R2.7 — al terminar cierra solo su sesión, y antes de regresar a Claude'
   const pedidos: any[] = [];
   await endAISession('tok', contesta(204, null, pedidos));
   assert.match(pedidos[0].url, /\/auth\/v1\/logout\?scope=local$/);
-  assert.ok(pantalla.indexOf('await closeSession();\n    if (result.kind') < pantalla.indexOf('window.location.replace(result.url)'));
+  const fin = pantalla.slice(pantalla.indexOf('const finish = async'), pantalla.indexOf('const enter = async'));
+  const cierra = fin.indexOf('await closeSession();');
+  const regresa = fin.indexOf('window.location.replace(result.url)');
+  assert.ok(cierra > 0 && regresa > cierra, 'debe cerrar su sesión y luego regresar');
+});
+
+test('Ninguna llamada se queda esperando para siempre', async () => {
+  const pedidos: any[] = [];
+  const red = contesta(200, { access_token: 't', redirect_url: VUELTA }, pedidos);
+  await signInForAI('a@b.mx', 'x', red);
+  await loadAuthorization('abc12345', 't', red, CLIENTE);
+  await decideAuthorization('abc12345', 't', 'approve', red);
+  await endAISession('t', red);
+  assert.equal(pedidos.length, 4);
+  for (const p of pedidos) assert.ok(p.signal instanceof AbortSignal, p.url);
 });
 
 test('R5.7 — la contraseña y el token van en el cuerpo o en el encabezado, nunca en la dirección', async () => {

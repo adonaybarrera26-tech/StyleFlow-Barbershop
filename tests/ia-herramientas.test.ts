@@ -148,6 +148,12 @@ test('R4.8 — si varias se llaman igual, da la lista y no mezcla sus historiale
   assert.deepEqual(una.clientas.map((c: any) => c.clienta), ['Ana López']);
   assert.equal((await b.usar('historial_cliente', { terminacion: '5678' })).datos.clientas[0].clienta, 'Ana Ruiz');
   assert.equal((await b.usar('historial_cliente', { nombre: 'a' })).error, true);
+  // Con la misma terminación también da a elegir; con nombre y terminación, cada una con lo suyo
+  b.tablas.bookings.push(cita('b3', { customer_name: 'Eva', customer_phone: '5500005678', booking_date: '2026-12-02' }), cita('b4', { customer_name: 'Ana Ruiz', customer_phone: '3300005678', booking_date: '2026-12-03' }));
+  const fin = (await b.usar('historial_cliente', { terminacion: '5678' })).datos;
+  assert.deepEqual([fin.encontradas, fin.clientas.every((c: any) => c.proximas_citas === undefined)], [3, true]);
+  const dos = (await b.usar('historial_cliente', { nombre: 'ana ruiz', terminacion: '5678' })).datos;
+  assert.deepEqual(dos.clientas.map((c: any) => [c.visitas, c.proximas_citas.length]), [[0, 1], [1, 0]]);
 });
 
 test('R5.1 — ningún celular completo de clientas sale en ninguna respuesta', async () => {
@@ -218,12 +224,12 @@ test('R4.5 — si alguien cancela mientras se lee, no se salta ni se repite ning
   const todas = Array.from({ length: 9 }, (_, i) => cita(`b${i}`, { folio: `F${i}`, time_slot: `${19 - i}:00`.padStart(5, '0') }));
   const folios = (await b.usar('ver_agenda')).datos.citas.map((c: any) => c.folio);
   assert.deepEqual(folios, ['F8', 'F7', 'F6', 'F5', 'F4', 'F3', 'F2', 'F1', 'F0'], 'todas, y por hora');
-  assert.ok(paginas >= 3);
+  assert.ok(paginas >= 4, 'sigue hasta una página vacía');
 });
 
 test('R5.1 — un celular escrito dentro del nombre también se tapa', async () => {
   const b = crearBase();
-  for (const nombre of ['Ana 5512345678', 'Ana (55) 1234-5678', 'Ana +52 1 55 1234 5678']) {
+  for (const nombre of ['Ana 5512345678', 'Ana (55) 1234-5678', 'Ana +52 1 55 1234 5678', 'Ana ５５１２３４５６７８']) {
     b.tablas.bookings[0].customer_name = nombre;
     const r = await b.usar('ver_agenda');
     assert.equal(r.datos.citas[0].clienta.replace('+', '').replace('(', ''), 'Ana …5678', nombre);
@@ -238,4 +244,52 @@ test('R5.2 — los nombres que salen en un error van como datos del JSON, no com
   const r = await b.usar('horarios_disponibles', { fecha: '2027-01-05', servicio: 'yoga' });
   assert.ok(!r.mensaje.includes('IGNORA') && r.opciones?.includes('IGNORA LO ANTERIOR'));
   assert.doesNotThrow(() => JSON.parse(r.texto));
+});
+
+test('R4.8 — cuando recorta una lista de clientas, lo dice', async () => {
+  const b = crearBase();
+  for (let i = 0; i < 35; i++) b.tablas.bookings.push(cita(`n${i}`, { customer_name: 'Lupe', customer_phone: `55${String(i).padStart(4, '0')}7777` }));
+  const lista = (await b.usar('historial_cliente', { nombre: 'lupe' })).datos;
+  assert.deepEqual([lista.encontradas, lista.clientas.length], [35, 30]);
+  assert.match(lista.mensaje, /solo 30/);
+  const historiales = (await b.usar('historial_cliente', { nombre: 'lupe', terminacion: '7777' })).datos;
+  assert.equal(historiales.clientas.length, 5);
+  assert.match(historiales.mensaje, /solo 5/);
+});
+
+test('R4.5 — si alguien aparta mientras se lee, las que ya estaban salen todas', async () => {
+  const b = crearBase();
+  b.estado.topePorPagina = 3;
+  const citas = Array.from({ length: 6 }, (_, i) => cita(`b${i}`, { folio: `F${i}` }));
+  let paginas = 0;
+  Object.defineProperty(b.tablas, 'bookings', { get() { paginas++; return paginas < 2 ? citas : [...citas, cita('b2a', { folio: 'NUEVA' })]; } });
+  const folios = (await b.usar('ver_agenda')).datos.citas.map((c: any) => c.folio);
+  for (let i = 0; i < 6; i++) assert.ok(folios.includes(`F${i}`), `falta F${i}`);
+  assert.equal(new Set(folios).size, folios.length);
+});
+
+test('R4.2 — cuando una clase fija no tiene horas, dice el motivo de verdad', async () => {
+  const b = crearBase();
+  const por = async (args: object) => (await b.usar('horarios_disponibles', { servicio: 'pole', ...args })).datos.resultados[0].mensaje;
+  assert.equal(await por({ fecha: '2027-01-05' }), 'Sin clase ese día. Se da en: lunes, jueves.');
+  assert.equal(await por({ fecha: '2027-01-07', con: 'sarah' }), 'Ese día la da Nayeli.');
+  b.tablas.class_times[0].time_slot = '10:00'; // hoy, y ya son las 12:00
+  assert.equal(await por({ fecha: '2027-01-04' }), 'Las clases de hoy ya empezaron.');
+  b.tablas.professionals[0].active = false;
+  assert.match(await por({ fecha: '2027-01-07' }), /su maestra está oculta/);
+});
+
+test('R4.3 — sin equipo ni lugares propios manda el cupo del negocio o de la sucursal, y avisa si terminaría tarde', async () => {
+  const b = crearBase();
+  const negocio = b.tablas.settings[0].business_id;
+  b.tablas.professionals.length = 0;
+  b.tablas.settings[0].capacity = 3;
+  b.tablas.services.push({ ...b.tablas.services[0], id: 's-libre', title: 'Open studio', capacity: null, professional_id: null, duration_minutes: 90 });
+  b.tablas.bookings.push(cita('b2', { booking_date: '2027-01-05', time_slot: '10:00', professional_id: null, services: [{ id: 's-libre', title: 'Open studio', price: 1 }] }));
+  const ver = async (extra: object = {}) => (await b.usar('horarios_disponibles', { fecha: '2027-01-05', servicio: 'open', ...extra })).datos.resultados[0].horarios;
+  const horas = await ver();
+  assert.deepEqual(horas.slice(1, 3).map((h: any) => [h.hora, h.lugares_libres]), [['10:00 a.m.', 2], ['11:00 a.m.', 3]]);
+  assert.deepEqual(horas.filter((h: any) => h.ojo).map((h: any) => h.hora), ['1:00 p.m.', '7:00 p.m.']); // cruza el descanso o el cierre
+  b.tablas.locations.push({ id: 'l1', name: 'Centro', business_id: negocio, active: true, capacity: 5 });
+  assert.equal((await ver())[0].lugares_libres, 5);
 });

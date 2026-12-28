@@ -105,10 +105,13 @@ begin
   insert into auth.sessions (id, user_id, oauth_client_id) values
     (gen_random_uuid(), v_user, v_cliente), (gen_random_uuid(), v_user, null), (gen_random_uuid(), v_otra, v_cliente);
   insert into auth.oauth_consents (id, user_id, client_id, scopes) values (gen_random_uuid(), v_user, v_cliente, 'email'), (gen_random_uuid(), v_otra, v_cliente, 'email');
+  insert into auth.oauth_authorizations (id, authorization_id, client_id, user_id, redirect_uri, scope, expires_at, created_at)
+    values (gen_random_uuid(), 'prueba39', v_cliente, v_user, 'https://prueba.test/x', 'email', now() + interval '10 minutes', now());
   perform pg_temp.anota('R6.4 dice que terminó', public.ai_disable('demo-prueba-39-a') = 'Conexión apagada y sesiones de IA cerradas.');
   perform pg_temp.anota('R6.4 apagada', public.ai_check_access('demo-prueba-39-a', 'duena39@prueba.test') -> 'connected' = 'false');
   perform pg_temp.anota('R6.4 cierra la de IA y deja la del panel',
     (select count(*) = 1 and bool_and(oauth_client_id is null) from auth.sessions where user_id = v_user));
+  perform pg_temp.anota('R6.4 sin autorizaciones a medias', not exists (select 1 from auth.oauth_authorizations where user_id = v_user));
   perform pg_temp.anota('R6.4 hay que autorizar otra vez', (select bool_and(revoked_at is not null) from auth.oauth_consents where user_id = v_user));
   perform pg_temp.anota('R6.4 no toca a otras personas',
     (select count(*) = 1 from auth.sessions where user_id = v_otra) and (select bool_and(revoked_at is null) from auth.oauth_consents where user_id = v_otra));
