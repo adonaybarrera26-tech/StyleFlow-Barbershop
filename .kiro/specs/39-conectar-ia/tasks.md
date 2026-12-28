@@ -18,7 +18,7 @@ Cada tarea empieza con su prueba que falla, sigue con el código mínimo y termi
   - Código: migración `ia_puerta`. En vivo, con Adonay presente: aplicar, y en el mismo minuto revisar portada, horarios, reserva de prueba y panel de `demo-pole`. Si algo falla, regreso.
   - _Requisitos: R1.1–R1.3_
 
-- [ ] 2. Encender OAuth en Supabase (Adonay, con guía; solo con la tarea 1 en vivo y su prueba SQL en verde): registro automático apagado y cliente "Claude" creado. Su ID se usa en el PR 3.
+- [x] 2. Encender OAuth en Supabase (Adonay, con guía; solo con la tarea 1 en vivo y su prueba SQL en verde): registro automático apagado y cliente "Claude" creado. Su ID se usa en el PR 3.
   - Mientras no se una el PR 3, autorizar no lleva a ninguna pantalla útil y no hay conexiones encendidas.
   - _Requisitos: R1.4, R5.6_
 
