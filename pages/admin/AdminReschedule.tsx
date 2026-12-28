@@ -61,6 +61,10 @@ const AdminReschedule: React.FC<Props> = ({
   // Los servicios de la cita con los lugares que tiene hoy cada uno (la cita guarda una copia sin ellos)
   const bookingServices = booking.selectedServices.map(s => ({ id: s.id, capacity: services.find(x => x.id === s.id)?.capacity ?? null }));
   const location = locations.find(l => l.id === booking.locationId) ?? null;
+  // Sucursal de la cita como la resuelve la base: una cita vieja sin sucursal, en un negocio con una sola sucursal
+  // activa, es de esa (create_booking hace lo mismo). Sirve para saber si otra cita es la misma clase (R1.5)
+  const activeIds = activeLocationIds(locations);
+  const bookingLocationId = booking.locationId ?? (activeIds.length === 1 ? activeIds[0] : null);
   // Quién puede atender en la sucursal de la cita (los que no tienen sucursal atienden en todas)
   const visiblePros = professionals.filter(p => p.active && (!p.locationId || p.locationId === booking.locationId));
   const hasPros = visiblePros.length > 0;
@@ -134,7 +138,7 @@ const AdminReschedule: React.FC<Props> = ({
       (selectedPro?.id ?? null) === (booking.professionalId ?? null);
 
     const free = generateTimeSlots(schedule).filter(t =>
-      freeSpotsForServices(toMinutes(t), needed, schedule, bookingServices, dayBookings, schedule.slotInterval, Boolean(selectedPro), booking.locationId ?? null) > 0 &&
+      freeSpotsForServices(toMinutes(t), needed, schedule, bookingServices, dayBookings, schedule.slotInterval, Boolean(selectedPro), bookingLocationId) > 0 &&
       !(dateKey === todayKey && toMinutes(t) <= nowMinutes) &&
       !sameAsNow(t) &&
       // Una cita libre no se cruza con una clase fija de su maestro (R5.7)

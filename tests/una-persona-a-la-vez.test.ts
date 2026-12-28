@@ -118,5 +118,7 @@ test('R1.5 — las páginas pasan la sucursal de la cita', () => {
   const pagina = leer('pages', 'user', 'BookingPage.tsx');
   assert.match(pagina, /sch\.slotInterval, Boolean\(pro\), selectedLocation\?\.id \?\? null\)/);
   const panel = leer('pages', 'admin', 'AdminReschedule.tsx');
-  assert.match(panel, /schedule\.slotInterval, Boolean\(selectedPro\), booking\.locationId \?\? null\)/);
+  assert.match(panel, /schedule\.slotInterval, Boolean\(selectedPro\), bookingLocationId\)/);
+  // Una cita vieja sin sucursal en un negocio con una sola sucursal activa es de esa, como en la base
+  assert.match(panel, /const bookingLocationId = booking\.locationId \?\? \(activeIds\.length === 1 \? activeIds\[0\] : null\);/);
 });

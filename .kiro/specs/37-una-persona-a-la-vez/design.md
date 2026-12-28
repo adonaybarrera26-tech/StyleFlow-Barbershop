@@ -16,9 +16,9 @@ Va al final de `schema.sql`, entre `-- 37-una-persona-a-la-vez: inicio` y `-- 37
 Lo nuevo, justo antes de "-- Cupo general" (ya se tomaron los candados `bookings:` y `pro:`, así que dos reservas del mismo profesional el mismo día van en fila, también entre sucursales):
 
 ```sql
-  -- 37: una persona del equipo atiende una sola actividad a la vez. En una cita libre con profesional, ninguna otra
-  -- cita suya (en cualquier sucursal) puede cruzarse con esta, salvo que sea la misma clase: los mismos servicios y
-  -- la misma hora de inicio (esa cuenta sus lugares abajo). Spec: .kiro/specs/37-una-persona-a-la-vez/
+  -- 37: una persona del equipo atiende una sola actividad a la vez. En una cita libre con profesional, ninguna
+  -- otra cita suya (en cualquier sucursal) puede cruzarse con esta, salvo que sea la misma clase: los mismos servicios
+  -- y la misma hora de inicio (esa cuenta sus lugares abajo). Spec: .kiro/specs/37-una-persona-a-la-vez/
   if not v_clase_fija and v_pro.id is not null and exists (
     select 1
     from public.bookings b
@@ -94,11 +94,11 @@ Aparte, en la migración misma (no en el archivo de pruebas): aplicarla dos vece
 
 ## Pantalla: `services/slots.ts`
 
-`freeSpotsForServices` recibe un parámetro nuevo al final, `onePerson = false`. Con `true` (hay profesional), la regla **solo puede cerrar la hora**, no cambia cuántos lugares quedan (R2.4):
+`freeSpotsForServices` recibe dos parámetros nuevos al final, `onePerson = false` y `locationId = null` (la sucursal de la cita). Con `onePerson` en `true` (hay profesional), la regla **solo puede cerrar la hora**, no cambia cuántos lugares quedan (R2.4):
 
 ```ts
 if (onePerson) {
-  const others = booked.filter(b => !isSameClass(b, start, services));
+  const others = booked.filter(b => !isSameClass(b, start, services, locationId));
   if (freeSpots(start, needed, 1, others, fallbackDuration) <= 0) return 0;
 }
 ```
@@ -106,7 +106,7 @@ if (onePerson) {
 `isSameClass(b, start, services, locationId)` = misma hora de inicio (`toMinutes(b.timeSlot) === start`), misma sucursal (`b.locationId ?? null`) y mismos ids (`serviceIds` o `selectedServices`, sin orden ni repetidos). Una cita sin ids cuenta como otra, igual que la base.
 
 - `pages/user/BookingPage.tsx`: `freeSpotsForServices(..., Boolean(pro), selectedLocation?.id ?? null)`. "Cualquiera disponible" ya calcula por profesional, así que la hora sale si otro la tiene libre (R2.1). En clase fija no se usa esta función (R2.5). La cita que se reagenda ya se quita de `dayBookings` (R2.3).
-- `pages/admin/AdminReschedule.tsx`: `freeSpotsForServices(..., Boolean(selectedPro), booking.locationId ?? null)` (R2.2). La cita que se mueve ya se excluye.
+- `pages/admin/AdminReschedule.tsx`: `freeSpotsForServices(..., Boolean(selectedPro), bookingLocationId)` (R2.2), donde `bookingLocationId` es la sucursal de la cita o, si es una cita vieja sin sucursal y el negocio tiene una sola sucursal activa, esa (igual que `create_booking`). La cita que se mueve ya se excluye.
 
 ## Qué puede salir mal y qué lo evita
 
