@@ -151,6 +151,16 @@ async function imagenDe(slug, origen, assets) {
   return tipo.startsWith('image/') ? propia : `${origen}/og/default.png`;
 }
 
+// Primer tramo de la dirección como lo lee la app: sin barras de más y decodificado ("/conectar%2Dia" es "/conectar-ia")
+const primerTramo = ruta => {
+  const tramo = ruta.split('/').find(Boolean) || '';
+  try {
+    return decodeURIComponent(tramo).toLowerCase();
+  } catch {
+    return tramo.toLowerCase();
+  }
+};
+
 const protegerPantallaIA = respuesta => {
   const encabezados = new Headers(respuesta.headers);
   const csp = encabezados.get('content-security-policy') || '';
@@ -170,7 +180,7 @@ async function atender(request, env) {
 
   // Autorizar a la IA de una dueña: ahí se escribe la contraseña. Nadie puede mostrarla dentro de otra página (ni
   // balamlogic.com), la dirección (trae el número de autorización) no se manda a otros sitios y no sale en Google.
-  if (slug === 'conectar-ia') return protegerPantallaIA(await env.ASSETS.fetch(request));
+  if (primerTramo(url.pathname) === 'conectar-ia') return protegerPantallaIA(await env.ASSETS.fetch(request));
 
   // Solo cambiamos páginas de un negocio: ni archivos (.js, .png...), ni la portada, ni rutas reservadas
   const esPaginaDeNegocio =

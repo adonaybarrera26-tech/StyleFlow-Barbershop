@@ -30,6 +30,8 @@ export const limpio = (v: unknown, largo = 80): string => {
   const letras = Array.from(t);
   return letras.length <= largo ? t : letras.slice(0, largo - 1).join('') + '…';
 };
+// Nombre de una clienta. Si alguien escribió ahí un celular, también se tapa (R5.1)
+const persona = (v: unknown): string => limpio(String(v ?? '').replace(/\d(?:[^\p{L}\d]*\d){7,}/gu, m => `…${m.replace(/\D/g, '').slice(-4)}`));
 const largo = (v: unknown): string | undefined => limpio(v, 300) || undefined;
 const norm = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const ultimos4 = (celular: string): string => `termina en ${celular.replace(/\D/g, '').slice(-4)}`;
@@ -57,8 +59,7 @@ const buscar = <T>(lista: T[], nombre: (x: T) => string, pedido: unknown, que: s
   const exactos = lista.filter(x => norm(nombre(x)) === q);
   const hallados = exactos.length ? exactos : lista.filter(x => norm(nombre(x)).includes(q));
   if (hallados.length === 0) {
-    const hay = lista.map(x => limpio(nombre(x))).slice(0, 60).join(', ');
-    throw new ToolError(`No encontré "${limpio(pedido)}" en ${que}. ${hay ? `Hay: ${hay}.` : 'No hay nada registrado.'}`);
+    throw new ToolError(`No encontré ese nombre en ${que}.`, lista.map(x => limpio(nombre(x))).slice(0, 60));
   }
   return hallados;
 };
@@ -84,15 +85,17 @@ const aDayBooking = (c: Cita): DayBooking => ({
 
 interface ContextoCita {
   equipo: Map<string, string>;
-  sucursales: BusinessLocation[];
+  sucursales: BusinessLocation[]; // también las ocultas
   clases: ClassTime[];
   canceladas: ClassCancellation[];
 }
 
+const activas = (sucursales: BusinessLocation[]): BusinessLocation[] => sucursales.filter(l => l.active);
+
 const verCita = (c: Cita, x: ContextoCita) => ({
   fecha: fechaLarga(c.fecha),
   hora: esTime(c.hora),
-  clienta: limpio(c.cliente),
+  clienta: persona(c.cliente),
   celular: ultimos4(c.celular),
   servicios: c.servicios.map(s => limpio(s.title)),
   total_mxn: c.total,
@@ -142,8 +145,9 @@ interface Dia {
 
 const horasDeClase = (s: Service, dia: Dia, pro?: Professional) => {
   const donde = classLocationOf(s, dia.sucursales.map(l => l.id));
-  const activos = dia.equipo.filter(p => p.active).map(p => p.id);
   const lugar = donde.ok ? donde.locationId : null;
+  // Como en la página: solo quien atiende en la sucursal de la clase
+  const activos = prosAt(dia.equipo, lugar).map(p => p.id);
   const horas = classSlotsFor(
     s.id, dia.fecha, dia.clases, dia.canceladas, activos, dia.ahora.todayKey, dia.ahora.nowMinutes, donde, lugar
   );
@@ -196,7 +200,7 @@ const cargarDia = async (db: Lector, fecha: string): Promise<Dia> => {
   const [servicios, equipo, sucursales, clases, canceladas, citas, ajustes] = await Promise.all([
     db.servicios(), db.equipo(), db.sucursales(), db.clasesFijas(), db.canceladas(fecha), db.citas({ desde: fecha, hasta: fecha }), db.ajustes()
   ]);
-  return { fecha, ahora: mexicoNow(db.ahora()), servicios, equipo, sucursales, clases, canceladas, citas: citas.map(aDayBooking), ajustes };
+  return { fecha, ahora: mexicoNow(db.ahora()), servicios, equipo, sucursales: activas(sucursales), clases, canceladas, citas: citas.map(aDayBooking), ajustes };
 };
 
 // ---------- herramientas ----------
@@ -213,7 +217,8 @@ export const HERRAMIENTAS: Herramienta[] = [
     description: 'Nombre, dirección, horario general, sucursales y la fecha y hora de hoy en Ciudad de México. Úsala primero para saber qué día es hoy.',
     inputSchema: esquema(),
     run: async db => {
-      const [n, st, sucursales] = await Promise.all([db.negocio(), db.ajustes(), db.sucursales()]);
+      const [n, st, todas] = await Promise.all([db.negocio(), db.ajustes(), db.sucursales()]);
+      const sucursales = activas(todas);
       const { todayKey, nowMinutes } = mexicoNow(db.ahora());
       const horario = (l: BusinessLocation | null) => {
         const h = effectiveSchedule(l, st);
@@ -404,7 +409,7 @@ export const HERRAMIENTAS: Herramienta[] = [
       const halladas = clientas(citas, hoy).filter(c => (!q || norm(c.name).includes(q)) && (!fin || c.key.endsWith(fin)));
       if (halladas.length === 0) return { encontradas: 0, mensaje: 'No hay clientas que coincidan.' };
       const breve = (c: CustomerSummary) => ({
-        clienta: limpio(c.name), celular: ultimos4(c.phone), visitas: c.pastCount,
+        clienta: persona(c.name), celular: ultimos4(c.phone), visitas: c.pastCount,
         ultima_visita: c.lastPastDay ? fechaLarga(c.lastPastDay) : undefined
       });
       if (halladas.length > 1 && !fin) {
@@ -444,7 +449,7 @@ export const HERRAMIENTAS: Herramienta[] = [
       return {
         criterio: `${dias} días o más sin venir y sin cita próxima`, total: sin.length, aviso,
         clientas: lista.map(c => ({
-          clienta: limpio(c.name), celular: ultimos4(c.phone), dias_sin_venir: c.daysSinceLast,
+          clienta: persona(c.name), celular: ultimos4(c.phone), dias_sin_venir: c.daysSinceLast,
           ultima_visita: c.lastPastDay ? fechaLarga(c.lastPastDay) : undefined, visitas: c.pastCount, gasto_estimado_mxn: c.totalSpent
         })),
         nota: 'El celular completo está en el panel, en Clientes.'
@@ -470,13 +475,13 @@ export const HERRAMIENTAS: Herramienta[] = [
       if (fecha < dia.ahora.todayKey) throw new ToolError('Esa fecha ya pasó.');
       const pedidos = buscar(dia.servicios, s => s.title, a.servicio, 'las clases y servicios');
       if (pedidos.length > 12) {
-        throw new ToolError(`Coinciden ${pedidos.length}. Di cuál: ${pedidos.map(s => limpio(s.title)).join(', ')}.`);
+        throw new ToolError(`Coinciden ${pedidos.length}. Pregunta cuál.`, pedidos.map(s => limpio(s.title)).slice(0, 60));
       }
       const personas = a.con ? buscar(dia.equipo.filter(p => p.active), p => p.name, a.con, 'el equipo') : [];
-      if (personas.length > 1) throw new ToolError(`Hay varias personas con ese nombre: ${personas.map(p => limpio(p.name)).join(', ')}.`);
+      if (personas.length > 1) throw new ToolError('Hay varias personas con ese nombre. Pregunta cuál.', personas.map(p => limpio(p.name)));
       const pro = personas[0];
       const lugares = a.sucursal ? buscar(dia.sucursales, l => l.name, a.sucursal, 'las sucursales') : [];
-      if (lugares.length > 1) throw new ToolError(`¿Cuál sucursal? ${lugares.map(l => limpio(l.name)).join(', ')}.`);
+      if (lugares.length > 1) throw new ToolError('Hay varias sucursales con ese nombre. Pregunta cuál.', lugares.map(l => limpio(l.name)));
 
       const resultados = pedidos.map(s => {
         const base = { servicio: limpio(s.title), duracion_min: s.durationMinutes };
@@ -485,6 +490,9 @@ export const HERRAMIENTAS: Herramienta[] = [
         if (s.locationId && !suya) return { ...base, mensaje: 'Su sucursal está oculta: no se puede apartar.' };
         if (lugares[0] && suya && suya.id !== lugares[0].id) return { ...base, mensaje: `Solo se da en ${limpio(suya.name)}.` };
         const sucursal = suya ?? lugares[0] ?? (dia.sucursales.length === 1 ? dia.sucursales[0] : null);
+        if (fija && !classLocationOf(s, dia.sucursales.map(l => l.id)).ok) {
+          return { ...base, mensaje: 'A esta clase le falta su sucursal, así que la página no la ofrece. Se elige en el panel, en Servicios.' };
+        }
         if (fija) {
           const r = horasDeClase(s, dia, pro);
           const dias = [...new Set(sortClassTimes(dia.clases).filter(c => c.serviceId === s.id).map(c => DIAS[c.weekday]))];
@@ -494,7 +502,7 @@ export const HERRAMIENTAS: Herramienta[] = [
           };
         }
         if (!sucursal && dia.sucursales.length > 1) {
-          throw new ToolError(`¿En qué sucursal? ${dia.sucursales.map(l => limpio(l.name)).join(', ')}.`);
+          throw new ToolError('Pregunta en qué sucursal.', dia.sucursales.map(l => limpio(l.name)));
         }
         return { ...base, sucursal: sucursal ? limpio(sucursal.name) : undefined, ...horasLibres(s, dia, pro, sucursal) };
       });

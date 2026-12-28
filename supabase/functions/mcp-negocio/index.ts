@@ -109,7 +109,7 @@ const usarHerramienta = async (
   } catch (e) {
     if (e instanceof ToolError) {
       await cerrar('ok');
-      return texto(id, e.message, true);
+      return texto(id, JSON.stringify({ mensaje: e.message, opciones: e.opciones }), true);
     }
     // Sin datos personales ni el pase: solo qué herramienta y qué falló
     console.error('mcp-negocio', herramienta.name, e instanceof Error ? e.message.slice(0, 120) : 'error');
@@ -135,7 +135,8 @@ export const crearAtender = (env: Entorno) => async (req: Request): Promise<Resp
     return json(200, {
       resource: enlace,
       authorization_servers: [`${env.url}/auth/v1`],
-      scopes_supported: ['openid', 'email'],
+      // Solo el correo. "openid" haría que Supabase firme otro token, y con algunas llaves eso falla
+      scopes_supported: ['email'],
       bearer_methods_supported: ['header'],
       resource_name: 'Balam Logic · Agenda del negocio'
     });
@@ -143,7 +144,7 @@ export const crearAtender = (env: Entorno) => async (req: Request): Promise<Resp
 
   if (!env.serviceKey || !env.clientId) return json(503, { error: 'not_configured' });
 
-  const reto = `Bearer resource_metadata="${enlace}/metadata", scope="openid email"`;
+  const reto = `Bearer resource_metadata="${enlace}/metadata", scope="email"`;
   const token = (req.headers.get('Authorization') ?? '').match(/^Bearer\s+(\S+)$/i)?.[1] ?? '';
   if (!token) return json(401, { error: 'unauthorized' }, { 'WWW-Authenticate': reto });
   const quien = await comprobarPase(env, token);

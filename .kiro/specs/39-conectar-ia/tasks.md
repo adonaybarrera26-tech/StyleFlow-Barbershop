@@ -28,11 +28,11 @@ Cada tarea empieza con su prueba que falla, sigue con el código mínimo y termi
 
 **PR 3: el conector**
 
-- [ ] 3. Tablas, funciones, límite, registro, encender y apagar. _R3.2, R5.3–R5.5, R6.1, R6.2, R6.4_
-- [ ] 4. Entrada del conector: metadata, 401, 403, 503, nivel y conexión. _R2.1, R3.1–R3.7, R5.7_
-- [ ] 5. Horarios del conector con `services/disponibilidad.ts`. _R4.2, R4.3_
-- [ ] 6. Las 10 herramientas. _R4.1, R4.4–R4.8, R5.1, R5.2_
-- [ ] 7. Pantalla `/conectar-ia`, Worker y slug reservado. _R2.2–R2.7_
+- [x] 3. Tablas, funciones, límite, registro, encender y apagar. _R3.2, R5.3–R5.5, R6.1, R6.2, R6.4_
+- [x] 4. Entrada del conector: metadata, 401, 403, 503, nivel y conexión. _R2.1, R3.1–R3.7, R5.7_
+- [x] 5. Horarios del conector con `services/disponibilidad.ts`. _R4.2, R4.3_
+- [x] 6. Las 10 herramientas. _R4.1, R4.4–R4.8, R5.1, R5.2_
+- [x] 7. Pantalla `/conectar-ia`, Worker y slug reservado. _R2.2–R2.7_
 - [ ] 8. Prueba en la vista previa, antes de unir, solo con `demo-pole` y con permiso escrito en el issue
   - Publicar la función (sin conexiones encendidas no da datos), encender `demo-pole`, poner clases fijas y citas de ejemplo sin Telegram y quitarlas al final.
   - Conectar desde Claude: Supabase abre `app.balamlogic.com/conectar-ia?...`; se cambia el dominio por el de la vista previa y se sigue ahí.

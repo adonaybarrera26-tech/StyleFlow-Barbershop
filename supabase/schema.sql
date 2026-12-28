@@ -5682,6 +5682,77 @@ grant execute on function public.ai_check_access(text, text) to service_role;
 grant execute on function public.ai_begin_call(uuid, uuid, text) to service_role;
 grant execute on function public.ai_end_call(bigint, text) to service_role;
 
+-- Encender por un año (supabase/activar-ia.sql). Regresa hasta cuándo queda encendida.
+create or replace function public.ai_enable(p_slug text)
+returns timestamptz
+language plpgsql
+set search_path = public
+as $$
+declare
+  v_until timestamptz;
+begin
+  insert into public.ai_connections (business_id, enabled, starts_at, expires_at)
+  select id, true, now(), now() + interval '1 year'
+  from public.businesses
+  where slug = p_slug and active and plan = 'completa' and category <> 'tours'
+  on conflict (business_id) do update set enabled = true, starts_at = excluded.starts_at, expires_at = excluded.expires_at
+  returning expires_at into v_until;
+  if v_until is null then
+    raise exception 'No se encendió: el negocio no existe, está inactivo, es de tours o es plan Básica';
+  end if;
+  return v_until;
+end;
+$$;
+
+-- Apagar (supabase/desactivar-ia.sql): primero la conexión, que surte efecto en la siguiente consulta. Luego cierra las
+-- sesiones de IA de sus personas (no las del panel). Esas tablas son internas de Supabase: si un día cambian, la conexión
+-- queda apagada de todos modos y el mensaje dice qué faltó.
+create or replace function public.ai_disable(p_slug text)
+returns text
+language plpgsql
+set search_path = public
+as $$
+declare
+  v_business uuid := (select id from public.businesses where slug = p_slug);
+  v_users uuid[];
+  v_pending text := '';
+begin
+  if v_business is null then
+    raise exception 'No existe ese negocio';
+  end if;
+  update public.ai_connections set enabled = false where business_id = v_business;
+
+  begin
+    select coalesce(array_agg(u.id), '{}') into v_users
+    from auth.users u join public.admins a on lower(a.email) = lower(u.email)
+    where a.business_id = v_business;
+  exception when others then
+    return 'Conexión apagada. FALTÓ cerrar las sesiones de IA: ' || sqlerrm;
+  end;
+  begin
+    delete from auth.sessions where user_id = any (v_users) and oauth_client_id is not null;
+  exception when others then
+    v_pending := v_pending || ' sesiones (' || sqlerrm || ')';
+  end;
+  begin
+    delete from auth.oauth_authorizations where user_id = any (v_users);
+  exception when others then
+    v_pending := v_pending || ' autorizaciones a medias (' || sqlerrm || ')';
+  end;
+  begin
+    update auth.oauth_consents set revoked_at = now() where user_id = any (v_users) and revoked_at is null;
+  exception when others then
+    v_pending := v_pending || ' permisos (' || sqlerrm || ')';
+  end;
+  return case when v_pending = '' then 'Conexión apagada y sesiones de IA cerradas.'
+    else 'Conexión apagada. FALTÓ cerrar:' || v_pending end;
+end;
+$$;
+
+-- Solo se corren a mano en el SQL Editor
+revoke all on function public.ai_enable(text) from public, anon, authenticated, service_role;
+revoke all on function public.ai_disable(text) from public, anon, authenticated, service_role;
+
 -- El registro se borra solo a los 90 días, aunque nadie use el conector (todos los días a las 3:17 a.m. de CDMX)
 do $ia_cron$
 begin

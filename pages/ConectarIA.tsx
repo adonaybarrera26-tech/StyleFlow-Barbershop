@@ -96,7 +96,7 @@ const ConectarIA: React.FC = () => {
 
         {view === 'login' && (
           <form onSubmit={enter} className="space-y-5 mt-2">
-            <p className="text-center text-slate-400">Entra con el correo y la contraseña de tu panel.</p>
+            <p className="text-center text-slate-400">Entra con el correo y la contraseña de tu panel. Hazlo solo si tú empezaste esto desde tu Claude.</p>
             <div>
               <label htmlFor="ia-correo" className="block text-sm font-medium text-slate-400 mb-2">Correo</label>
               <input

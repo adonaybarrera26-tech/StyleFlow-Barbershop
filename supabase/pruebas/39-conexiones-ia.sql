@@ -4,7 +4,7 @@
 -- Resultado esperado en ese error: "RESULTADO: N casos bien de N. Fallos: ninguno"
 do $prueba$
 declare
-  v_a uuid; v_b uuid; v_tour uuid; v_user uuid := gen_random_uuid();
+  v_a uuid; v_b uuid; v_tour uuid; v_user uuid := gen_random_uuid(); v_otra uuid := gen_random_uuid(); v_cliente uuid := gen_random_uuid(); v_si boolean;
   v_n integer := 0; v_bien integer := 0; v_fallos text := '';
   v_r jsonb; v_id bigint; v_t text; i integer;
 begin
@@ -83,6 +83,58 @@ begin
       and not has_function_privilege(v_t, 'public.ai_end_call(bigint, text)', 'execute'));
   end loop;
   perform pg_temp.anota('R5.5 RLS', (select bool_and(relrowsecurity) from pg_class where oid in ('public.ai_connections'::regclass, 'public.ai_access_log'::regclass)));
+
+  -- R6.1: encender con la función de verdad
+  delete from public.ai_connections where business_id = v_a;
+  perform pg_temp.anota('R6.1 vence en un año', public.ai_enable('demo-prueba-39-a') = now() + interval '1 year');
+  perform pg_temp.anota('R6.1 queda activa', public.ai_check_access('demo-prueba-39-a', 'duena39@prueba.test') -> 'connected' = 'true');
+  foreach v_t in array array['demo-prueba-39-t', 'demo-prueba-39-b', 'demo-prueba-39-zz'] loop
+    update public.businesses set plan = 'basica' where id = v_b;
+    begin
+      perform public.ai_enable(v_t);
+      perform pg_temp.anota('R6.1 no enciende ' || v_t, false);
+    exception when others then
+      perform pg_temp.anota('R6.1 no enciende ' || v_t, sqlerrm like 'No se encendió%');
+    end;
+  end loop;
+
+  -- R6.4: apagar cierra solo las sesiones de IA de su gente
+  insert into auth.users (id, email) values (v_user, 'duena39@prueba.test'), (v_otra, 'otra39@prueba.test');
+  insert into auth.oauth_clients (id, client_name, registration_type, redirect_uris, grant_types, client_type, token_endpoint_auth_method)
+    values (v_cliente, 'prueba39', 'manual', 'https://prueba.test/x', 'authorization_code', 'public', 'none');
+  insert into auth.sessions (id, user_id, oauth_client_id) values
+    (gen_random_uuid(), v_user, v_cliente), (gen_random_uuid(), v_user, null), (gen_random_uuid(), v_otra, v_cliente);
+  insert into auth.oauth_consents (id, user_id, client_id, scopes) values (gen_random_uuid(), v_user, v_cliente, 'email'), (gen_random_uuid(), v_otra, v_cliente, 'email');
+  perform pg_temp.anota('R6.4 dice que terminó', public.ai_disable('demo-prueba-39-a') = 'Conexión apagada y sesiones de IA cerradas.');
+  perform pg_temp.anota('R6.4 apagada', public.ai_check_access('demo-prueba-39-a', 'duena39@prueba.test') -> 'connected' = 'false');
+  perform pg_temp.anota('R6.4 cierra la de IA y deja la del panel',
+    (select count(*) = 1 and bool_and(oauth_client_id is null) from auth.sessions where user_id = v_user));
+  perform pg_temp.anota('R6.4 hay que autorizar otra vez', (select bool_and(revoked_at is not null) from auth.oauth_consents where user_id = v_user));
+  perform pg_temp.anota('R6.4 no toca a otras personas',
+    (select count(*) = 1 from auth.sessions where user_id = v_otra) and (select bool_and(revoked_at is null) from auth.oauth_consents where user_id = v_otra));
+  -- Aunque las tablas internas de Supabase cambien, la conexión queda apagada y lo dice
+  perform public.ai_enable('demo-prueba-39-a');
+  begin
+    set local role ia_prueba_39;
+    v_t := public.ai_disable('demo-prueba-39-a');
+    reset role;
+  exception when undefined_object or insufficient_privilege or invalid_parameter_value then
+    reset role; v_t := null; -- sin ese rol (en Supabase) este caso se omite; se corre en un Postgres local
+  end;
+  if v_t is not null then
+    perform pg_temp.anota('R6.4 apaga aunque falle lo demás',
+      v_t like 'Conexión apagada. FALTÓ%' and public.ai_check_access('demo-prueba-39-a', 'duena39@prueba.test') -> 'connected' = 'false');
+  end if;
+  foreach v_t in array array['anon', 'authenticated', 'service_role'] loop
+    perform pg_temp.anota('R6.4 solo a mano ' || v_t,
+      not has_function_privilege(v_t, 'public.ai_enable(text)', 'execute') and not has_function_privilege(v_t, 'public.ai_disable(text)', 'execute'));
+  end loop;
+
+  -- R5.3: el borrado diario quedó programado (solo donde existe pg_cron)
+  if to_regclass('cron.job') is not null then
+    execute $c$select exists (select 1 from cron.job where jobname = 'ai-access-log-90-dias' and active)$c$ into v_si;
+    perform pg_temp.anota('R5.3 borrado diario', v_si);
+  end if;
 
   -- Slug reservado
   begin

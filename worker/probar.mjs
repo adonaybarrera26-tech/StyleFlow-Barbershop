@@ -182,6 +182,10 @@ await prueba('#39 R2.3 — /conectar-ia no se puede meter en otra página, no ma
   assert.equal(respuesta.headers.get('x-frame-options'), 'DENY');
   assert.match(respuesta.headers.get('x-robots-tag'), /noindex/);
   assert.equal(respuesta.headers.get('x-content-type-options'), 'nosniff', 'conserva los demás');
+  for (const ruta of ['/conectar%2Dia', '/Conectar-IA', '//conectar-ia/', '/c%6Fnectar-ia']) {
+    assert.match((await pedir(ruta)).respuesta.headers.get('content-security-policy'), /frame-ancestors 'none'/, ruta);
+  }
+  assert.equal((await pedir('/%E0%A4%A')).respuesta.status, 200, 'una dirección mal escrita no truena');
   assert.match((await pedir('/demo-spa')).respuesta.headers.get('content-security-policy'), /balamlogic\.com/, 'las demás páginas quedan igual');
 });
 

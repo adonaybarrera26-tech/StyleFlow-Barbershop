@@ -23,7 +23,7 @@ test('R2.1 — los metadatos llevan el enlace exacto y solo a Supabase, y no dic
   const m = await pedir('estudio');
   assert.equal(m.resource, ENLACE);
   assert.deepEqual(m.authorization_servers, [`${URL_BASE}/auth/v1`]);
-  assert.deepEqual(m.scopes_supported, ['openid', 'email']);
+  assert.deepEqual(m.scopes_supported, ['email']);
   const fantasma = await pedir('no-existe');
   assert.deepEqual({ ...fantasma, resource: '' }, { ...m, resource: '' });
   assert.equal(b.llamadas.length, 0);

@@ -69,6 +69,8 @@ export const crearBase = () => {
   };
 
   const responder = async (entrada: any, init: any = {}): Promise<Response> => {
+    // R3.7: toda llamada externa lleva su tiempo máximo
+    if (!(init.signal instanceof AbortSignal)) throw new Error(`sin tiempo máximo: ${entrada}`);
     const url = new URL(String(entrada));
     const h = new Headers(init.headers);
     const body = init.body ? JSON.parse(init.body) : null;
@@ -110,14 +112,14 @@ export const crearBase = () => {
       if (op === 'eq') filas = filas.filter(f => String(f[k]) === valor);
       else if (op === 'gte') filas = filas.filter(f => String(f[k]) >= valor);
       else if (op === 'lte') filas = filas.filter(f => String(f[k]) <= valor);
+      else if (op === 'gt') filas = filas.filter(f => String(f[k]) > valor);
       else if (op === 'is') filas = filas.filter(f => String(f[k]) === valor);
       else throw new Error(`filtro no previsto ${k}=${v}`);
     }
-    if (tabla === 'bookings') filas.sort((a, b) => `${a.booking_date}${a.time_slot}${a.id}`.localeCompare(`${b.booking_date}${b.time_slot}${b.id}`));
-    const desde = Number(url.searchParams.get('offset') ?? 0);
+    if (url.searchParams.get('order') === 'id.asc') filas.sort((a, b) => (a.id < b.id ? -1 : 1));
     const cuantas = Math.min(Number(url.searchParams.get('limit') ?? 1000), estado.topePorPagina);
     const cuenta = h.get('Prefer') === 'count=exact' ? String(filas.length) : '*';
-    return json(200, filas.slice(desde, desde + cuantas), { 'content-range': `0-0/${cuenta}` });
+    return json(200, filas.slice(0, cuantas), { 'content-range': `0-0/${cuenta}` });
   };
 
   const atender = crearAtender({ url: URL_BASE, serviceKey: 'servicio-de-prueba', clientId: CLIENTE, fetch: responder as typeof fetch, ahora: () => AHORA });
@@ -131,7 +133,9 @@ export const crearBase = () => {
     const res = await pedir({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }, opciones);
     const { result } = (await res.json()) as any;
     const texto = result.content[0].text as string;
-    return { error: result.isError === true, texto, datos: result.isError ? null : JSON.parse(texto) };
+    // Los errores que la persona debe leer salen como { mensaje, opciones }; los demás, como texto
+    const cuerpo = texto.startsWith('{') ? JSON.parse(texto) : { mensaje: texto };
+    return { error: result.isError === true, texto, mensaje: cuerpo.mensaje as string, opciones: cuerpo.opciones as string[] | undefined, datos: result.isError ? null : cuerpo };
   };
   return { ...estado, estado, atender, pedir, usar };
 };

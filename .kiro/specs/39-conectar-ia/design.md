@@ -17,7 +17,7 @@ mcp-negocio: ¿pase válido y de Claude? → ¿Dueño o Gerencia aquí? → ¿co
 
 1. **Cliente registrado a mano, no automático (R5.6).** Con el registro automático, cualquiera podría registrar una "IA" y pedirle permiso a nuestros clientes. El costo: al conectar, se pega también un **ID de cliente** en Claude ("Your own OAuth client"), sin secreto. No es una contraseña. Hay que agregar ese paso a la guía PDF de Violeta. Si algún día hay muchos clientes se revisa CIMD o registro automático.
 2. **Puerta única antes de cada petición (R1.1).** `pgrst.db_pre_request` corre en todas las tablas y funciones de `/rest/v1/`, también en las que se hagan después. La alternativa (cambiar las 8 funciones que leen el correo) se rompe el día que alguien agrega una y lo olvida.
-3. **Supabase comprueba el pase (R3.1).** `GET /auth/v1/oauth/userinfo` con el pase, en cada petición (Supabase avisa en su código que `/user` dejará de aceptar pases de IA). Para que traiga el correo, el conector pide los permisos `openid email` en su metadata. Así una sesión revocada deja de servir y no dependemos del tipo de llave con que se firma. Solo después de esa respuesta se lee `client_id` del contenido del pase.
+3. **Supabase comprueba el pase (R3.1).** `GET /auth/v1/oauth/userinfo` con el pase, en cada petición (Supabase avisa en su código que `/user` dejará de aceptar pases de IA). Para que traiga el correo, el conector pide solo el permiso `email`. No se pide `openid`: obliga a Supabase a firmar otro token y con llaves HS256 eso falla. Así una sesión revocada deja de servir y no dependemos del tipo de llave con que se firma. Solo después de esa respuesta se lee `client_id` del contenido del pase.
 4. **Enlace directo de Supabase**, no uno de balamlogic.com: es una pieza menos que pueda fallar.
 
 5. **Contraseña siempre (R2.2, R2.7).** `pages/ConectarIA.tsx` pide su propia sesión con correo y contraseña y la guarda solo en memoria. No usa ni toca `styleflow_auth` del panel.
@@ -53,8 +53,8 @@ Migración B, `ia_conexiones`:
 - `ai_check_access(p_business_slug text, p_email text) returns jsonb`, mismas reglas: compara con `lower()` y regresa `business_id`, nivel, plan, si está activo, categoría y si la conexión está vigente. Hace falta porque `my_admin_role` lee la sesión, y el conector usa la llave de servicio. El correo va en el cuerpo, nunca en la dirección.
 - Las tres con `revoke all ... from public, anon, authenticated` y `grant execute ... to service_role`.
 - Borrado a 90 días: tarea diaria con `pg_cron`. La extensión no está encendida hoy en el proyecto (comprobado el 28 dic); la migración B la enciende.
-- Encender: `supabase/activar-ia.sql`, un `insert ... on conflict` con `where slug = '<slug>'`, inicio ahora y vencimiento `now() + interval '1 year'` (R6.1). Se niega con negocios de tours, inactivos o plan Básica.
-- Apagar: `supabase/desactivar-ia.sql`, mismo filtro por slug: `enabled = false`, pone `revoked_at` en su fila de `auth.oauth_consents` (si no, Supabase aprueba solo la siguiente vez) y borra de `auth.sessions` solo las filas con `oauth_client_id` de las personas de ese negocio (R6.4). Si una de ellas también atiende otro negocio, tendrá que autorizar de nuevo ahí.
+- Encender: `supabase/activar-ia.sql` llama a `ai_enable(slug)`: un año desde hoy; se niega con tours, inactivos o plan Básica (R6.1).
+- Apagar: `supabase/desactivar-ia.sql` llama a `ai_disable(slug)`: primero apaga la conexión y después, cada paso por separado, borra las sesiones con `oauth_client_id` y las autorizaciones a medias de las personas de ese negocio, y revoca su permiso (si no, Supabase aprueba solo la siguiente vez). Si algo de eso falla, la conexión queda apagada y el resultado dice qué faltó (R6.4). Las dos funciones solo se corren a mano.
 - `conectar-ia` se agrega a los slugs reservados del `check` de `businesses.slug`.
 
 ### Función `supabase/functions/mcp-negocio/`
@@ -92,7 +92,7 @@ Migración B, `ia_conexiones`:
 | R2.2–R2.7 | `tests/ia-pantalla.test.ts` (lógica y textos) y prueba a mano en la vista previa |
 | R4.1–R4.8 | `tests/ia-herramientas.test.ts` y `tests/ia-horarios.test.ts` |
 | R5.1–R5.4, R5.7 | `tests/ia-conector.test.ts`; límite y registro también en SQL |
-| R5.5, R6.1, R6.2, R6.4 | `supabase/pruebas/39-conectar-ia.sql` y asesores de seguridad de Supabase |
+| R3.2, R3.3, R3.5, R5.3–R5.5, R6.1, R6.2, R6.4 | `supabase/pruebas/39-conexiones-ia.sql` y asesores de seguridad de Supabase |
 | R5.6 | Consulta de solo lectura a `auth.oauth_clients` y petición de registro que debe fallar |
 | R5.8, R5.9 | Condiciones de la tarea 10, anotadas en el issue |
 | R6.3 | `git diff` sin cambios en `supabase/functions/mcp-demo` |

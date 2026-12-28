@@ -11,7 +11,12 @@ export interface Entorno {
 }
 
 // Error que la persona sí debe leer (los demás se cambian por un texto general)
-export class ToolError extends Error {}
+// Sale como JSON: las opciones son nombres escritos por personas y van como datos, no como texto suelto (R5.2).
+export class ToolError extends Error {
+  constructor(message: string, readonly opciones?: string[]) {
+    super(message);
+  }
+}
 
 const TIEMPO_MAXIMO_MS = 8000;
 const PAGINA = 1000;
@@ -116,11 +121,11 @@ export const crearLector = (env: Entorno, businessId: string) => {
       };
     },
 
-    // Solo las activas, en su orden
+    // Todas, en su orden: las ocultas solo sirven para poner nombre a sus citas
     sucursales: async (): Promise<BusinessLocation[]> =>
-      (await todas(`locations?${mio}&active=is.true&select=*&order=sort_order.asc,created_at.asc`)).map(r => ({
+      (await todas(`locations?${mio}&select=*&order=sort_order.asc,created_at.asc`)).map(r => ({
         id: r.id, name: r.name, address: r.address || '', mapsUrl: '', capacity: r.capacity ?? null, ...horario(r),
-        slotInterval: r.slot_interval ?? null, sortOrder: r.sort_order ?? 0, active: true
+        slotInterval: r.slot_interval ?? null, sortOrder: r.sort_order ?? 0, active: r.active !== false
       })),
 
     servicios: async (): Promise<Service[]> =>
@@ -148,13 +153,14 @@ export const crearLector = (env: Entorno, businessId: string) => {
         r => ({ id: r.id, classTimeId: r.class_time_id, classDate: r.class_date })
       ),
 
-    // Todas las citas del rango, de página en página y con un orden único. Nunca regresa una lista incompleta.
+    // Todas las citas del rango. Avanza por id (no por posición): si alguien aparta o cancela mientras se lee, no se salta
+    // ni se repite ninguna. Al final se ordenan por fecha y hora.
     citas: async (rango: { desde?: string; hasta?: string } = {}): Promise<Cita[]> => {
       const filtro =
         (rango.desde ? `&booking_date=gte.${rango.desde}` : '') + (rango.hasta ? `&booking_date=lte.${rango.hasta}` : '');
       const ruta =
         `bookings?${mio}${filtro}&select=id,booking_date,time_slot,customer_name,customer_phone,services,total_price,` +
-        `total_duration,status,folio,professional_id,location_id,created_at&order=booking_date.asc,time_slot.asc,id.asc&limit=${PAGINA}`;
+        `total_duration,status,folio,professional_id,location_id,created_at&order=id.asc&limit=${PAGINA}`;
       const primera = await leer(ruta, true);
       if (!Number.isInteger(primera.total)) throw new Error('la base no dijo cuántas citas hay');
       if (primera.total > MAX_CITAS) {
@@ -164,11 +170,12 @@ export const crearLector = (env: Entorno, businessId: string) => {
       }
       const filas = primera.filas;
       while (filas.length < primera.total) {
-        const { filas: mas } = await leer(`${ruta}&offset=${filas.length}`);
-        if (mas.length === 0) break; // alguien borró citas mientras se leía
+        const { filas: mas } = await leer(`${ruta}&id=gt.${filas[filas.length - 1].id}`);
+        if (mas.length === 0) break; // se cancelaron mientras se leía
         filas.push(...mas);
       }
-      return filas.map(aCita);
+      const orden = (c: Cita) => `${c.fecha} ${c.hora} ${c.id}`;
+      return filas.map(aCita).sort((a, b) => (orden(a) < orden(b) ? -1 : 1));
     }
   };
 };
