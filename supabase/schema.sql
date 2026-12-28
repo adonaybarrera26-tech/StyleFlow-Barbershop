@@ -5559,3 +5559,34 @@ end;
 $p37b$;
 
 -- 37-una-persona-a-la-vez: fin
+
+-- 39-conectar-ia, puerta: inicio
+-- Un "pase de IA" es el token que Supabase le da a Claude cuando una persona lo autoriza (OAuth). Trae el correo de esa
+-- persona y el rol authenticated, así que las reglas de abajo lo confundirían con su sesión del panel y dejarían cambiar
+-- precios, citas o accesos. Se reconoce porque trae client_id; una sesión normal no.
+-- Esta función corre antes de CADA petición a /rest/v1/ (tablas y funciones, también las que se agreguen después) y
+-- rechaza esos pases con 403. El conector de IA lee por su lado, con la llave de servicio y sus propias revisiones.
+--
+-- Si algún día hay que quitarla de emergencia (antes, apagar OAuth Server en Supabase):
+--   alter role authenticator reset pgrst.db_pre_request;
+--   notify pgrst, 'reload config';
+-- No borrar la función sin hacer eso primero: la API entera dejaría de contestar.
+create or replace function public.bloquear_pases_de_ia()
+returns void
+language plpgsql
+stable
+set search_path = ''
+as $$
+begin
+  if coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb ->> 'client_id' is not null then
+    raise sqlstate 'PT403' using message = 'ai_token_not_allowed';
+  end if;
+end;
+$$;
+
+revoke all on function public.bloquear_pases_de_ia() from public;
+grant execute on function public.bloquear_pases_de_ia() to anon, authenticated, service_role;
+
+alter role authenticator set pgrst.db_pre_request = 'public.bloquear_pases_de_ia';
+notify pgrst, 'reload config';
+-- 39-conectar-ia, puerta: fin
