@@ -5590,3 +5590,115 @@ grant execute on function public.bloquear_pases_de_ia() to anon, authenticated, 
 alter role authenticator set pgrst.db_pre_request = 'public.bloquear_pases_de_ia';
 notify pgrst, 'reload config';
 -- 39-conectar-ia, puerta: fin
+
+-- 39-conectar-ia, conexiones: inicio
+-- Qué negocios tienen encendida la conexión con su IA y qué se ha consultado. Solo las usa la función mcp-negocio, con la
+-- llave de servicio: tienen RLS sin políticas y sin permisos para anon ni authenticated.
+-- Se enciende y se apaga con supabase/activar-ia.sql y supabase/desactivar-ia.sql.
+create table if not exists public.ai_connections (
+  business_id uuid primary key references public.businesses (id) on delete cascade,
+  enabled boolean not null default false,
+  starts_at timestamptz,
+  expires_at timestamptz,
+  constraint ai_connections_dates check (not enabled or (starts_at is not null and expires_at is not null and expires_at > starts_at))
+);
+alter table public.ai_connections enable row level security;
+revoke all on table public.ai_connections from public, anon, authenticated;
+
+-- Registro de consultas: nada de nombres, celulares, correos ni lo que se preguntó
+create table if not exists public.ai_access_log (
+  id bigint generated always as identity primary key,
+  business_id uuid not null references public.businesses (id) on delete cascade,
+  user_id uuid not null,
+  tool text not null check (char_length(tool) between 1 and 60),
+  result text not null default 'error' check (result in ('error', 'ok', 'limit', 'inactive')),
+  created_at timestamptz not null default now()
+);
+create index if not exists ai_access_log_business_time on public.ai_access_log (business_id, created_at);
+alter table public.ai_access_log enable row level security;
+revoke all on table public.ai_access_log from public, anon, authenticated;
+
+-- ¿Esta persona puede consultar este negocio con su IA? null = no (sin decir por qué).
+-- my_admin_role lee la sesión y el conector usa la llave de servicio: por eso recibe el correo.
+create or replace function public.ai_check_access(p_slug text, p_email text)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select jsonb_build_object(
+    'businessId', b.id,
+    'connected', b.plan = 'completa' and b.category <> 'tours' and exists (
+      select 1 from public.ai_connections c where c.business_id = b.id and c.enabled and now() < c.expires_at
+    )
+  )
+  from public.businesses b
+  join public.admins a on a.business_id = b.id
+  where b.slug = p_slug
+    and b.active
+    and coalesce(p_email, '') <> ''
+    and lower(a.email) = lower(p_email)
+    and a.role in ('owner', 'manager')
+  limit 1;
+$$;
+
+-- Anota la consulta y dice si se permite: 60 por negocio cada 10 minutos. El candado evita que dos a la vez se salten el
+-- límite. Las rechazadas se anotan, pero no cuentan para el límite.
+create or replace function public.ai_begin_call(p_business uuid, p_user uuid, p_tool text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_allowed boolean;
+  v_id bigint;
+begin
+  perform pg_advisory_xact_lock(hashtextextended('ai_call:' || p_business::text, 0));
+  select count(*) < 60 into v_allowed
+  from public.ai_access_log
+  where business_id = p_business and created_at > now() - interval '10 minutes' and result <> 'limit';
+  insert into public.ai_access_log (business_id, user_id, tool, result)
+  values (p_business, p_user, p_tool, case when v_allowed then 'error' else 'limit' end)
+  returning id into v_id;
+  return jsonb_build_object('id', v_id, 'allowed', v_allowed);
+end;
+$$;
+
+create or replace function public.ai_end_call(p_id bigint, p_result text)
+returns void
+language sql
+security definer
+set search_path = public
+as $$
+  update public.ai_access_log set result = p_result where id = p_id and result = 'error';
+$$;
+
+revoke all on function public.ai_check_access(text, text) from public, anon, authenticated;
+revoke all on function public.ai_begin_call(uuid, uuid, text) from public, anon, authenticated;
+revoke all on function public.ai_end_call(bigint, text) from public, anon, authenticated;
+grant execute on function public.ai_check_access(text, text) to service_role;
+grant execute on function public.ai_begin_call(uuid, uuid, text) to service_role;
+grant execute on function public.ai_end_call(bigint, text) to service_role;
+
+-- El registro se borra solo a los 90 días, aunque nadie use el conector (todos los días a las 3:17 a.m. de CDMX)
+do $ia_cron$
+begin
+  if exists (select 1 from pg_available_extensions where name = 'pg_cron') then
+    create extension if not exists pg_cron;
+    perform cron.schedule('ai-access-log-90-dias', '17 9 * * *',
+      $sql$delete from public.ai_access_log where created_at < now() - interval '90 days'$sql$);
+  else
+    raise warning 'pg_cron no está disponible: el registro de IA no se borrará solo';
+  end if;
+end;
+$ia_cron$;
+
+-- /conectar-ia es la pantalla para autorizar a la IA: ningún negocio puede usar esa dirección
+alter table public.businesses drop constraint if exists businesses_slug_check;
+alter table public.businesses add constraint businesses_slug_check
+  check (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'
+         and char_length(slug) between 2 and 40
+         and slug not in ('admin', 'api', 'app', 'assets', 'conectar-ia'));
+-- 39-conectar-ia, conexiones: fin

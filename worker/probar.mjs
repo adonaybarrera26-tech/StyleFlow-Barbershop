@@ -7,7 +7,7 @@ import worker, { escapar, recortar, tituloDe, esDemo } from './index.js';
 
 const paginaConstruida = fs.existsSync('dist/index.html') ? 'dist/index.html' : 'index.html';
 const INDEX = fs.readFileSync(paginaConstruida, 'utf8');
-const SEGURIDAD = { 'content-security-policy': "default-src 'self'", 'x-content-type-options': 'nosniff' };
+const SEGURIDAD = { 'content-security-policy': "default-src 'self'; frame-ancestors 'self' https://balamlogic.com; base-uri 'self'", 'referrer-policy': 'strict-origin-when-cross-origin', 'x-content-type-options': 'nosniff' };
 
 // Páginas de ejemplo en "Supabase"
 const NEGOCIOS = {
@@ -76,7 +76,7 @@ await prueba('negocio con agenda: título, descripción e imagen propios', async
   assert.equal(etiqueta(html, /rel="canonical" href="(.*?)"/), 'https://app.balamlogic.com/demo-spa');
   assert.equal((html.match(/<title>/g) || []).length, 1, 'un solo título');
   assert.equal((html.match(/property="og:title"/g) || []).length, 1, 'un solo og:title');
-  assert.equal(respuesta.headers.get('content-security-policy'), "default-src 'self'", 'se conserva el CSP');
+  assert.equal(respuesta.headers.get('content-security-policy'), SEGURIDAD['content-security-policy'], 'se conserva el CSP');
   assert.equal(respuesta.headers.get('x-content-type-options'), 'nosniff');
   assert.ok(html.includes('<div id="root">'), 'la app sigue ahí');
   assert.ok(!html.includes('noindex'));
@@ -171,6 +171,18 @@ await prueba('si Supabase falla, la página sale normal', async () => {
   supabaseCaido = false;
   assert.equal(respuesta.status, 200);
   assert.equal(html, INDEX);
+});
+
+await prueba('#39 R2.3 — /conectar-ia no se puede meter en otra página, no manda su dirección y no sale en Google', async () => {
+  const { respuesta, html } = await pedir('/conectar-ia?authorization_id=abc');
+  assert.equal(html, INDEX);
+  const csp = respuesta.headers.get('content-security-policy');
+  assert.equal(csp, "default-src 'self'; base-uri 'self'; frame-ancestors 'none'");
+  assert.equal(respuesta.headers.get('referrer-policy'), 'no-referrer');
+  assert.equal(respuesta.headers.get('x-frame-options'), 'DENY');
+  assert.match(respuesta.headers.get('x-robots-tag'), /noindex/);
+  assert.equal(respuesta.headers.get('x-content-type-options'), 'nosniff', 'conserva los demás');
+  assert.match((await pedir('/demo-spa')).respuesta.headers.get('content-security-policy'), /balamlogic\.com/, 'las demás páginas quedan igual');
 });
 
 await prueba('ayudas de texto', () => {

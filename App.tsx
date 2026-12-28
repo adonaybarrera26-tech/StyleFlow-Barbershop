@@ -13,6 +13,7 @@ import TourHome from './pages/tours/TourHome';
 import TourBookingPage from './pages/tours/TourBookingPage';
 import { isTours } from './services/categories';
 import Welcome from './pages/Welcome';
+import ConectarIA from './pages/ConectarIA';
 import NotFound, { BusinessNotFound } from './pages/NotFound';
 import { LanguageProvider } from './services/LanguageContext';
 import { useBusiness } from './services/BusinessContext';
@@ -65,6 +66,8 @@ const App: React.FC = () => {
             path="/"
             element={DEFAULT_BUSINESS_SLUG ? <Navigate to={`/${DEFAULT_BUSINESS_SLUG}`} replace /> : <Welcome />}
           />
+          {/* Autorizar a la IA de una dueña (#39). Es una dirección fija: ningún negocio puede llamarse así */}
+          <Route path="/conectar-ia" element={<ConectarIA />} />
           {/* Cada negocio vive en su propia dirección: .../<nombre-del-negocio> */}
           <Route path="/:slug" element={<BusinessShell />}>
             <Route index element={<HomeSwitch />} />

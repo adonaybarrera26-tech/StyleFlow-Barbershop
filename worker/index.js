@@ -16,7 +16,7 @@ const SUPABASE_URL = 'https://hiyxtvjgcycltbmusfem.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_CCzzeqXSqsGYiy9VZuanHA_yn62TZqY';
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,79}$/;
-const RESERVADOS = new Set(['restablecer', 'assets', 'demos', 'og']);
+const RESERVADOS = new Set(['restablecer', 'assets', 'demos', 'og', 'conectar-ia']);
 const MARCAS = /<!--vista-previa-->[\s\S]*?<!--\/vista-previa-->/;
 const TIEMPO_MAXIMO_MS = 2000;
 
@@ -151,10 +151,26 @@ async function imagenDe(slug, origen, assets) {
   return tipo.startsWith('image/') ? propia : `${origen}/og/default.png`;
 }
 
+const protegerPantallaIA = respuesta => {
+  const encabezados = new Headers(respuesta.headers);
+  const csp = encabezados.get('content-security-policy') || '';
+  const partes = csp.split(';').map(p => p.trim()).filter(p => p && !/^frame-ancestors\b/i.test(p));
+  encabezados.set('content-security-policy', [...partes, "frame-ancestors 'none'"].join('; '));
+  encabezados.set('x-frame-options', 'DENY');
+  encabezados.set('referrer-policy', 'no-referrer');
+  encabezados.set('x-robots-tag', 'noindex, nofollow');
+  encabezados.set('cache-control', 'no-store');
+  return new Response(respuesta.body, { status: respuesta.status, statusText: respuesta.statusText, headers: encabezados });
+};
+
 async function atender(request, env) {
   const url = new URL(request.url);
   const partes = url.pathname.split('/');
   const slug = (partes[1] || '').toLowerCase();
+
+  // Autorizar a la IA de una dueña: ahí se escribe la contraseña. Nadie puede mostrarla dentro de otra página (ni
+  // balamlogic.com), la dirección (trae el número de autorización) no se manda a otros sitios y no sale en Google.
+  if (slug === 'conectar-ia') return protegerPantallaIA(await env.ASSETS.fetch(request));
 
   // Solo cambiamos páginas de un negocio: ni archivos (.js, .png...), ni la portada, ni rutas reservadas
   const esPaginaDeNegocio =
