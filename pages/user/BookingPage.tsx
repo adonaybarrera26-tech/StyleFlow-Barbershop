@@ -275,7 +275,7 @@ const BookingPage: React.FC = () => {
         return generateTimeSlots(sch)
             .map(time => ({
                 time,
-                free: freeSpotsForServices(toMinutes(time), neededMinutes, sch, chosenServices, dayBookings, sch.slotInterval),
+                free: freeSpotsForServices(toMinutes(time), neededMinutes, sch, chosenServices, dayBookings, sch.slotInterval, Boolean(pro), selectedLocation?.id ?? null),
                 pro,
                 // Solo avisa: la hora se sigue ofreciendo (R1.1)
                 notice: endNotice(time, noticeMinutes, sch, pro ? pro.name.split(/\s+/)[0] : null)

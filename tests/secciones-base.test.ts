@@ -61,13 +61,18 @@ test('R6.1 y R6.2 — solo el grant de la columna en services; nada en businesse
   assert.doesNotMatch(s, /\banon\b/, 'anon no recibe nada');
 });
 
-test('el bloque va al final, después del de #24 y del revoke all de las tablas (correr el archivo no borra el grant)', () => {
+test('el bloque va después del de #24 y del revoke all de las tablas, y nada después le quita el grant', () => {
   const fin24 = SCHEMA.indexOf('-- 24-tarjeta-lealtad: fin');
   const inicio28 = SCHEMA.indexOf('-- 28-clases-servicios-talleres: inicio');
   assert.ok(fin24 > 0 && inicio28 > fin24, 'el bloque de #28 va después del de #24');
   const revoke = SCHEMA.indexOf('revoke all on public.businesses, public.services');
   assert.ok(revoke > 0 && revoke < inicio28, 'el bloque de #28 va después del revoke all');
   assert.equal(SCHEMA.lastIndexOf('revoke all on public.businesses, public.services'), revoke, 'no hay otro revoke all de services después');
-  const resto = SCHEMA.slice(SCHEMA.indexOf('-- 28-clases-servicios-talleres: fin')).trim();
-  assert.equal(resto, '-- 28-clases-servicios-talleres: fin', 'el bloque de #28 es lo último del archivo');
+  // Los bloques que vienen después (como el 37) no pueden quitar el grant ni la columna: ningún revoke que toque
+  // services, activity_type o todas las tablas, y ningún drop de activity_type (un revoke sobre una función sí se vale)
+  const resto = SCHEMA.slice(SCHEMA.indexOf('-- 28-clases-servicios-talleres: fin'));
+  for (const revoke of resto.match(/\brevoke\b[^;]*;/gi) ?? []) {
+    assert.doesNotMatch(revoke, /(public\.)?services\b|activity_type|all tables/i, `después del bloque de #28 hay un revoke que le quita el grant: ${revoke}`);
+  }
+  assert.doesNotMatch(resto, /drop column (if exists )?activity_type/i, 'después del bloque de #28 se borra activity_type');
 });

@@ -5391,3 +5391,171 @@ grant update (activity_type) on public.services to authenticated;
 alter table public.businesses add column if not exists activity_sections boolean not null default false;
 
 -- 28-clases-servicios-talleres: fin
+
+-- =====================================================================
+-- 37-una-persona-a-la-vez: inicio
+-- Una persona del equipo atiende una sola actividad a la vez. Antes, si todos los servicios de una cita tenían
+-- "lugares", create_booking contaba solo las citas de ese mismo servicio y se saltaba el "una persona a la vez" del
+-- profesional: en Cami, con sus servicios individuales en "1 lugar", Sarahí aceptaba Dermaplaning y Gelish a las 7:00.
+-- Ahora, en una cita libre con profesional, ninguna otra cita suya (en cualquier sucursal) puede cruzarse con esta,
+-- salvo que sea la misma clase: los mismos servicios, la misma hora de inicio y la misma sucursal (esa sigue contando
+-- sus lugares).
+-- Sin profesional y en clases con horario fijo todo queda igual. Spec: .kiro/specs/37-una-persona-a-la-vez/
+-- Migración `una_persona_a_la_vez_37`. Antes de aplicarla se guardó supabase/respaldos/37-antes.sql (para volver atrás).
+-- Las pruebas están en supabase/pruebas/37-una-persona-a-la-vez.sql (se revierten).
+-- Es seguro repetirlo: si la regla ya está, no hace nada. Si create_booking no es la que se esperaba (md5), falla sin
+-- cambiar nada. No cambia tablas, datos, políticas ni permisos.
+
+do $p37$
+declare
+  v_sig constant text := 'public.create_booking(uuid,text,text,uuid[],date,text,uuid,boolean,uuid)';
+  v_md5_antes constant text := '5c641e1765151a071b26c394596d9a2d';
+  v_marca constant text := '-- 37: una persona del equipo';
+  v_anchor constant text := '  -- Cupo general: se revisa el momento de inicio';
+  v_rule constant text := $t$  -- 37: una persona del equipo atiende una sola actividad a la vez. En una cita libre con profesional, ninguna
+  -- otra cita suya (en cualquier sucursal) puede cruzarse con esta, salvo que sea la misma clase: los mismos servicios
+  -- y la misma hora de inicio (esa cuenta sus lugares abajo). Spec: .kiro/specs/37-una-persona-a-la-vez/
+  if not v_clase_fija and v_pro.id is not null and exists (
+    select 1
+    from public.bookings b
+    where b.business_id = p_business
+      and b.booking_date = p_date
+      and b.professional_id = v_pro.id
+      and public.class_slot_minutes(b.time_slot) < v_end
+      and public.class_slot_minutes(b.time_slot) + b.total_duration > v_start
+      and (
+        b.time_slot <> p_time_slot
+        or b.location_id is distinct from v_location  -- y en la misma sucursal
+        or array(
+             select distinct e ->> 'id'
+             from jsonb_array_elements(case when jsonb_typeof(b.services) = 'array' then b.services else '[]'::jsonb end) e
+             order by 1
+           ) is distinct from array(select distinct e ->> 'id' from jsonb_array_elements(v_services) e order by 1)
+      )
+  ) then
+    raise exception 'slot_taken';
+  end if;
+
+$t$;
+  v_def text;
+  v_new text;
+  v_anon boolean;
+  v_auth boolean;
+  v_pos integer;
+begin
+  v_def := pg_get_functiondef(v_sig::regprocedure);
+
+  -- Si ya se aplicó, no se repite
+  if position(v_marca in v_def) > 0 then
+    return;
+  end if;
+
+  -- Solo sobre la función que se respaldó en supabase/respaldos/37-antes.sql
+  if md5(v_def) <> v_md5_antes then
+    raise exception 'create_booking cambió: revisar el bloque 37 (md5 %)', md5(v_def);
+  end if;
+
+  -- Segunda red: el punto de inserción está una sola vez y después del candado por profesional
+  if (length(v_def) - length(replace(v_def, v_anchor, ''))) / length(v_anchor) <> 1
+     or position('hashtext(''pro:''' in v_def) = 0
+     or position(v_anchor in v_def) < position('hashtext(''pro:''' in v_def) then
+    raise exception 'create_booking cambió: revisar el bloque 37 (punto de inserción)';
+  end if;
+
+  v_anon := has_function_privilege('anon', v_sig, 'execute');
+  v_auth := has_function_privilege('authenticated', v_sig, 'execute');
+
+  v_new := replace(v_def, v_anchor, v_rule || v_anchor);
+  execute v_new;
+
+  -- Comprobación: la regla está una vez, en su lugar, y lo que ya hacía sigue ahí
+  v_def := pg_get_functiondef(v_sig::regprocedure);
+  v_pos := position(v_marca in v_def);
+  if (length(v_def) - length(replace(v_def, v_marca, ''))) / length(v_marca) <> 1
+     or v_pos < position('hashtext(''pro:''' in v_def)
+     or v_pos > position(v_anchor in v_def) then
+    raise exception 'create_booking cambió: revisar el bloque 37 (la regla no quedó en su lugar)';
+  end if;
+  if position('rate_limited' in v_def) = 0
+     or position('too_many_bookings' in v_def) = 0
+     or position('invalid_professional' in v_def) = 0
+     or position('not_a_class_time' in v_def) = 0
+     or (length(v_def) - length(replace(v_def, '-- 22: salto', ''))) / length('-- 22: salto') <> 3
+     or (length(v_def) - length(replace(v_def, '-- 22: fin del salto', ''))) / length('-- 22: fin del salto') <> 3 then
+    raise exception 'create_booking cambió: revisar el bloque 37 (falta algo de antes)';
+  end if;
+
+  -- Sigue siendo security definer con search_path fijo, y los permisos no cambiaron
+  if not (select p.prosecdef and p.proconfig = array['search_path=public'] from pg_proc p where p.oid = v_sig::regprocedure)
+     or has_function_privilege('anon', v_sig, 'execute') <> v_anon
+     or has_function_privilege('authenticated', v_sig, 'execute') <> v_auth then
+    raise exception 'create_booking cambió: revisar el bloque 37 (permisos o security definer)';
+  end if;
+end;
+$p37$;
+
+-- Segunda parte (revisión del PR #82): la misma clase también tiene que ser en la misma sucursal; si no, una persona
+-- que atiende en todas las sucursales podía dar la misma clase grupal a la misma hora en dos. En una base nueva el
+-- primer do ya inserta la regla completa y esto no hace nada. En la base en vivo, que tenía la regla de la primera
+-- migración (md5 a881bf9b00cf3f827ee7659232e7b694), agrega la línea de la sucursal. Migración
+-- `una_persona_a_la_vez_37_sucursal`. Las dos rutas dejan la misma función (lo revisa tests/una-persona-base.test.ts).
+
+do $p37b$
+declare
+  v_sig constant text := 'public.create_booking(uuid,text,text,uuid[],date,text,uuid,boolean,uuid)';
+  v_md5_v1 constant text := 'a881bf9b00cf3f827ee7659232e7b694';
+  v_marca constant text := '-- 37: una persona del equipo';
+  v_old_frag constant text := $t$        b.time_slot <> p_time_slot
+        or array(
+$t$;
+  v_new_frag constant text := $t$        b.time_slot <> p_time_slot
+        or b.location_id is distinct from v_location  -- y en la misma sucursal
+        or array(
+$t$;
+  v_def text;
+  v_new text;
+  v_anon boolean;
+  v_auth boolean;
+begin
+  v_def := pg_get_functiondef(v_sig::regprocedure);
+
+  -- Si ya tiene la sucursal (base nueva o ya aplicado), no se repite
+  if position(v_new_frag in v_def) > 0 then
+    return;
+  end if;
+
+  -- Solo sobre la función que dejó la primera migración
+  if md5(v_def) <> v_md5_v1 then
+    raise exception 'create_booking cambió: revisar el bloque 37, parte de la sucursal (md5 %)', md5(v_def);
+  end if;
+  if (length(v_def) - length(replace(v_def, v_old_frag, ''))) / length(v_old_frag) <> 1 then
+    raise exception 'create_booking cambió: revisar el bloque 37, parte de la sucursal (fragmento)';
+  end if;
+
+  v_anon := has_function_privilege('anon', v_sig, 'execute');
+  v_auth := has_function_privilege('authenticated', v_sig, 'execute');
+
+  v_new := replace(v_def, v_old_frag, v_new_frag);
+  execute v_new;
+
+  -- Comprobación: quedó la sucursal, la regla sigue una sola vez y lo que ya hacía sigue ahí
+  v_def := pg_get_functiondef(v_sig::regprocedure);
+  if position(v_new_frag in v_def) = 0
+     or (length(v_def) - length(replace(v_def, v_marca, ''))) / length(v_marca) <> 1
+     or position('rate_limited' in v_def) = 0
+     or position('too_many_bookings' in v_def) = 0
+     or position('invalid_professional' in v_def) = 0
+     or position('not_a_class_time' in v_def) = 0 then
+    raise exception 'create_booking cambió: revisar el bloque 37, parte de la sucursal (falta algo)';
+  end if;
+
+  -- Sigue siendo security definer con search_path fijo, y los permisos no cambiaron
+  if not (select p.prosecdef and p.proconfig = array['search_path=public'] from pg_proc p where p.oid = v_sig::regprocedure)
+     or has_function_privilege('anon', v_sig, 'execute') <> v_anon
+     or has_function_privilege('authenticated', v_sig, 'execute') <> v_auth then
+    raise exception 'create_booking cambió: revisar el bloque 37, parte de la sucursal (permisos o security definer)';
+  end if;
+end;
+$p37b$;
+
+-- 37-una-persona-a-la-vez: fin
