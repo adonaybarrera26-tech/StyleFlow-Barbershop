@@ -134,7 +134,7 @@ const AboutProject: React.FC = () => {
       <p className="text-center text-xs text-slate-600">
         {PLATFORM.name && (
           <>
-            {tours ? tr('Web app de reservas por', 'Booking web app by') : hasAgenda ? 'Web app de citas por' : 'Web app por'}{' '}
+            {tours ? tr('Tarjeta Link de reservas por', 'Tarjeta Link bookings by') : hasAgenda ? 'Tarjeta Link de citas por' : 'Tarjeta Link por'}{' '}
             <a href={PLATFORM.url} target="_blank" rel="noreferrer" className="underline hover:text-slate-400">
               {PLATFORM.name}
             </a>

@@ -1,6 +1,6 @@
 # StyleFlow Citas 📅
 
-Web app de citas en línea para negocios de servicios: barberías, spas, estéticas, dentistas, nutriólogos, consultorios y cualquier negocio que atienda con cita. En español (México) y con precios en pesos (MXN). Hecha con React, TypeScript y Vite.
+Tarjeta Link de citas en línea (antes web app) para negocios de servicios: barberías, spas, estéticas, dentistas, nutriólogos, consultorios y cualquier negocio que atienda con cita. En español (México) y con precios en pesos (MXN). Hecha con React, TypeScript y Vite.
 
 La barbería que viene de ejemplo (`demo-barberia`) es solo la demo: el mismo código sirve para cualquier giro. Cada negocio tiene su propia dirección (`.../nombre-del-negocio`), sus servicios, su horario y su administrador, todo en **una sola base de datos**.
 
@@ -109,7 +109,7 @@ Los looks están en [`services/themes.ts`](./services/themes.ts) y las ilustraci
 
 Cada negocio tiene un plan (columna `plan` de la tabla `businesses`, solo se cambia desde el SQL Editor):
 
-- **`completa`** (por defecto): la web app con agenda; los clientes eligen servicio, día y hora y apartan solos.
+- **`completa`** (por defecto): la Tarjeta Link con agenda; los clientes eligen servicio, día y hora y apartan solos.
 - **`basica`**: una página con los datos de contacto (WhatsApp, llamada, redes y mapa), los servicios con precios, las promociones y el link con código QR. No hay reservas: el botón principal abre WhatsApp, el menú no muestra "Reservar" ni "Mis reservas" y el panel solo trae Servicios, Mi QR y Configuración (horario de atención).
 
 Para pasar un negocio de plan: `update public.businesses set plan = 'basica' where slug = 'mi-negocio';` (o `'completa'`).
