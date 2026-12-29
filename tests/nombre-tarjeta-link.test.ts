@@ -48,9 +48,12 @@ test('R1.4 — la demo de reseña dice Tarjeta Link, también en el mensaje de W
   assert.doesNotMatch(demo, WEB_APP);
   assert.match(leer(DEMO), /<meta name="description" content="[^"]*Tarjeta Link[^"]*">/);
   assert.match(demo, /En tu Tarjeta Link pones el enlace de reseñas/);
-  assert.ok(
-    demo.includes('Hola, vi la demo de reseñas en Google y quiero mi Tarjeta Link de citas'),
-    'el mensaje de WhatsApp debe decir Tarjeta Link',
+  // El enlace completo es fijo: el mensaje exacto de R1.4 y nada más (R2.1: sin datos de la persona).
+  const wa = leer(DEMO).match(/<a class="btn btn-wa" href="([^"]*)"/);
+  assert.ok(wa, 'falta el botón de WhatsApp');
+  assert.equal(
+    wa[1],
+    'https://wa.me/525666554057?text=' + encodeURIComponent('Hola, vi la demo de reseñas en Google y quiero mi Tarjeta Link de citas'),
   );
 });
 

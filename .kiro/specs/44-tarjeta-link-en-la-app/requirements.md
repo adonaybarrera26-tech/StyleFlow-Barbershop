@@ -1,6 +1,6 @@
 # Requisitos: la app dice Tarjeta Link en vez de "web app"
 
-Issue: adonaybarrera26-tech/balam-logic#44 · Cambio chico (solo requisitos) · Revisada en frío el 28 dic 2026 · Pendiente de aprobación de Adonay
+Issue: adonaybarrera26-tech/balam-logic#44 · Cambio chico (solo requisitos) · Revisada en frío el 28 dic 2026 · Aprobada por Adonay el 28 dic 2026
 
 ## Introducción
 
