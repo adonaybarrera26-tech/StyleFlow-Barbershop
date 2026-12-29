@@ -165,7 +165,7 @@ const Welcome: React.FC = () => {
         {/* Portada */}
         <section className="pb-8 pt-12 text-center sm:pt-16">
           <p className="mb-4 inline-block rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-1 text-xs font-bold uppercase tracking-widest text-amber-400">
-            Web app de citas
+            Tarjeta Link
           </p>
           <h1 className="text-[2.6rem] leading-tight text-white sm:text-7xl">
             Citas <span className="text-amber-500">en línea</span>
@@ -255,7 +255,7 @@ const Welcome: React.FC = () => {
       </main>
 
       <footer className="border-t border-slate-800 py-6 text-center text-xs text-slate-500">
-        Web app de citas{PLATFORM.name ? ` por ${PLATFORM.name}` : ''}
+        Tarjeta Link{PLATFORM.name ? ` por ${PLATFORM.name}` : ''}
       </footer>
     </div>
   );
