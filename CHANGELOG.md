@@ -1,5 +1,30 @@
 # Changelog
 
+## [1.6.0](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/compare/styleflow-barbershop-v1.5.1...styleflow-barbershop-v1.6.0) (2027-01-01)
+
+
+### Novedades
+
+* conector de IA de solo lectura para clientes, con inicio de sesión ([#39](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/issues/39), tareas 3 a 7) ([a09f59d](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/a09f59dc134d5ad1edc44836cca30ef078151801))
+* enlaza el aviso de privacidad al reservar ([ccea1e3](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/ccea1e33b5ba9aa16c68371d401bc7ded42a6210))
+* enlaza el aviso de privacidad al reservar (R1.1, R1.2, R1.3, R2.1) ([222733c](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/222733caebc83d0850743e3cc0308e6a790d0b9c))
+* ID público de la app Claude para autorizar ([#39](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/issues/39)) ([183a9cf](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/183a9cfc5f501fa44f7326e32a4871f8938e7593))
+* la base rechaza los pases de IA antes de cada petición ([99fd956](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/99fd956a4c50eed4fa10689e642f3f5830e48c2d))
+* la base rechaza los pases de IA antes de cada petición (R1.1, R1.2, R1.3) ([96e9fe8](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/96e9fe821fbe697427c4e5dc2868a53d2aa9c16e))
+* la dueña puede preguntarle a su Claude por su agenda ([5b47715](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/5b4771506dcc2be0491e8cf9d1af44e4ed1f7548))
+
+
+### Correcciones
+
+* hallazgos de la revisión en frío del conector de IA ([#39](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/issues/39)) ([5746e9e](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/5746e9eceaa147556bec60b3cc43493ee9b1c6bf))
+* la app dice Tarjeta Link en vez de "web app" ([2b92ef4](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/2b92ef4a0b1ff2c706005c5d46abee16da67cbb5))
+* la demo de reseña de Google dice Tarjeta Link y enlaza a su página (R1.4, R1.5, R2.1) ([f61c9ac](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/f61c9ac6c0d00060e71981500b7e4d18ee7dfa4b))
+* la portada y "Acerca de" dicen Tarjeta Link (R1.1, R1.2, R1.3) ([4b91c82](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/4b91c82b3d0e28f6a0c25d84e932c106c0cfab8f))
+* límites de búsqueda y demo de IA más segura ([b052595](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/b052595b84a8795594ef657ee578d253f2dfb727))
+* límites de búsqueda y demo de IA más segura (R1.1 a R5.2) ([543e2b8](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/543e2b8790fa07abb87d05aba45673a54c540f7a))
+* motivo correcto cuando se pregunta por una persona del equipo ([#39](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/issues/39)) ([81e595c](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/81e595c084e9e3afd1dc8db1558378450e3ff3b0))
+* segunda revisión en frío del conector de IA ([#39](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/issues/39)) ([0b67db7](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/commit/0b67db7d84c62bb5351a33fdf7f018237cde0b78))
+
 ## [1.5.1](https://github.com/adonaybarrera26-tech/StyleFlow-Barbershop/compare/styleflow-barbershop-v1.5.0...styleflow-barbershop-v1.5.1) (2026-12-28)
 
 
