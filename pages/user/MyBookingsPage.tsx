@@ -67,7 +67,9 @@ const MyBookingsPage: React.FC = () => {
     } catch (err) {
       const code = err instanceof Error ? err.message : '';
       setSearchedPhone(null);
-      setError(code === 'invalid_phone' ? PHONE_ERROR : tr(`No pudimos buscar tus ${noun}. Revisa tu internet e intenta de nuevo.`, "We couldn't search your bookings. Check your connection and try again."));
+      setError(code === 'invalid_phone' ? PHONE_ERROR : code === 'rate_limited'
+        ? tr('Hubo muchas búsquedas seguidas desde tu conexión. Espera unos minutos e intenta de nuevo.', 'Too many searches from your connection. Wait a few minutes and try again.')
+        : tr(`No pudimos buscar tus ${noun}. Revisa tu internet e intenta de nuevo.`, "We couldn't search your bookings. Check your connection and try again."));
     } finally {
       setLoading(false);
     }

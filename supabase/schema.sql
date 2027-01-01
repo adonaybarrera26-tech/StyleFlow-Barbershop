@@ -5774,3 +5774,209 @@ alter table public.businesses add constraint businesses_slug_check
          and char_length(slug) between 2 and 40
          and slug not in ('admin', 'api', 'app', 'assets', 'conectar-ia'));
 -- 39-conectar-ia, conexiones: fin
+
+-- 47-seguridad-busquedas: inicio
+-- Seguridad de búsquedas públicas. Spec: .kiro/specs/47-seguridad-busquedas/
+
+-- 1) Límite de búsquedas por celular: 40 fallos en 10 minutos por conexión (R1.1 a R1.3).
+-- No guarda el celular ni la IP: solo una huella de la conexión, que se borra en menos de dos horas.
+create table if not exists public.phone_lookup_misses (
+  id bigint generated always as identity primary key,
+  conexion text not null,
+  origen text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists phone_lookup_misses_conexion_idx on public.phone_lookup_misses (conexion, origen, created_at);
+create index if not exists phone_lookup_misses_created_idx on public.phone_lookup_misses (created_at);
+alter table public.phone_lookup_misses enable row level security;
+revoke all on table public.phone_lookup_misses from public, anon, authenticated;
+
+-- false: revisa el límite. true: anota una búsqueda que no encontró nada.
+create or replace function public.phone_lookup_guard(p_origen text, p_registrar boolean)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = public
+as $$
+declare
+  v_headers json := nullif(current_setting('request.headers', true), '')::json;
+  v_ip text;
+  v_red inet;
+  v_conexion text;
+begin
+  -- Un GET corre en solo lectura: no podría anotar el fallo y el límite no contaría. La app siempre usa POST.
+  if current_setting('transaction_read_only') = 'on' then raise exception 'method_not_allowed'; end if;
+
+  -- cf-connecting-ip lo pone Cloudflare: el visitante no lo puede falsificar
+  v_ip := btrim(coalesce(nullif(v_headers ->> 'cf-connecting-ip', ''), split_part(v_headers ->> 'x-forwarded-for', ',', 1)));
+  if coalesce(v_ip, '') = '' then return; end if;
+  begin
+    v_red := v_ip::inet;
+  exception when others then
+    return;
+  end;
+  -- En IPv6 una misma persona tiene toda una red /64
+  if family(v_red) = 6 then v_red := network(set_masklen(v_red, 64)); end if;
+  v_conexion := encode(sha256(convert_to('busquedas:' || v_red::text, 'UTF8')), 'hex');
+
+  -- Una búsqueda a la vez por conexión, para que muchas simultáneas no pasen el límite
+  perform pg_advisory_xact_lock(hashtextextended('busquedas:' || v_conexion, 0));
+  if p_registrar then
+    insert into public.phone_lookup_misses (conexion, origen) values (v_conexion, p_origen);
+  elsif (select count(*) from public.phone_lookup_misses m
+         where m.conexion = v_conexion and m.origen = p_origen and m.created_at > now() - interval '10 minutes') >= 40 then
+    raise exception 'rate_limited';
+  end if;
+end;
+$$;
+revoke all on function public.phone_lookup_guard(text, boolean) from public, anon, authenticated;
+
+do $cron$
+begin
+  if exists (select 1 from pg_available_extensions where name = 'pg_cron') then
+    create extension if not exists pg_cron;
+    perform cron.schedule('phone-lookup-misses-1-hora', '7 * * * *',
+      $sql$delete from public.phone_lookup_misses where created_at < now() - interval '1 hour'$sql$);
+  else
+    raise warning 'pg_cron no está disponible: las huellas de búsquedas no se borrarán solas';
+  end if;
+end;
+$cron$;
+
+create or replace function public.get_my_tickets(p_business uuid, p_phone text)
+returns table (
+  id uuid,
+  booking_date date,
+  time_slot text,
+  services jsonb,
+  total_price integer,
+  total_duration integer,
+  location_id uuid,
+  location_name text,
+  location_address text,
+  location_maps_url text,
+  folio text,
+  waiver_accepted boolean,
+  professional_id uuid,
+  professional_name text,
+  status text,
+  departure_id uuid,
+  adults integer,
+  children integer,
+  party_size integer
+)
+language plpgsql
+volatile
+security definer
+set search_path = public
+as $$
+declare
+  v_digits text;
+begin
+  v_digits := regexp_replace(coalesce(p_phone, ''), '\D', '', 'g');
+  if length(v_digits) < 10 or length(v_digits) > 15 then
+    raise exception 'invalid_phone';
+  end if;
+  perform public.phone_lookup_guard('citas', false);
+
+  return query
+    select b.id, b.booking_date, b.time_slot, b.services, b.total_price, b.total_duration,
+           b.location_id, l.name, l.address, l.maps_url, b.folio, (b.waiver_accepted_at is not null),
+           b.professional_id, pr.name, b.status, b.departure_id, b.adults, b.children, b.party_size
+    from public.bookings b
+    left join public.locations l on l.id = b.location_id
+    left join public.professionals pr on pr.id = b.professional_id
+    where b.business_id = p_business
+      and right(regexp_replace(b.customer_phone, '\D', '', 'g'), 10) = right(v_digits, 10)
+      and b.booking_date >= (now() at time zone 'America/Mexico_City')::date
+    order by b.booking_date, b.time_slot;
+  -- Quien tiene sellos sí es cliente: no cuenta como fallo (R1.2)
+  if not found and coalesce(public.loyalty_stamps(p_business, right(v_digits, 10)), 0) = 0 then
+    perform public.phone_lookup_guard('citas', true);
+  end if;
+end;
+$$;
+
+create or replace function public.get_my_loyalty(p_business uuid, p_phone text)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = public
+as $$
+declare
+  v_enabled boolean;
+  v_plan text;
+  v_goal integer;
+  v_reward text;
+  v_key text;
+  v_stamps integer;
+begin
+  select lp.enabled, lp.goal, lp.reward into v_enabled, v_goal, v_reward
+  from public.loyalty_programs lp where lp.business_id = p_business;
+  select b.plan into v_plan from public.businesses b where b.id = p_business;
+  if not coalesce(v_enabled, false) or v_plan is distinct from 'completa' then return null; end if;
+  v_key := public.loyalty_phone_key(p_phone);
+  if v_key is null then raise exception 'invalid_phone'; end if;
+  perform public.phone_lookup_guard('sellos', false);
+  v_stamps := coalesce(public.loyalty_stamps(p_business, v_key), 0);
+  -- Quien tiene una cita próxima sí es cliente, aunque todavía no junte sellos (R1.2)
+  if v_stamps = 0 and not exists (
+    select 1 from public.bookings b
+    where b.business_id = p_business
+      and right(regexp_replace(b.customer_phone, '\D', '', 'g'), 10) = v_key
+      and b.booking_date >= (now() at time zone 'America/Mexico_City')::date
+  ) then
+    perform public.phone_lookup_guard('sellos', true);
+  end if;
+  return jsonb_build_object('goal', v_goal, 'reward', v_reward,
+                            'stamps', least(v_stamps, v_goal));
+end;
+$$;
+
+-- La app ya no usa estas dos (usa get_my_tickets y get_booked_slots): se cierran (R1.5)
+revoke all on function public.get_my_bookings(uuid, text) from public, anon, authenticated;
+revoke all on function public.get_taken_slots(uuid, date) from public, anon, authenticated;
+
+-- 2) Horarios ocupados: solo de hoy en adelante (R2.1)
+create or replace function public.get_booked_slots(p_business uuid, p_from date default current_date)
+returns table (booking_date date, time_slot text, total_duration integer, location_id uuid, professional_id uuid, service_ids uuid[])
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select b.booking_date, b.time_slot, b.total_duration, b.location_id, b.professional_id,
+    array(
+      select (e ->> 'id')::uuid
+      from jsonb_array_elements(case when jsonb_typeof(b.services) = 'array' then b.services else '[]'::jsonb end) e
+      where e ->> 'id' ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    )
+  from public.bookings b
+  where b.business_id = p_business
+    and b.booking_date >= greatest(p_from, (now() at time zone 'America/Mexico_City')::date)
+    and b.booking_date <= p_from + 120
+  order by b.booking_date, b.time_slot;
+$$;
+
+-- 3) Fotos incrustadas: tienen que empezar como un JPEG, PNG o WebP de verdad (R3.1)
+alter table public.professionals drop constraint if exists professionals_photo_url_check;
+alter table public.professionals add constraint professionals_photo_url_check
+  check (char_length(photo_url) <= 150000
+         and (photo_url = ''
+              or photo_url ~* '^https?://[^ ]+$'
+              or photo_url ~ '^data:image/jpeg;base64,/9j/[A-Za-z0-9+/=]+$'
+              or photo_url ~ '^data:image/png;base64,iVBORw0KGgo[A-Za-z0-9+/=]+$'
+              or photo_url ~ '^data:image/webp;base64,UklGR[A-Za-z0-9+/=]+$'
+              or photo_url ~ '^[A-Za-z0-9_./-]+$'));
+alter table public.services drop constraint if exists services_photo_url_check;
+alter table public.services add constraint services_photo_url_check
+  check (char_length(photo_url) <= 150000
+         and (photo_url = ''
+              or photo_url ~* '^https?://[^ ]+$'
+              or photo_url ~ '^data:image/jpeg;base64,/9j/[A-Za-z0-9+/=]+$'
+              or photo_url ~ '^data:image/png;base64,iVBORw0KGgo[A-Za-z0-9+/=]+$'
+              or photo_url ~ '^data:image/webp;base64,UklGR[A-Za-z0-9+/=]+$'
+              or photo_url ~ '^[A-Za-z0-9_./-]+$'));
+-- 47-seguridad-busquedas: fin
